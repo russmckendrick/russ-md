@@ -29,6 +29,7 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::execute;
 use russmd_core::article::Why;
 use russmd_core::clip::{self, Clip, Link};
+use russmd_core::explore::Map;
 use russmd_core::fetch::Fetched;
 use russmd_core::file_text::Texts;
 use russmd_core::filing::stem_of;
@@ -50,7 +51,7 @@ pub use self::pictures::row_of;
 use crate::args::Places;
 use crate::commands::{open_in_app, show_in_finder};
 use crate::look::Look;
-use crate::notes::{Notes, shown};
+use crate::notes::{Found, Notes, shown};
 
 /// How long the loop waits for a key before it looks at anything else.
 const WAIT: Duration = Duration::from_millis(60);
@@ -545,6 +546,11 @@ fn main_loop(
         match app.due(Instant::now()) {
             Some(Ask::Preview { rel, links }) => pages.preview(rel, links),
             Some(Ask::Spell(lines)) => spell(lines, tell),
+            Some(Ask::MakeMap(of)) => {
+                if let Some(found) = &app.found {
+                    make_map(notes, tell, of, found, app.explore.on.map.clone());
+                }
+            }
             Some(ask) => {
                 let _ = jobs.send(Job::Do(ask));
             }
@@ -619,6 +625,23 @@ fn save_there(notes: &Notes, saving: Box<Saving>, to: PathBuf, replaces: bool) -
         to,
         outcome,
     }
+}
+
+/// Makes the map of the notes on a thread of its own, since among thousands of them it takes
+/// a second or more to find them their places.
+fn make_map(notes: &Arc<Notes>, tell: &Sender<Told>, of: u64, found: &Found, before: Arc<Map>) {
+    let (notes, tell) = (notes.clone(), tell.clone());
+    let (library, index) = (found.library.clone(), found.index.clone());
+    std::thread::spawn(move || {
+        let mut first = true;
+        let mut answer = |map| {
+            let first = std::mem::take(&mut first);
+            let map = Box::new(map);
+            tell.send(Told::Mapped { of, map, first }).is_ok()
+        };
+        let map = notes.map(&library, &index, &before, &mut answer);
+        answer(map);
+    });
 }
 
 /// Asks macOS which words are misspelt. It answers on a thread of its own.
@@ -1107,6 +1130,7 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         | Ask::CheckLinks(_)
         | Ask::StopChecking
         | Ask::SaveOutside { .. }
+        | Ask::MakeMap(_)
         | Ask::Spell(_)
         | Ask::Quit => Ok(None),
     };

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ratatui::layout::Rect;
 use russmd_core::callout::Callout;
+use russmd_core::exploring::View;
 use russmd_core::exporting::Kind;
 use russmd_core::formatting::{Block, Emphasis};
 use russmd_core::layout::InfoTab;
@@ -102,6 +103,16 @@ pub enum Command {
     CheckLinks,
     StopChecking,
     ShowInFinder,
+    /// Show the map of the notes, or make it about a note.
+    Explore,
+    ExploreNote,
+    ExploreThis(PathBuf),
+    /// On the map, show one folder's notes, or every folder's, and zoom.
+    MapFolder(Option<PathBuf>),
+    ZoomMap(bool),
+    WholeMap,
+    /// Go from the chosen note to every note, or back to it.
+    LeaveNote,
     /// Save the note as a web page or a PDF, and show what was last saved so.
     Export(Kind),
     ShowSaved,
@@ -175,6 +186,7 @@ impl Command {
                 | Do::CopyLink
                 | Do::ShowInFinder
                 | Do::Export(_)
+                | Do::ExploreNote
                 | Do::LinksHere
                 | Do::NoteInfo
                 | Do::ShowHistory
@@ -192,6 +204,7 @@ impl Command {
             '2' => Command::Go(Place::Todo),
             '3' => Command::Go(Place::All),
             '4' => Command::Go(Place::Links),
+            '5' => Command::Explore,
             '[' => Command::PreviousDay,
             ']' => Command::NextDay,
             'D' => Command::Calendar,
@@ -318,7 +331,8 @@ impl App {
         if self.has_selected() {
             return self.all_selected().into_iter().next();
         }
-        self.shown.as_ref().map(|shown| shown.rel.clone())
+        let shown = self.shown.as_ref().map(|shown| shown.rel.clone());
+        shown.or_else(|| self.explored())
     }
 
     /// Does what a key asks for.
@@ -497,6 +511,19 @@ impl App {
             Command::StopChecking => return self.is_checking().then_some(Ask::StopChecking),
             Command::ShowInFinder => return on.map(Ask::Reveal),
             Command::Export(kind) => self.export(kind),
+            Command::Explore => self.show_explore(),
+            Command::ExploreNote => {
+                let note = self.a_note(on)?;
+                self.explore_note(&note);
+            }
+            Command::ExploreThis(note) => self.explore_note(&note),
+            Command::MapFolder(folder) => self.pick_map_folder(folder.as_deref()),
+            Command::ZoomMap(closer) => self.zoom_map(closer),
+            Command::WholeMap => self.explore.on.wanted = View::WHOLE,
+            Command::LeaveNote => match self.explore.on.before() {
+                Some(note) if self.explore.on.chosen.is_none() => self.explore_note(&note),
+                _ => self.step_out_of_map(),
+            },
             Command::ShowSaved => return self.saved_last.clone().map(Ask::ShowFile),
             Command::MoveToTrash => {
                 if let Some(folder) = self.a_folder(on.as_deref()) {
@@ -962,6 +989,13 @@ impl App {
                 "",
                 Do::StopChecking,
             ),
+            (true, lang::commands::explore_notes(), "5", Do::Explore),
+            (
+                is_note,
+                lang::commands::explore_links_of_note(),
+                "",
+                Do::ExploreNote,
+            ),
             (true, lang::common::add_a_todo(), "t", Do::AddTodo),
             (
                 are_notes,
@@ -1335,6 +1369,9 @@ impl App {
                 Some((thing, spot)) => (Some(thing), spot),
                 None => (None, Spot::Search),
             },
+            Column::Note if self.is_exploring() => {
+                (self.explored().map(Thing::File), self.explored_spot())
+            }
             Column::List if self.unchosen => (None, Spot::Search),
             Column::List if self.place == Place::Todo => {
                 let todo = self.chosen_todo().map(|_| Thing::Todo);
@@ -1444,6 +1481,7 @@ impl App {
             item(lang::common::move_to(), "▸", Do::MoveTo),
             item(lang::common::tags(), "#", Do::Tags),
             Offer::rule(),
+            item(lang::folders::explore_links(), "", Do::ExploreNote),
             item(lang::folders::copy_link(), "", Do::CopyLink),
         ];
         let conflict = vault::conflict_original(rel).filter(|note| self.has(note));

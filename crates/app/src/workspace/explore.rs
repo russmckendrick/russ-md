@@ -3,7 +3,8 @@
 //! notes is in [`ground`].
 use russmd_core::lang;
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::ops::{Deref, DerefMut};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -15,8 +16,8 @@ use gpui_kit::{
     ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement, Styled, Task, TextAlign,
     TextRun, Window, canvas, div, fill, font, point, px, size,
 };
-use russmd_core::dates;
-use russmd_core::explore::{Map, Star};
+use russmd_core::explore::Map;
+use russmd_core::exploring::{BACK, Exploring, Out, Page, Spot, Stands, View, ZOOM_STEP, degree};
 use russmd_core::settings::SidebarRow;
 
 use super::info::past::button;
@@ -35,33 +36,15 @@ use crate::tip;
 
 mod ground;
 
-use ground::{Frame, Ground, Painted};
+use ground::{Ground, Painted};
 
 /// The key context of the page while it has the keyboard.
 pub const EXPLORE_CONTEXT: &str = "Explore";
 
 const STRIP: f32 = super::TOP_BAR;
 const FOOT: f32 = 52.;
-/// Small maps can show every title that fits without collisions.
-const SMALL_MAP: usize = 40;
-/// How many notes can have their titles on the map, and from how many notes on the map is
-/// crowded: the arrow keys then go between those, and the titles are on paper.
-const MOST_LINKED: usize = 60;
-const CROWDED: usize = 250;
-/// How far the map can be zoomed into, and how much closer each step is. A map with few
-/// notes stops sooner: when they are this far apart there is little else on the page.
-const CLOSEST_ZOOM: f32 = 16.;
-const FARTHEST_APART: f32 = 420.;
-const ZOOM_STEP: f32 = 1.6;
-/// How much is left of a note when another folder is the one on show, and when another note
-/// is and the two are not linked: of its dot, and of the ground round it.
-const FADED: f32 = 0.1;
-const BACK: f32 = 0.3;
-const BACK_GROUND: f32 = 0.16;
-/// Choosing a note brings the map no nearer than has the notes this far apart, and leaves
-/// this much room at the sides, and at the top and the foot, for the titles.
-const NEAR_ENOUGH: f32 = 210.;
-const ROUND: (f32, f32) = (96., 60.);
+/// How many lines there are at most from the note that is chosen.
+const MOST_LINES: usize = 64;
 /// How fast the map goes to where it is to be looked at: to a note, and with a zoom.
 const GENTLY: f32 = 7.5;
 const AT_ONCE: f32 = 14.;
@@ -73,118 +56,6 @@ const TWICE: Duration = Duration::from_millis(700);
 const TITLE: f32 = 12.;
 const LEADS: f32 = 15.;
 const FIRST: f32 = 17.;
-/// How many notes a folder has on the map before one of them stands for it.
-const FEW: usize = 3;
-
-#[derive(Clone, Copy, Default)]
-struct Spot {
-    x: f32,
-    y: f32,
-}
-
-/// How the map is looked at: how close, and how far its middle is from the page's.
-#[derive(Clone, Copy, PartialEq)]
-struct View {
-    zoom: f32,
-    x: f32,
-    y: f32,
-}
-
-impl View {
-    const WHOLE: View = View {
-        zoom: 1.,
-        x: 0.,
-        y: 0.,
-    };
-
-    fn is_whole(&self) -> bool {
-        self.zoom < 1.005
-    }
-
-    /// This much closer, with what is at `about` (from the middle of the page) kept
-    /// where it is.
-    fn closer(self, by: f32, about: (f32, f32), page: (f32, f32), closest: f32) -> View {
-        let zoom = (self.zoom * by).clamp(1., closest);
-        let part = zoom / self.zoom;
-        View {
-            zoom,
-            x: about.0 - (about.0 - self.x) * part,
-            y: about.1 - (about.1 - self.y) * part,
-        }
-        .kept_in(page)
-    }
-
-    fn moved(self, x: f32, y: f32, page: (f32, f32)) -> View {
-        View {
-            x: self.x + x,
-            y: self.y + y,
-            ..self
-        }
-        .kept_in(page)
-    }
-
-    /// The map cannot be moved off the page.
-    fn kept_in(self, page: (f32, f32)) -> View {
-        let most = |side: f32| (self.zoom - 1.) * side / 2.;
-        View {
-            x: self.x.clamp(-most(page.0), most(page.0)),
-            y: self.y.clamp(-most(page.1), most(page.1)),
-            ..self
-        }
-    }
-
-    /// The nearest way of looking that has all of these in view, with room for their titles.
-    /// They are places on the page with the whole map on it, and there is at least one.
-    fn round(spots: &[(f32, f32)], page: (f32, f32), centre: (f32, f32), nearest: f32) -> View {
-        let (mut least, mut most) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
-        for (x, y) in spots {
-            least = (least.0.min(*x), least.1.min(*y));
-            most = (most.0.max(*x), most.1.max(*y));
-        }
-        let room = (page.0 - 2. * ROUND.0, page.1 - STRIP - FOOT - 2. * ROUND.1);
-        let fits = (room.0 / (most.0 - least.0).max(1.)).min(room.1 / (most.1 - least.1).max(1.));
-        let zoom = fits.min(nearest).max(1.);
-        View {
-            zoom,
-            x: (centre.0 - (least.0 + most.0) / 2.) * zoom,
-            y: (centre.1 - (least.1 + most.1) / 2.) * zoom,
-        }
-        .kept_in(page)
-    }
-
-    /// Part of the way from this to another. What a zoom keeps in its place stays there
-    /// all the way.
-    fn towards(self, to: View, part: f32) -> View {
-        let mix = |a: f32, b: f32| a + (b - a) * part;
-        View {
-            zoom: mix(self.zoom, to.zoom),
-            x: mix(self.x, to.x),
-            y: mix(self.y, to.y),
-        }
-    }
-}
-
-// Reserve room for a marker, title and the paths around them.
-fn label_budget(page: (f32, f32), connected: usize, zoom: f32) -> usize {
-    let area = page.0 * (page.1 - STRIP - FOOT).max(0.);
-    let visible = connected as f32 / zoom.powi(2);
-    let space = if visible > CROWDED as f32 {
-        42000.
-    } else {
-        // Those that would be on one another are left out, so a few notes all have a go.
-        if visible > SMALL_MAP as f32 {
-            15000.
-        } else {
-            8000.
-        }
-    };
-    (area / space).clamp(4., MOST_LINKED as f32) as usize
-}
-
-fn degree(star: &Star) -> usize {
-    star.into.len() + star.out.len()
-}
-
 /// How much wider the halo of the note that was chosen is, so long after it was. It swells
 /// once and is still.
 fn halo(seconds: f32) -> f32 {
@@ -200,54 +71,40 @@ const PULSE: f32 = 0.58;
 
 pub(super) struct Explorer {
     pub(super) focus: FocusHandle,
-    map: Arc<Map>,
-    /// The notes: those on the map with the most linked first, then the days that have a
-    /// link, then the notes without one. How many there are of the first two.
-    most: Vec<usize>,
-    worth: usize,
-    days: usize,
-    /// The most linked note of each folder that has a few on the map.
-    leads: Vec<usize>,
+    /// The map and how it is looked at, which the terminal version has too.
+    on: Exploring,
     ground: Ground,
     /// The notes have been read again since the map was made.
     stale: bool,
     made: usize,
     making: Option<Task<()>>,
-    /// Selected note, or none for the overview.
-    middle: Option<PathBuf>,
-    /// The selected note is the one the page is about: it and the notes it is linked to,
-    /// which are these, are in full colour and the others are faded.
-    focused: bool,
-    circle: HashSet<usize>,
-    /// The map is still to be brought to it, and how it was looked at before.
-    aim: bool,
-    came_from: Option<View>,
     /// How much of each note there is, on its way to what it is to be.
     shade: Vec<f32>,
-    /// How fast the map goes to where it is wanted.
+    /// How fast the map goes to where it is wanted, and how it is looked at on the way.
     pace: f32,
-    /// The notes gone through to get here, the last of them the latest.
-    trail: Vec<PathBuf>,
-    expanded: bool,
-
-    pulse: Option<Task<()>>,
-    /// The same as they are on the page, with the view taken into account.
-    seen: Vec<Spot>,
-    refining: Option<(Instant, Vec<Spot>)>,
-    page: (f32, f32),
-    /// How the map is looked at now, and how it is to be.
     view: View,
-    wanted: View,
+    pulse: Option<Task<()>>,
+    refining: Option<(Instant, Vec<Spot>)>,
     /// Where the pointer was as it drags the map, and whether it has.
     held: Option<Point<Pixels>>,
     dragged: bool,
-    /// The folder on show, when it is not all of them.
-    only: Option<PathBuf>,
-    /// The note under the pointer, or chosen with the arrow keys.
-    hot: Option<usize>,
     /// When the notes last set off, and when the last frame was.
     since: Instant,
     last: Option<Instant>,
+}
+
+impl Deref for Explorer {
+    type Target = Exploring;
+
+    fn deref(&self) -> &Exploring {
+        &self.on
+    }
+}
+
+impl DerefMut for Explorer {
+    fn deref_mut(&mut self) -> &mut Exploring {
+        &mut self.on
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -260,41 +117,21 @@ impl Explorer {
     pub(super) fn new(cx: &mut Context<Workspace>) -> Self {
         Explorer {
             focus: cx.focus_handle(),
-            map: Arc::default(),
-            most: Vec::new(),
-            worth: 0,
-            days: 0,
-            leads: Vec::new(),
+            on: Exploring::default(),
             ground: Ground::default(),
             stale: true,
             made: 0,
             making: None,
-            middle: None,
-            focused: false,
-            circle: HashSet::new(),
-            aim: false,
-            came_from: None,
             shade: Vec::new(),
             pace: AT_ONCE,
-            trail: Vec::new(),
-            expanded: false,
-            pulse: None,
-            seen: Vec::new(),
-            refining: None,
-            page: (0., 0.),
             view: View::WHOLE,
-            wanted: View::WHOLE,
+            pulse: None,
+            refining: None,
             held: None,
             dragged: false,
-            only: None,
-            hot: None,
             since: Instant::now(),
             last: None,
         }
-    }
-
-    fn middle(&self) -> Option<usize> {
-        self.map.find(self.middle.as_deref()?)
     }
 
     fn set_off(&mut self) {
@@ -303,121 +140,39 @@ impl Explorer {
         self.last = None;
     }
 
-    /// How close the map can be looked at.
-    fn closest(&self) -> f32 {
-        (FARTHEST_APART / self.apart().max(1.)).clamp(2., CLOSEST_ZOOM)
-    }
-
-    /// Makes the page about the selected note, or about none.
-    fn focus_on(&mut self, on: bool) {
-        self.aim = on;
-        self.pace = GENTLY;
-        if on {
-            if !self.focused {
-                self.came_from = Some(self.wanted);
-            }
-        } else if self.focused {
-            self.wanted = self.came_from.take().unwrap_or(View::WHOLE);
-        }
-        self.focused = on;
-    }
-
-    /// Finds the notes round the selected one, and brings the map to where they are all in
-    /// view and as near as they can be. A note with nothing on the map changes nothing, and
-    /// the map goes back to how it was.
-    fn aim(&mut self) {
-        self.aim = false;
-        self.circle = self
-            .middle()
-            .map(|at| {
-                std::iter::once(at)
-                    .chain(self.map.beside(at))
-                    .filter(|note| self.map.is_on(*note))
-                    .collect()
-            })
-            .unwrap_or_default();
-        if self.circle.is_empty() {
-            self.focus_on(false);
-            return;
-        }
-        let whole = self.frame(View::WHOLE);
-        let spots: Vec<(f32, f32)> = self
-            .circle
-            .iter()
-            .map(|note| whole.at(self.map.stars[*note].place))
-            .collect();
-        let nearest = (NEAR_ENOUGH / self.apart().max(1.)).clamp(1., self.closest());
-        self.wanted = View::round(&spots, self.page, self.centre(), nearest);
-    }
-
-    /// How much of a note there is to be.
-    fn strength(&self, at: usize, back: f32) -> f32 {
-        if !self.is_on_show(at) {
-            FADED
-        } else if self.focused && !self.circle.contains(&at) {
-            back
-        } else {
-            1.
-        }
-    }
-
     fn take(&mut self, map: Map) {
         self.refining = None;
         let first = self.map.stars.is_empty();
-        self.trail.retain(|note| map.find(note).is_some());
-        if self
-            .middle
-            .as_deref()
-            .is_some_and(|note| map.find(note).is_none())
-        {
-            self.middle = self.trail.last().cloned();
-        }
-        let count = |note: usize| degree(&map.stars[note]);
-        let place = |note: usize| match note {
-            _ if map.is_on(note) => 0,
-            _ if count(note) > 0 => 1,
-            _ => 2,
-        };
-        self.most = (0..map.stars.len()).collect();
-        self.most
-            .sort_by_key(|note| (place(*note), std::cmp::Reverse(count(*note)), *note));
-        self.worth = self.most.partition_point(|note| place(*note) == 0);
-        self.days = self.most.partition_point(|note| place(*note) < 2) - self.worth;
-        if self.worth == 0 {
-            self.expanded = true;
-        }
-        let mut folders: Vec<(&Path, usize, usize)> = Vec::new();
-        for &note in &self.most[..self.worth] {
-            let group = map.stars[note].group.as_path();
-            match folders.iter_mut().find(|(folder, ..)| *folder == group) {
-                Some((_, _, count)) => *count += 1,
-                None => folders.push((group, note, 1)),
-            }
-        }
-        self.leads = folders
-            .iter()
-            .filter(|(_, _, count)| *count >= FEW)
-            .map(|(_, lead, _)| *lead)
-            .collect();
-        if let Some(only) = &self.only
-            && !map.stars.iter().any(|star| star.group == *only)
-        {
-            self.only = None;
-        }
-        self.map = Arc::new(map);
-        self.seen = vec![Spot::default(); self.map.stars.len()];
-        // The places in the map are others now.
-        self.circle.clear();
-        self.aim = self.focused;
+        self.on.take(map);
         self.shade = (0..self.map.stars.len())
             .map(|at| self.strength(at, BACK))
             .collect();
         self.made += 1;
-        self.hot = None;
         self.last = None;
         if first {
             self.since = Instant::now();
         }
+    }
+
+    /// Zooms about a place on the page, or the chosen note, or the middle of the page.
+    fn zoom(&mut self, by: f32, about: Option<(f32, f32)>) {
+        self.pace = AT_ONCE;
+        self.on.zoom(by, about);
+    }
+
+    /// Moves the map with the hand, at once.
+    fn drag(&mut self, x: f32, y: f32) {
+        self.on.drag(x, y);
+        self.view = self.wanted;
+    }
+
+    /// How large the dots are for the room there is: whole, or smaller in a crowd.
+    fn scale(&self) -> f32 {
+        (self.apart() * self.view.zoom / 62.).clamp(0.45, 1.)
+    }
+
+    fn radius(&self, at: usize) -> f32 {
+        (3.5 + degree(&self.map.stars[at]).min(8) as f32 * 0.45) * self.scale()
     }
 
     /// Puts the notes where they are on the page. Selection never changes that.
@@ -433,9 +188,7 @@ impl Explorer {
             })
             .min(0.064);
 
-        if self.aim && self.page.0 > 0. && !self.map.stars.is_empty() {
-            self.aim();
-        }
+        self.aim();
         let to = self.wanted;
         let mut moving = false;
         let apart = (self.view.zoom / to.zoom - 1.).abs() * 400.
@@ -448,15 +201,13 @@ impl Explorer {
             moving = true;
         }
 
-        let frame = self.frame(self.view);
+        self.on.lay_out(self.view);
         let part = if still {
             1.
         } else {
             1. - (-11. * passed).exp()
         };
-        for &i in &self.most[..self.worth] {
-            let (x, y) = frame.at(self.map.stars[i].place);
-            self.seen[i] = Spot { x, y };
+        for &i in self.on.on_map() {
             let to = if self.hot == Some(i) {
                 1.
             } else {
@@ -476,8 +227,8 @@ impl Explorer {
                 self.refining = None;
             } else {
                 let part = t * t * (3. - 2. * t);
-                for &i in &self.most[..self.worth] {
-                    let to = &mut self.seen[i];
+                for &i in &self.on.most[..self.on.worth] {
+                    let to = &mut self.on.seen[i];
                     to.x = from[i].x + (to.x - from[i].x) * part;
                     to.y = from[i].y + (to.y - from[i].y) * part;
                 }
@@ -485,122 +236,6 @@ impl Explorer {
             }
         }
         moving
-    }
-    /// The middle of the part of the page the map is on.
-    fn centre(&self) -> (f32, f32) {
-        (self.page.0 / 2., (STRIP + self.page.1 - FOOT) / 2.)
-    }
-
-    /// A note is on show if its folder is, or if it is linked to the note the page is
-    /// about, whatever folder it is in.
-    fn is_on_show(&self, at: usize) -> bool {
-        self.only
-            .as_ref()
-            .is_none_or(|only| self.map.stars[at].group == *only)
-            || self.focused && self.circle.contains(&at)
-    }
-
-    /// Whether a note is on the part of the page that is for the map.
-    fn in_view(&self, at: usize) -> bool {
-        let spot = self.seen[at];
-        (0. ..self.page.0).contains(&spot.x) && (STRIP..self.page.1 - FOOT).contains(&spot.y)
-    }
-
-    fn label(&self, at: usize) -> String {
-        let star = &self.map.stars[at];
-
-        if star.daily
-            && let Some(date) = star
-                .rel
-                .file_stem()
-                .and_then(|f| f.to_str())
-                .and_then(dates::parse_daily_stem)
-            && star.title == dates::long_date(date)
-        {
-            return format!(
-                "{} {} {}",
-                dates::day_name(date).chars().take(3).collect::<String>(),
-                date.day(),
-                dates::month_name(date).chars().take(3).collect::<String>()
-            );
-        }
-        if self.map.stars.len() <= SMALL_MAP
-            && self
-                .map
-                .stars
-                .iter()
-                .enumerate()
-                .any(|(i, s)| i != at && s.title == star.title)
-            && let Some(parent) = star.rel.parent().filter(|p| !p.as_os_str().is_empty())
-        {
-            return format!("{} / {}", parent.display(), star.title);
-        }
-        star.title.clone()
-    }
-
-    /// The notes in view that can have their titles beside them, the most linked to
-    /// first.
-    fn named(&self) -> Vec<usize> {
-        self.most[..self.worth]
-            .iter()
-            .copied()
-            .filter(|at| self.is_on_show(*at) && self.in_view(*at))
-            .take(MOST_LINKED)
-            .collect()
-    }
-
-    /// Zooms about a place on the page, or the chosen note, or the middle of the page.
-    fn zoom(&mut self, by: f32, about: Option<(f32, f32)>) {
-        let centre = self.centre();
-        let chosen = self
-            .hot
-            .or_else(|| self.middle().filter(|&i| self.in_view(i)))
-            .map(|at| (self.seen[at].x, self.seen[at].y));
-        let (x, y) = about.or(chosen).unwrap_or(centre);
-        self.pace = AT_ONCE;
-        self.wanted =
-            self.wanted
-                .closer(by, (x - centre.0, y - centre.1), self.page, self.closest());
-    }
-
-    /// Moves the map with the hand, at once.
-    fn drag(&mut self, x: f32, y: f32) {
-        self.wanted = self.wanted.moved(x, y, self.page);
-        self.view = self.wanted;
-    }
-
-    /// How large the dots are for the room there is: whole, or smaller in a crowd.
-    fn scale(&self) -> f32 {
-        (self.apart() * self.view.zoom / 62.).clamp(0.45, 1.)
-    }
-
-    fn radius(&self, at: usize) -> f32 {
-        (3.5 + degree(&self.map.stars[at]).min(8) as f32 * 0.45) * self.scale()
-    }
-
-    /// The size of a note's title, and whether it stands for its folder.
-    fn title(&self, at: usize) -> (f32, bool) {
-        if self.most.first() == Some(&at) && !self.leads.is_empty() {
-            (FIRST, true)
-        } else if self.leads.contains(&at) {
-            (LEADS, true)
-        } else {
-            (TITLE, false)
-        }
-    }
-
-    fn nearest(&self, x: f32, y: f32) -> Option<usize> {
-        self.most[..self.worth]
-            .iter()
-            .copied()
-            .filter(|&i| self.is_on_show(i) && self.in_view(i))
-            .map(|i| {
-                let spot = self.seen[i];
-                (i, (spot.x - x).hypot(spot.y - y))
-            })
-            .filter(|(_, d)| *d < 24.)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|p| p.0)
     }
 }
 
@@ -893,14 +528,8 @@ impl Workspace {
 
     fn pick_out(&mut self, note: &Path, focus: bool, cx: &mut Context<Self>) {
         let explorer = &mut self.explorer;
-        match explorer.trail.iter().position(|before| before == note) {
-            // Gone back to: what came after it is no longer the way here.
-            Some(at) => explorer.trail.truncate(at + 1),
-            None => explorer.trail.push(note.to_path_buf()),
-        }
-        explorer.middle = Some(note.to_path_buf());
-        explorer.focus_on(focus);
-        explorer.expanded = explorer.worth == 0;
+        explorer.choose(note, focus);
+        explorer.pace = GENTLY;
         explorer.set_off();
         cx.notify();
     }
@@ -927,21 +556,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let explorer = &mut self.explorer;
-        if explorer.middle.is_none() && (explorer.only.is_some() || !explorer.wanted.is_whole()) {
-            // On the map, the whole of it first.
-            explorer.only = None;
-            explorer.wanted = View::WHOLE;
-            explorer.pace = GENTLY;
-            explorer.made += 1;
-            cx.notify();
-            return;
+        match explorer.step_out() {
+            Out::Nothing => return,
+            // The ground is another one with every folder on show.
+            Out::Whole => explorer.made += 1,
+            Out::Cleared => explorer.set_off(),
         }
-        let explorer = &mut self.explorer;
-        if explorer.middle.take().is_none() {
-            return;
-        }
-        explorer.focus_on(false);
-        explorer.set_off();
+        explorer.pace = GENTLY;
         cx.notify();
     }
 
@@ -951,12 +572,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let trail = &self.explorer.trail;
-        let to = match self.explorer.middle {
-            Some(_) => trail.len().checked_sub(2),
-            None => trail.len().checked_sub(1),
-        };
-        if let Some(note) = to.and_then(|at| trail.get(at)).cloned() {
+        if let Some(note) = self.explorer.before() {
             self.explore_note(&ExploreNote { note }, window, cx);
         }
     }
@@ -1000,9 +616,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let explorer = &mut self.explorer;
-        explorer.only =
-            (explorer.only.as_ref() != Some(&action.folder)).then(|| action.folder.clone());
-        explorer.hot = None;
+        explorer.pick_folder(&action.folder);
         // The faint lines are others now.
         explorer.made += 1;
         cx.notify();
@@ -1028,8 +642,8 @@ impl Workspace {
             .explorer
             .hot
             .and_then(|at| self.explorer.map.stars.get(at));
-        let action: Box<dyn Action> = match (chosen, &self.explorer.middle) {
-            (Some(star), _) if Some(&star.rel) != self.explorer.middle.as_ref() => {
+        let action: Box<dyn Action> = match (chosen, &self.explorer.chosen) {
+            (Some(star), _) if Some(&star.rel) != self.explorer.chosen.as_ref() => {
                 Box::new(ExploreNote {
                     note: star.rel.clone(),
                 })
@@ -1069,37 +683,7 @@ impl Workspace {
     }
 
     fn explore_step(&mut self, across: f32, down: f32, cx: &mut Context<Self>) {
-        let explorer = &self.explorer;
-        let middle = explorer.middle();
-        let from = explorer.hot.or(middle).filter(|&at| explorer.in_view(at));
-        let (x, y) = match from {
-            Some(at) => (explorer.seen[at].x, explorer.seen[at].y),
-            None => explorer.named().first().map_or(explorer.centre(), |at| {
-                (explorer.seen[*at].x, explorer.seen[*at].y)
-            }),
-        };
-        // Among thousands of dots the next is rarely the one wanted, so it is the next
-        // of those with a title that is gone to.
-        let named = (middle.is_none() && explorer.worth > CROWDED).then(|| explorer.named());
-        let next = explorer
-            .seen
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| {
-                Some(*at) != from
-                    && explorer.in_view(*at)
-                    && explorer.is_on_show(*at)
-                    && named.as_ref().is_none_or(|names| names.contains(at))
-            })
-            .filter_map(|(at, spot)| {
-                let (dx, dy) = (spot.x - x, spot.y - y);
-                let on = dx * across + dy * down;
-                let off = (dx * down).abs() + (dy * across).abs();
-                (on > 1. || from.is_none()).then_some((at, on + off * 2.))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((at, _)) = next {
-            self.explorer.hot = Some(at);
+        if self.explorer.step(across, down) {
             cx.notify();
         }
     }
@@ -1139,7 +723,11 @@ impl Workspace {
         let panel = (width * 0.27).clamp(255., 320.).min(width * 0.43);
         let total = width;
         let width = width - panel;
-        self.explorer.page = (width, height);
+        self.explorer.page = Page {
+            size: (width, height),
+            top: STRIP,
+            foot: FOOT,
+        };
         let middle = self.explorer.middle();
         let moving = self.explorer.advance();
         self.lay_ground(palette, window, cx);
@@ -1293,7 +881,7 @@ impl Workspace {
                     let twice = event.click_count() == 2;
                     let chosen = this
                         .explorer
-                        .middle
+                        .chosen
                         .clone()
                         .filter(|_| twice && this.explorer.since.elapsed() < TWICE);
                     if let Some(note) = chosen {
@@ -1305,7 +893,7 @@ impl Workspace {
                         } else {
                             window.dispatch_action(Box::new(ExploreNote { note }), cx);
                         }
-                    } else if this.explorer.middle.is_some() {
+                    } else if this.explorer.chosen.is_some() {
                         window.dispatch_action(Box::new(ExploreEveryNote), cx);
                     }
                 }),
@@ -1393,34 +981,19 @@ impl Workspace {
         let explorer = &self.explorer;
         let (map, spots) = (&explorer.map, &explorer.seen);
         let middle = explorer.middle();
-        let focus = middle
-            .filter(|&i| degree(&map.stars[i]) > 0)
-            .or(explorer.hot);
         let place = |at: usize| (spots[at].x, spots[at].y);
-        let mut near = HashSet::new();
-        // Limit overdraw at hubs. The inspector lists every edge.
-        let mut lit = Vec::new();
-        if let Some(i) = focus {
-            near.insert(i);
-            for &idx in map.stars[i].out.iter().chain(&map.stars[i].into) {
-                let edge = &map.links[idx];
-                let other = if edge.from == i { edge.to } else { edge.from };
-                // Two notes that link to each other have one line. A day is not on the map,
-                // and has none.
-                if near.insert(other)
-                    && lit.len() < 64
-                    && [edge.from, edge.to].iter().all(|at| map.is_on(*at))
-                    && (explorer.in_view(edge.from) || explorer.in_view(edge.to))
-                {
-                    lit.push((place(edge.from), place(edge.to)));
-                }
-            }
-        }
+        // The inspector lists every link.
+        let (focus, near, links) = explorer.lit(MOST_LINES);
+        let lit = links
+            .into_iter()
+            .map(|link| (place(link.from), place(link.to)))
+            .collect();
         let labels = self.explore_labels(&near, palette, window);
         let explorer = &self.explorer;
         let scale = explorer.scale();
         let (mut back, mut front) = (Vec::new(), Vec::new());
-        for i in explorer.most[..explorer.worth]
+        for i in explorer
+            .on_map()
             .iter()
             .rev()
             .copied()
@@ -1466,8 +1039,8 @@ impl Workspace {
             dots.push((x, y, radius, colour.opacity(shade)));
         }
         let trace = seconds.filter(|t| *t < 0.54).map(|t| t / 0.54);
-        let frame: Frame = explorer.frame(explorer.view);
-        let page = explorer.page;
+        let frame = explorer.frame(explorer.view);
+        let page = explorer.page.size;
         let names = labels.iter().map(|label| label.place).collect();
         let ground = self.explorer.ground.painted(frame, page, names);
         let picture = Picture {
@@ -1498,41 +1071,22 @@ impl Workspace {
         let hot = explorer.hot;
         let middle = explorer.middle();
 
-        let budget = label_budget(explorer.page, explorer.worth, explorer.view.zoom);
-        let mut wanted = explorer.named();
-        // Those that stand for a folder come first, and are the last to be left out.
-        wanted.sort_by_key(|at| !explorer.title(*at).1);
-        if wanted.len() > budget {
-            if let Some(i) = middle
-                .or(hot)
-                .filter(|&i| degree(&explorer.map.stars[i]) > 0)
-            {
-                wanted = explorer
-                    .map
-                    .beside(i)
-                    .filter(|&n| explorer.map.is_on(n) && explorer.in_view(n))
-                    .take(budget)
-                    .collect();
-            } else {
-                wanted.truncate(budget);
-            }
-        }
-        for i in [middle, hot].into_iter().flatten() {
-            if explorer.map.is_on(i) && explorer.in_view(i) {
-                wanted.retain(|n| *n != i);
-                wanted.insert(0, i);
-            }
-        }
+        let wanted = explorer.titled(explorer.view.zoom);
         let mut labels: Vec<Label> = Vec::new();
         for at in &wanted {
             let spot = explorer.seen[*at];
-            let (mut points, stands) = explorer.title(*at);
+            let stands = explorer.stands(*at);
+            let mut points = match stands {
+                Stands::First => FIRST,
+                Stands::Leads => LEADS,
+                Stands::Alone => TITLE,
+            };
             let chosen = middle == Some(*at);
             if chosen {
                 points = points.max(LEADS);
             }
             let mut face = font(SANS);
-            face.weight = if chosen || stands {
+            face.weight = if chosen || stands != Stands::Alone {
                 FontWeight::SEMIBOLD
             } else {
                 FontWeight::MEDIUM
@@ -1572,7 +1126,10 @@ impl Workspace {
             };
             for top in [spot.y + radius + 3.5, spot.y - radius - 3.5 - high] {
                 // Whole, beside a dot that is near the edge of the page.
-                let x = spot.x.min(explorer.page.0 - half - 10.).max(half + 10.);
+                let x = spot
+                    .x
+                    .min(explorer.page.size.0 - half - 10.)
+                    .max(half + 10.);
                 let place = [x - half, top, x + half, top + high];
                 let clear = labels.iter().all(|other| {
                     let other = other.place;
@@ -1589,7 +1146,7 @@ impl Workspace {
                         || dot.y - radius > place[3]
                 });
                 if top >= STRIP
-                    && top + high <= explorer.page.1 - FOOT
+                    && top + high <= explorer.page.size.1 - FOOT
                     && (clear || hot == Some(*at) || chosen)
                 {
                     labels.push(Label {
@@ -1652,7 +1209,7 @@ impl Workspace {
                         .filter_map(|n| {
                             let (at, line) = match source {
                                 Rows::Isolated => {
-                                    let &at = e.most.get(e.worth + e.days + n)?;
+                                    let &at = e.without_links().get(n)?;
                                     (at, map.stars[at].group.display().to_string())
                                 }
                                 Rows::Links(i, incoming) => {
@@ -1778,7 +1335,7 @@ impl Workspace {
             if e.worth > 0 {
                 pane = pane
                     .child(heading(lang::explore::most_connected().into()))
-                    .children(e.most[..e.worth].iter().take(6).map(|&i| {
+                    .children(e.most_connected().iter().map(|&i| {
                         let star = &map.stars[i];
                         self.connection_row(
                             i,
@@ -1788,7 +1345,7 @@ impl Workspace {
                     }));
             }
         }
-        let count = map.stars.len() - e.worth - e.days;
+        let count = e.without_links().len();
         if count > 0 {
             let (expanded, pressed) = (e.expanded, p.pressed);
             let without = lang::explore::without_links(count);
@@ -1838,7 +1395,7 @@ impl Workspace {
         let trail = &explorer.trail;
         let mut crumbs = div().min_w_0().flex().items_center().overflow_hidden();
         for (nth, note) in trail.iter().enumerate().skip(trail.len().saturating_sub(5)) {
-            let now = explorer.middle.as_ref() == Some(note);
+            let now = explorer.chosen.as_ref() == Some(note);
             let title = explorer
                 .map
                 .find(note)
@@ -1880,7 +1437,7 @@ impl Workspace {
         }
         let compact = width < 620.;
         // The way here comes first where there is not room for both.
-        let count = (!compact || trail.is_empty()).then(|| self.explore_count());
+        let count = (!compact || trail.is_empty()).then(|| explorer.count());
         const CLEAR: &str = "explore-every-note";
         let clear = match (middle, trail.last().cloned()) {
             (Some(_), _) => Some(button(
@@ -1915,23 +1472,6 @@ impl Workspace {
                 .children(clear)
                 .child(self.render_explore_zoom(palette)),
         )
-    }
-
-    /// How much is on the map, or in the folder that is picked out on it.
-    fn explore_count(&self) -> String {
-        let map = &self.explorer.map;
-        match self.explorer.only.as_deref() {
-            _ if map.stars.is_empty() => String::new(),
-            Some(only) => {
-                let count = map.stars.iter().filter(|star| star.group == only).count();
-                lang::common::notes_in_folders(only.display(), lang::common::notes(count))
-            }
-            None => format!(
-                "{}, {}",
-                lang::common::notes(map.stars.len()),
-                lang::common::links(map.links.len())
-            ),
-        }
     }
 
     /// How close the map is, at the right of the bar.
@@ -2010,14 +1550,7 @@ impl Workspace {
                 },
             );
         }
-        let mut named: Vec<(&Path, usize)> = map
-            .groups()
-            .into_iter()
-            .filter(|(group, _)| !group.as_os_str().is_empty())
-            .collect();
-        named.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        named.truncate(7);
-        named.sort_unstable();
+        let named = self.explorer.folders();
         let only = self.explorer.only.as_deref();
         let hover = palette.hover;
         foot.child(
@@ -2027,7 +1560,7 @@ impl Workspace {
                 .flex()
                 .gap(px(2.))
                 .overflow_hidden()
-                .children(named.into_iter().map(|(group, _)| {
+                .children(named.into_iter().map(|group| {
                     let folder = group.to_path_buf();
                     let name = SharedString::from(group.to_string_lossy().into_owned());
                     let chosen = only == Some(group);
@@ -2073,17 +1606,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    const PAGE: (f32, f32) = (1000., 800.);
-
-    #[test]
-    fn labels_follow_the_available_space_and_zoom() {
-        assert!(label_budget(PAGE, 5000, 1.) < label_budget(PAGE, 5000, 8.));
-        assert!(label_budget(PAGE, 60, 1.) < 60);
-        assert!(label_budget(PAGE, 60, 1.) > label_budget((540., 480.), 60, 1.));
-        assert!(label_budget(PAGE, 13, 1.) >= 13);
-    }
+    use super::halo;
 
     #[test]
     fn the_halo_swells_once_and_is_still() {
@@ -2091,53 +1614,5 @@ mod tests {
         assert_eq!(halo(0.), 0.);
         assert_eq!(halo(0.58), 0.);
         assert_eq!(halo(2.58), 0.);
-    }
-
-    #[test]
-    fn what_is_under_the_pointer_stays_there_as_the_map_is_zoomed() {
-        // Where a place on the map is on the page, from its middle.
-        let on_page = |view: View, x: f32| x * view.zoom + view.x;
-        let before = View::WHOLE.closer(2., (100., 50.), PAGE, 16.);
-        let place = (300. - before.x) / before.zoom;
-        let after = before.closer(1.5, (300., -40.), PAGE, 16.);
-        assert!((on_page(after, place) - 300.).abs() < 0.01, "{}", after.x);
-        let half = before.towards(after, 0.5);
-        assert!((on_page(half, place) - 300.).abs() < 0.01, "{}", half.x);
-    }
-
-    #[test]
-    fn a_note_and_those_it_is_linked_to_are_all_in_view_and_near() {
-        let centre = (PAGE.0 / 2., (STRIP + PAGE.1 - FOOT) / 2.);
-        let on_page = |view: View, (x, y): (f32, f32)| {
-            (
-                centre.0 + (x - centre.0) * view.zoom + view.x,
-                centre.1 + (y - centre.1) * view.zoom + view.y,
-            )
-        };
-        let spots = [(520., 300.), (700., 380.), (610., 520.)];
-        let view = View::round(&spots, PAGE, centre, 3.);
-        assert!(view.zoom > 1.5 && view.zoom <= 3., "{}", view.zoom);
-        for spot in spots {
-            let (x, y) = on_page(view, spot);
-            assert!((ROUND.0 - 1. ..=PAGE.0 - ROUND.0 + 1.).contains(&x), "{x}");
-            assert!((STRIP..=PAGE.1 - FOOT).contains(&y), "{y}");
-        }
-        // One note alone is brought no nearer than asked, and a wide group no further off
-        // than the whole map.
-        assert_eq!(View::round(&spots[..1], PAGE, centre, 2.).zoom, 2.);
-        let wide = [(5., 60.), (995., 780.)];
-        assert!(View::round(&wide, PAGE, centre, 3.) == View::WHOLE);
-    }
-
-    #[test]
-    fn the_map_is_not_zoomed_or_moved_off_the_page() {
-        let out = View::WHOLE.closer(0.2, (200., 100.), PAGE, 16.);
-        assert!(out == View::WHOLE);
-        assert!(View::WHOLE.moved(50., 50., PAGE) == View::WHOLE);
-        let near = View::WHOLE.closer(100., (0., 0.), PAGE, CLOSEST_ZOOM);
-        assert_eq!(near.zoom, CLOSEST_ZOOM);
-        let moved = near.moved(1e6, -1e6, PAGE);
-        assert_eq!(moved.x, (CLOSEST_ZOOM - 1.) * 500.);
-        assert_eq!(moved.y, -(CLOSEST_ZOOM - 1.) * 400.);
     }
 }

@@ -23,6 +23,7 @@ use lsp_types::{
 use russmd_core::complete::{self, Typed};
 use russmd_core::dates::Date;
 use russmd_core::embed::{self, Embeds};
+use russmd_core::filing::followed;
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::Library;
@@ -469,6 +470,12 @@ impl Workspace {
         self.pins_follow(&moved, cx);
         for (from, to) in moved.paths() {
             self.filing.follow(from, to);
+            // The note that is chosen in Explore is so still.
+            self.explorer.follow(|path| {
+                if let Some(now) = followed(path, from, to) {
+                    *path = now;
+                }
+            });
             if self.alone {
                 // The main window has the list of what can be taken back, and its sheet
                 // may be about this note.

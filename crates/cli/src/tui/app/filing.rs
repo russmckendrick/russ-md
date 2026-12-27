@@ -241,6 +241,7 @@ impl App {
         self.folds.moved(&self.root, from, to);
         self.spelling.follow(from, to);
         self.past.follow(follow);
+        self.explore.on.follow(follow);
         self.text_asked.iter_mut().for_each(follow);
         self.text_wanted.iter_mut().for_each(follow);
         self.follow_marking(from, to);

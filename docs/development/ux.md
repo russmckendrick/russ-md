@@ -307,12 +307,16 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | "2 more" on a day, which goes to the week | The menu of everything on that day |
 | `+` on a day | `↩` on the day. A line at the foot, with the day after what is typed |
 | The todos with no day, in rows of what fits | One to a line, with their notes |
+| The map on the Explore page | The page, in the place of the list and the note, with Connections at its right. In a window too narrow for both, `tab` goes from one to the other. The ground is a colour behind the cells with its contour lines in braille dots, and a note is `●`, `•`, or `◉` when it is chosen |
+| A pinch, `⌘` with two fingers, and a drag, on the map | `=`, `-` and `0`, the same three buttons over the map, the wheel, which zooms about the pointer, and a drag |
+| The folders at the foot of the map | The same, for the mouse, and `f`, which lists them |
+| Explore in the Links tab of note info | The same word, at the foot of the tab. The menu of a note has Explore Links |
 | The Settings window, its panes at the left | `,`, in the place of the three columns. The same panes in the same order, and what is in the one that is chosen at the right. `→` or `↩` goes in, `esc` comes back and then closes it |
 | A switch, a slider, swatches, a menu | The word and `━●`, or what is chosen between `‹` and `›`. `←` and `→` go through what it can be, `↩` lists it, and one that is the app's own says so: "70%, the default" |
 | A field in Settings | Typed where it is. `↩` keeps it, and one that is refused stays there with the reason under its name |
 | The calendar of what assistants changed | One day of it at a time, with the changes under it. `←` and `→` go to the day before and the one after that have any |
 | Double click | Nothing. A second click on the chosen row goes to the note |
-| Drag | A todo to another day of the calendar, or to those with no day. Words, while they are written or highlighted, and the map of note info. Nothing else |
+| Drag | A todo to another day of the calendar, or to those with no day. Words, while they are written or highlighted, the map of note info, and the map of Explore. Nothing else |
 
 - Letters are commands wherever nothing is being typed. A capital is the same idea done another way: `n` a note and `N` one from a template, `e` write here and `E` in your own editor. `s` goes through the kept searches and `S` sorts: it is the one pair that is not alike.
 - `esc` is as in section 5: a box or a line, then the search, then from the note to the list, and from a day's note to the calendar first. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
@@ -340,6 +344,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **In a table `tab`, `⇧tab` and `↩` are the table's,** as in the app: the next cell, the one before and a new row. Anywhere else `tab` moves an item of a list in.
 - **In the find bar `↩` and `↓` go on and `↑` goes back.** `tab` goes to Replace with, where `↩` replaces one and `⌃R` replaces all, as one thing to undo. A note that is read is opened to be written in for that. `esc` closes the bar and leaves what it was on selected. `⌃Z`, `⌃Y` and `⌃S` work from the bar, and a click in the text puts it away.
 - **On a calendar** the arrows go by the day in a month, and `↓` under the last week goes on to what is under the days. In a week they go through everything there is. `tab` goes to the next thing on a day in both, and after the last to the next column. `↩` goes to what it is on, `esc` from something on a day goes to the day, and a todo has the keys it has in the list. What is cut short on a day is whole in the line over the days while the keys are on it.
+- **On the map** the keys are the app's: the arrows go to the next note that way, `↩` chooses it and then opens it, `⌫` goes to the note before and `esc` steps out, from a note to every note and then to the whole map. `←` past the first note goes to the sidebar, and `→` past the last to what is beside the map, where `↑`, `↓` and `↩` follow a link. A note that is opened is over the map, and `esc` goes back to that.
 - **`[` and `]` are the one before and the one after** of what is on the page: a day while a day's note is there, whether or not it has one, and a week or a month on a calendar. A day with no note says so, and `↩` starts it. Looking at one makes nothing.
 - **In note info** the arrows are the app's: `←` and `→` another tab, `↑` and `↓` another section, link or change, `↩` opens it. `esc` puts the panel away and the keyboard goes back to where it was. A version has `r` Restore and `c` Copy, here and in the comparison, and the two sides of a conflict have `n` Keep This Note and `m` Use My Version. What can be pressed is written as a button too, for the mouse.
 - **A version that was put back is undone with `⌃Z`,** for as long as the note says just what it did then. In a note that is written in it is one of the editor's own steps.
@@ -367,10 +372,9 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
-- The Explore page, with the button in note info's Links that opens it.
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
 - Importing notes from Bear and links from a file, with the row for that in Settings → Links, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet
 
-Whether the terminal's keys `1` to `4` should follow the order of the sidebar. Whether Folders should have the Inbox, which has a row of its own: in the app it does, and in the terminal version it does not, so its row there has what a folder's menu has but for renaming, moving and deleting it.
+Whether the terminal's keys `1` to `5` should follow the order of the sidebar. Whether Folders should have the Inbox, which has a row of its own: in the app it does, and in the terminal version it does not, so its row there has what a folder's menu has but for renaming, moving and deleting it.

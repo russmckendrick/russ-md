@@ -12,20 +12,16 @@ use gpui_kit::{
     AppContext, Bounds, Context, Corners, PathBuilder, Pixels, Point, RenderImage, Task, Window,
     point, px, size,
 };
-use russmd_core::terrain::{Hill, Inks, Strip, Terrain, drift};
+use russmd_core::exploring::Frame;
+use russmd_core::terrain::{Inks, Strip, Terrain, drift};
 
-use super::{Explorer, FOOT, STRIP, View};
+use super::{FOOT, STRIP};
 use crate::motion;
 use crate::theme::{Palette, shade};
 use crate::workspace::Workspace;
 
 /// How wide a contour line is.
 const LINE: f32 = 0.95;
-/// A note's hill is this much of the room the note has, and between these two. Zoomed in,
-/// it grows as the map does.
-const HILL: f32 = 0.45;
-const WIDEST: f32 = 60.;
-const NARROWEST: f32 = 20.;
 /// How much of the map beyond the page is made with it, so that a short drag needs no more:
 /// this much of each side, or a little when the whole map is on the page.
 const BEYOND: f32 = 0.4;
@@ -38,23 +34,6 @@ const COMES: u64 = 220;
 const FRAME: Duration = Duration::from_millis(33);
 const SLOW_FRAME: Duration = Duration::from_millis(50);
 const BUSY: usize = 7000;
-
-/// Where the map is on the page: its middle, and how far its edges are from that.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Frame {
-    pub(super) middle: (f32, f32),
-    pub(super) reach: (f32, f32),
-}
-
-impl Frame {
-    /// Where a place on the map, from -1 to 1 each way, is on the page.
-    pub(super) fn at(&self, place: (f32, f32)) -> (f32, f32) {
-        (
-            self.middle.0 + place.0 * self.reach.0,
-            self.middle.1 + place.1 * self.reach.1,
-        )
-    }
-}
 
 /// What a ground was made for.
 #[derive(Clone, PartialEq)]
@@ -438,29 +417,6 @@ fn outline(path: &mut PathBuilder, strip: &Strip, points: &[(f32, f32)], origin:
     }
 }
 
-impl Explorer {
-    /// Where the map is for this way of looking at it.
-    pub(super) fn frame(&self, view: View) -> Frame {
-        let (cx, cy) = self.centre();
-        // A few notes stay near one another in the middle.
-        let span = (self.worth as f32).sqrt();
-        let reach = |half: f32, most: f32, pad: f32| (half.min(most * span) - pad).max(0.);
-        Frame {
-            middle: (cx + view.x, cy + view.y),
-            reach: (
-                reach(cx, 165., 82.) * view.zoom,
-                reach(cy - STRIP, 125., 62.) * view.zoom,
-            ),
-        }
-    }
-
-    /// How far a note is from the next, about, with the whole map on the page.
-    pub(super) fn apart(&self) -> f32 {
-        let (x, y) = self.frame(View::WHOLE).reach;
-        (4. * x * y / self.worth.max(1) as f32).sqrt()
-    }
-}
-
 impl Workspace {
     /// Has the ground made for the way the map is looked at, or is about to be, if the one
     /// there is does not do.
@@ -484,13 +440,13 @@ impl Workspace {
         }
         let view = explorer.wanted;
         let frame = explorer.frame(view);
-        let page = explorer.page;
+        let page = explorer.page.size;
         let asked = Asked {
             made: explorer.made,
             page,
             zoom: view.zoom,
             only: explorer.only.clone(),
-            circle: explorer.middle.clone().filter(|_| explorer.focused),
+            circle: explorer.chosen.clone().filter(|_| explorer.focused),
             inks: palette.map_inks,
         };
         let height = (page.1 - STRIP - FOOT).max(1.);
@@ -511,22 +467,8 @@ impl Workspace {
         }
         let corner = (-beyond.0, STRIP - beyond.1);
         let whole = (page.0 + 2. * beyond.0, height + 2. * beyond.1);
-        let width = (explorer.apart() * HILL).min(WIDEST) * view.zoom;
-        let width = width.max(NARROWEST);
-        let map = &explorer.map;
-        let hills: Vec<Hill> = explorer.most[..explorer.worth]
-            .iter()
-            .map(|&note| {
-                let star = &map.stars[note];
-                let (x, y) = frame.at(star.place);
-                Hill {
-                    at: (x - corner.0, y - corner.1),
-                    links: super::degree(star),
-                    colour: map.colour_of(&star.group),
-                    strength: explorer.strength(note, super::BACK_GROUND),
-                }
-            })
-            .collect();
+        let width = explorer.hill_width(view.zoom);
+        let hills = explorer.hills(frame, corner);
         let inks = asked.inks;
         let work = cx.background_spawn(async move {
             let mut terrain = Terrain::new(&hills, whole, width, &inks);

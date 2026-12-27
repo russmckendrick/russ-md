@@ -46,6 +46,7 @@ impl Place {
             Place::All => Some(SidebarRow::AllNotes),
             Place::Todo => Some(SidebarRow::Todo),
             Place::Links => Some(SidebarRow::Links),
+            Place::Explore => Some(SidebarRow::Explore),
             Place::Folder(folder) if folder == Path::new(INBOX_FOLDER) => Some(SidebarRow::Inbox),
             _ => None,
         }

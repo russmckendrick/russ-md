@@ -18,6 +18,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use russmd_core::clients;
 use russmd_core::clip::{self, Clip, Link};
 use russmd_core::dates::Clock;
+use russmd_core::explore::Map;
 use russmd_core::file_text::{self, Texts};
 use russmd_core::folders::Folders;
 use russmd_core::history::{self, By, History};
@@ -41,7 +42,8 @@ pub struct Notes {
     /// As they are now: the app and Settings here can change them while the program runs.
     settings: RwLock<Arc<Settings>>,
     pub data_dir: PathBuf,
-    /// The folder for what the app can make again. The command only reads there.
+    /// The folder for what the app can make again. Only the places of the notes on the map of
+    /// the Explore page are written there, which are the same for both.
     caches: PathBuf,
     pub clock: Clock,
     history: History,
@@ -359,6 +361,19 @@ impl Notes {
         } else {
             Texts::default()
         }
+    }
+
+    /// Makes the map of the notes for the Explore page, beginning with the places of the one
+    /// `before`. One that can be looked at already is told of first, and `tell` says whether
+    /// a better one is still wanted.
+    pub fn map(
+        &self,
+        library: &Library,
+        index: &Index,
+        before: &Map,
+        tell: impl FnMut(Map) -> bool,
+    ) -> Map {
+        Map::progressive(library, index, before, &self.caches, tell)
     }
 
     /// The folder that changes when the app has read another file.

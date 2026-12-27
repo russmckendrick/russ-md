@@ -3,6 +3,7 @@
 
 mod calendar;
 mod compared;
+mod exploring;
 mod form;
 mod info;
 mod over;
@@ -54,7 +55,7 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("↑ ↓, j k", lang::folders::move_it()),
             ("esc", lang::terminal::back_to_the_list_then_choose()),
             ("g G, pg up, pg dn", lang::terminal::first_last_a_page()),
-            ("1 2 3 4", lang::terminal::today_todo_all_notes_links()),
+            ("1 2 3 4 5", lang::terminal::today_todo_all_notes_links()),
             ("/", lang::common::search()),
             ("⌃F", lang::terminal::find_in_the_note_and_replace()),
             (":", lang::terminal::every_command_by_name()),
@@ -165,8 +166,8 @@ impl Columns {
         let sidebar = has_sidebar.then(|| part(0, SIDEBAR));
         let from = if has_sidebar { SIDEBAR + 1 } else { 0 };
         let rest = area.width - from;
-        // Todo as a calendar has the page to itself, as it does in the app.
-        if app.is_todo_calendar() {
+        // Todo as a calendar has the page to itself, as it does in the app, and so does Explore.
+        if app.is_whole_page() {
             return Columns {
                 sidebar,
                 list: None,
@@ -522,6 +523,42 @@ fn hints(keys: &[(&'static str, &'static str)], look: &Look) -> Line<'static> {
 }
 
 /// The keys of a calendar: at a day, or at something on one.
+/// The keys on the map of the Explore page, and beside it.
+fn keys_of_map(app: &App) -> Keys {
+    if app.explore_keys() == Some(true) {
+        return const {
+            &[
+                ("↑ ↓", lang::terminal::choose()),
+                ("↩", lang::terminal::follow()),
+                (".", lang::terminal::menu()),
+                ("esc", lang::terminal::to_the_map()),
+            ]
+        };
+    }
+    if app.explore.on.chosen.is_some() {
+        return const {
+            &[
+                ("↩", lang::terminal::open()),
+                ("← ↑ ↓ →", lang::terminal::another_note()),
+                ("tab", lang::terminal::what_it_is_linked_to()),
+                ("= - 0", lang::terminal::zoom()),
+                (".", lang::terminal::menu()),
+                ("esc", lang::terminal::every_note()),
+            ]
+        };
+    }
+    const {
+        &[
+            ("← ↑ ↓ →", lang::terminal::another_note()),
+            ("↩", lang::terminal::choose()),
+            ("tab", lang::terminal::the_most_linked()),
+            ("= - 0", lang::terminal::zoom()),
+            ("f", lang::terminal::one_folder()),
+            ("esc", lang::terminal::the_whole_map()),
+        ]
+    }
+}
+
 fn keys_of_calendar(app: &App, kind: Which) -> Keys {
     let by_week = match kind {
         Which::Days => app.settings.days_by_week,
@@ -869,6 +906,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
         Column::Sidebar | Column::List => None,
     };
     let keys: Keys = match (app.column, &app.place) {
+        _ if app.explore_keys().is_some() => keys_of_map(app),
         _ if app.calendar_has_keys().is_some() => {
             let kind = app.calendar_has_keys();
             kind.map_or(&[], |kind| keys_of_calendar(app, kind))
@@ -1375,6 +1413,7 @@ fn mark_of(app: &App, place: &Place, open: Option<bool>) -> (&'static str, Style
         Place::Folder(folder) if folder == std::path::Path::new(INBOX_FOLDER) => {
             ("↓ ", look.row(SidebarRow::Inbox))
         }
+        Place::Explore => ("∴ ", look.row(SidebarRow::Explore)),
         Place::Unsorted => ("■ ", look.muted),
         Place::DeadLinks => ("■ ", look.overdue),
         Place::Folder(folder) | Place::Collection(folder) => {
@@ -1677,6 +1716,9 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
     }
     if app.calendar_kind().is_some() {
         return calendar::calendar(app, frame, column, look);
+    }
+    if app.is_exploring() {
+        return exploring::explore(app, frame, column, look);
     }
     let Some(shown) = &app.shown else {
         // From edge to edge, under the line that is over every column.
@@ -2164,12 +2206,35 @@ fn hit_in_view(top: usize, chosen: usize, height: usize, hits: &[Hit]) -> usize 
 fn raise<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -> Rect {
     for cell in &mut frame.buffer_mut().content {
         cell.bg = look.dimmed(cell.bg);
+        // A line that is nearly the colour of the page would be brighter than it is now.
+        if is_drawn(cell.symbol()) {
+            cell.fg = look.dimmed(cell.fg);
+        }
     }
     boxed(frame, over, look, dress)
 }
 
+/// Whether a cell has dots of braille in it, which are part of a drawing and not text.
+fn is_drawn(symbol: &str) -> bool {
+    symbol.starts_with(|letter| ('\u{2800}'..='\u{28ff}').contains(&letter))
+}
+
 /// A box over the page as it is, and the area inside it.
 fn boxed<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -> Rect {
+    // Words can be read in the shadow. The dots of a drawing are only in the way there.
+    let under = Rect {
+        x: over.x.saturating_add(1),
+        y: over.y.saturating_add(1),
+        ..over
+    };
+    let buffer = frame.buffer_mut();
+    for at in under.intersection(buffer.area).positions() {
+        if let Some(cell) = buffer.cell_mut(at)
+            && is_drawn(cell.symbol())
+        {
+            cell.set_char(' ');
+        }
+    }
     let shadow = Shadow::overlay()
         .style(look.shadow)
         .offset(Offset::new(1, 1));

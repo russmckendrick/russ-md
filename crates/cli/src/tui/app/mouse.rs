@@ -46,6 +46,11 @@ pub enum Spot {
     InfoRow(usize),
     Map,
     Do(Command),
+    /// The map of the Explore page, a note on it, what is beside it and a line of that.
+    Chart,
+    Star(usize),
+    Connections,
+    Connection(usize),
     /// A pane of Settings, a row of the one that is open, what is at the right of that, and
     /// the marks beside it that choose the one before and after.
     Pane(Pane),
@@ -108,6 +113,10 @@ impl App {
             return None;
         }
         if free && let Some(ask) = self.calendar_mouse(&event) {
+            self.aim();
+            return ask;
+        }
+        if free && let Some(ask) = self.explore_mouse(&event) {
             self.aim();
             return ask;
         }
@@ -219,6 +228,8 @@ impl App {
                 self.choose_nothing();
             }
             Spot::Column(column) => self.column = column,
+            // With the note that is open picked out on the map, as from its key.
+            Spot::Place(Place::Explore) => self.show_explore(),
             Spot::Place(place) if place == self.place => self.column = Column::List,
             Spot::Place(place) => self.go(place, Column::Sidebar),
             Spot::Opens(place) => {
@@ -278,6 +289,7 @@ impl App {
             Spot::Find { .. } | Spot::FindBar | Spot::On(_) => {}
             Spot::Pane(_) | Spot::Setting(_) | Spot::SettingOf(_) | Spot::StepSetting(..) => {}
             Spot::Info | Spot::InfoRow(_) | Spot::Map | Spot::Do(_) => {}
+            Spot::Chart | Spot::Star(_) | Spot::Connections | Spot::Connection(_) => {}
             Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
         }
         None

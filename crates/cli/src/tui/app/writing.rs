@@ -305,6 +305,7 @@ impl App {
         if let Some(ask) = self
             .next_look_at_tags()
             .or_else(|| self.next_look_at_past())
+            .or_else(|| self.map_to_make())
         {
             return Some(ask);
         }

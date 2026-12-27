@@ -78,7 +78,7 @@ Type `russmd` with nothing after it. It has the app's three columns:
   </picture>
 </p>
 
-- **The sidebar** has Today, All notes, Inbox, Todo and Links, which opens to show your [collections](saving-links.md#collections), then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it. All notes leaves out the daily notes, unless you choose **Show Daily Notes** in its [order menu](#the-order-of-a-list).
+- **The sidebar** has Today, All notes, Inbox, Todo and Links, which opens to show your [collections](saving-links.md#collections), and [Explore](#explore), then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it. All notes leaves out the daily notes, unless you choose **Show Daily Notes** in its [order menu](#the-order-of-a-list).
 - **The list** has the notes, the days, the links or the todos, in [the order you choose](#the-order-of-a-list). Click **Search** at the top, or press `/`, to search. On Todo, what is overdue, due today and coming up is listed first, and then the rest by note. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
 - **The note** beside it is the one chosen in the list. When you go to another place and come back, the note you were on is still chosen. Today always opens today's note, and with no day chosen it has [the calendar](#the-calendars).
 
@@ -92,7 +92,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 |------|--------------|
 | `←` and `→`, or `h` and `l` | Go to another column. In the sidebar, `→` opens a folder or tag that has others in it and `←` closes it |
 | `↑` and `↓`, or `j` and `k` | Move, or scroll the note |
-| `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
+| `1`, `2`, `3`, `4`, `5` | Go to Today, Todo, All notes, Links or [Explore](#explore) |
 | `tab` and `⇧tab` | In a note, go to the next link, box, heading, block of code, diagram or image, or the one before. After the last, and in the other columns, go to the next column, or into note info if it is open |
 | `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
 | `⌃F` | [Find in the note](#finding-in-a-note) you are reading or writing in, and replace what you find |
@@ -153,6 +153,25 @@ Press `D` on Todo to see your todos as a calendar, and `D` again for the list.
 The todo you add goes in today's note. A day of a month that has more than fits says how many more there are: go to that line and press `↩` for all of them. Todos with no day are under **Unscheduled**, below the days.
 
 With the mouse, drag a todo to another day to change when it is due, or onto **Unscheduled** to take its day off. **Month**, **Week**, the arrows and **Today** at the top can be clicked.
+
+### Explore
+
+Press `5`, or choose **Explore** in the sidebar, for [the map of your notes](finding-and-linking.md#explore) and the links between them. The note you were on is picked out. To make the map about one note, choose **Explore Links** in its menu, or click **Explore** in the Links tab of [note info](#note-info).
+
+The notes stand where they do in the app, each folder in its own colour. **Connections**, at the right, has the notes that are linked the most, or what the note you have chosen links to and is linked from, with the line each link is in. In a narrower window it takes turns with the map.
+
+| Keys | What it does |
+|------|--------------|
+| `←` `→` `↑` `↓` | Go to the next note that way |
+| `↩` | Choose that note, which brings it and those it is linked to nearer. `↩` again opens it, and `esc` comes back to the map |
+| `tab` | Go to **Connections**. There, `↑` and `↓` move and `↩` follows a link |
+| `=`, `-`, `0` | Zoom in, zoom out, or show the whole map |
+| `f` | Pick out the notes of one folder |
+| `⌫` | Go back to the note before |
+| `esc` | Go from a note to every note, and then to the whole map |
+| `.` | Open the menu of the note |
+
+With the mouse, click a note to choose it and click it again to open it. The wheel zooms, a drag moves the map, and the folders under it can be clicked.
 
 ### Finding in a note
 
@@ -329,7 +348,7 @@ If the note is changed somewhere else while you have unsaved words in it, both a
 
 ### Using the mouse
 
-Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Click the list's name to change its order. Right-click a note, a todo or a row of the sidebar for its menu. Drag over a saved page to choose words to highlight, or drag a todo on the calendar to another day. `⌥`-click notes to select several, if your terminal passes that on. The wheel scrolls the column it is over.
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Click the list's name to change its order. Right-click a note, a todo or a row of the sidebar for its menu. Drag over a saved page to choose words to highlight, drag a todo on the calendar to another day, or drag the map in [Explore](#explore). `⌥`-click notes to select several, if your terminal passes that on. The wheel scrolls the column it is over.
 
 While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
 

@@ -493,10 +493,15 @@ fn links(app: &mut App, frame: &mut Frame<'_>, page: Rect, look: &Look) {
     }
     // The title of the one that is chosen is said whole under them, since most are cut short.
     let foot = inside(row(page, usize::from(page.height).saturating_sub(1)));
+    let name = lang::common::explore();
     if let Some(link) = app.chosen_link() {
-        let title = cut_to(&clean(&link.title), usize::from(foot.width));
+        let room = usize::from(foot.width).saturating_sub(name.width() + 2);
+        let title = cut_to(&clean(&link.title), room);
         put(frame, foot, Line::styled(title, look.muted));
     }
+    let explore = line_end(foot, name);
+    put(frame, explore, Line::styled(name, look.accent));
+    app.drew(explore, Spot::Do(Do::ExploreNote));
     let picture = Rect {
         y: page.y + 2.min(page.height),
         height: page.height.saturating_sub(4),

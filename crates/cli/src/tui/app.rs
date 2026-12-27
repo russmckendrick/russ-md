@@ -8,6 +8,7 @@
 
 mod calendar;
 mod commands;
+mod exploring;
 mod exporting;
 mod filing;
 mod finding;
@@ -39,6 +40,7 @@ use russmd_core::connecting::{Client, Pending};
 use russmd_core::dates::{Clock, Date, LocalTime};
 use russmd_core::deleted::Entry;
 use russmd_core::embed::{self, Embeds};
+use russmd_core::explore::Map;
 use russmd_core::fetch::Fetched;
 use russmd_core::file_text::{Kind, Texts};
 use russmd_core::filing::Steps;
@@ -65,6 +67,7 @@ use self::calendar::Calendars;
 pub use self::calendar::{At, Entry as OnDay, Page, Under, Which};
 pub use self::commands::Command as Do;
 use self::commands::Command;
+pub use self::exploring::{Beside, CELL, Explore};
 pub use self::exporting::{Outcome, Saving};
 use self::filing::{Doing, Wanted};
 pub use self::finding::Finding;
@@ -109,6 +112,8 @@ pub enum Place {
     Unsorted,
     /// Those whose pages have gone.
     DeadLinks,
+    /// The map of the notes and the links between them.
+    Explore,
     Folder(PathBuf),
     /// A search kept in the app, by its words.
     Search(String),
@@ -193,6 +198,8 @@ pub enum Ask {
         to: PathBuf,
         replaces: bool,
     },
+    /// Make the map of the notes for the Explore page, as they were read this time.
+    MakeMap(u64),
     /// Show a file that was saved there in the Finder.
     ShowFile(PathBuf),
     Add(To, String),
@@ -396,6 +403,7 @@ impl Ask {
                 | Ask::Reveal(_)
                 | Ask::SaveOutside { .. }
                 | Ask::ShowFile(_)
+                | Ask::MakeMap(_)
                 | Ask::ReadTagged { .. }
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
@@ -419,6 +427,12 @@ impl Ask {
 
 /// What came of it.
 pub enum Told {
+    /// The map of the notes, or a better one of the same.
+    Mapped {
+        of: u64,
+        map: Box<Map>,
+        first: bool,
+    },
     /// Something was to be saved outside the notes, and what became of it.
     SavedOutside {
         saving: Box<Saving>,
@@ -839,6 +853,8 @@ pub struct App {
     /// Settings, while it is open, and how many changes of a setting are being kept.
     pub panes: Option<Panes>,
     pub keeping: usize,
+    /// The Explore page.
+    pub explore: Explore,
     /// A PDF is being made. One is made at a time.
     saving_pdf: bool,
     /// The folder that something was last saved in, outside the notes, and what that was.
@@ -971,6 +987,7 @@ impl App {
             form: None,
             panes: None,
             keeping: 0,
+            explore: Explore::default(),
             saving_pdf: false,
             saved_in: None,
             saved_last: None,
@@ -1070,7 +1087,7 @@ impl App {
 
     /// The note the third column is to show, what led to it and where in it to begin.
     fn wanted(&self) -> Option<Shown> {
-        if self.has_selected() || self.is_todo_calendar() {
+        if self.has_selected() || self.is_whole_page() {
             return None;
         }
         let shown = |rel: &Path, by: String, from| Shown {
@@ -1118,8 +1135,8 @@ impl App {
     /// where it was scrolled to, and so do those its links were followed to.
     fn aim(&mut self) {
         self.aim_at_list();
-        // Todo as a calendar has no list beside it for the keyboard to be in.
-        if self.is_todo_calendar() && self.column == Column::List {
+        // Todo as a calendar has no list beside it for the keyboard to be in, nor has Explore.
+        if self.is_whole_page() && self.column == Column::List {
             self.column = Column::Note;
         }
         self.tidy_find();
@@ -1179,6 +1196,7 @@ impl App {
             open: has_collections.then(|| self.open.contains(&Place::Links)),
         });
         self.collection_rows(&mut rows);
+        rows.push(row(Place::Explore, lang::common::explore(), 0));
         let section = |rows: &mut Vec<Side>, name| rows.extend([Side::Gap, Side::Heading(name)]);
         // The Inbox has its own row above.
         let folders: Vec<&Folder> = library
@@ -1277,6 +1295,7 @@ impl App {
                 .kept_search(words)
                 .map_or_else(|| words.clone(), |search| search.name.clone()),
             Place::Tag(key) => format!("#{key}"),
+            Place::Explore => lang::common::explore().to_owned(),
             Place::Trash => lang::common::trash().to_owned(),
             Place::LinksTo(rel) => {
                 let title = self.found.as_ref().and_then(|found| found.index.title(rel));
@@ -1461,6 +1480,7 @@ impl App {
 
     pub fn told(&mut self, told: Told) {
         match told {
+            Told::Mapped { of, map, first } => self.mapped(of, *map, first),
             Told::SavedOutside {
                 saving,
                 to,
@@ -2051,6 +2071,8 @@ impl App {
                 library.notes.iter().map(note).collect()
             }
             Place::Trash => self.trash_hits(),
+            // It has a page of its own.
+            Place::Explore => Vec::new(),
         }
     }
 
@@ -2198,6 +2220,9 @@ impl App {
             return None;
         }
         if let Some(done) = self.calendar_key(key) {
+            return done;
+        }
+        if let Some(done) = self.explore_key(key) {
             return done;
         }
         if let KeyCode::Char(letter) = key.code
@@ -2466,7 +2491,7 @@ impl App {
 
     /// Goes round the columns.
     fn turn(&mut self, by: usize) {
-        let columns: &[Column] = if self.is_todo_calendar() {
+        let columns: &[Column] = if self.is_whole_page() {
             &[Column::Sidebar, Column::Note]
         } else {
             &[Column::Sidebar, Column::List, Column::Note]

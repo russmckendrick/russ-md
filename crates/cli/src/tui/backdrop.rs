@@ -25,18 +25,22 @@ const LIGHT: (f32, f32) = (0.42, 0.2);
 const DARK: (f32, f32) = (0.52, 0.3);
 /// The time between two frames, and how long after the last key they go on moving.
 const FRAME: Duration = Duration::from_millis(160);
+/// The same for the lines of the Explore page, which are far more: in this time one goes a dot
+/// or so, and what is sent to the terminal is a third as much.
+const MAP_FRAME: Duration = Duration::from_millis(400);
 const AWAKE: Duration = Duration::from_secs(120);
 /// The most that one frame moves them on, after a rest.
 const STEP: f32 = 0.4;
 
 /// The dots of a cell, by row and then column, as braille numbers them.
-const DOTS: [[u8; 2]; 4] = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
+pub const DOTS: [[u8; 2]; 4] = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
 
 pub struct Backdrop {
     made: Option<Contours>,
     /// How long they have been moving, in seconds.
     seconds: f32,
     last: Option<Instant>,
+    frame: Duration,
     /// Whether they were drawn in the last frame, and are to be moved.
     drawn: bool,
     /// The last key, and whether the terminal has said that another window is in front.
@@ -52,6 +56,7 @@ impl Backdrop {
             made: None,
             seconds: 0.,
             last: None,
+            frame: FRAME,
             drawn: false,
             touched: Instant::now(),
             away: false,
@@ -73,12 +78,19 @@ impl Backdrop {
         }
         let last = *self.last.get_or_insert(now);
         let passed = now.saturating_duration_since(last);
-        if passed < FRAME {
+        if passed < self.frame {
             return false;
         }
         self.last = Some(now);
         self.seconds += passed.as_secs_f32().min(STEP);
         true
+    }
+
+    /// How long the lines of the Explore page have been moving, in seconds. They are drawn
+    /// there in this frame, and move as these do.
+    pub fn sway(&mut self) -> f32 {
+        (self.drawn, self.frame) = (true, MAP_FRAME);
+        self.seconds
     }
 
     /// Draws them in `area`, in the colours that `place` has in the app. Without colours of
@@ -140,7 +152,7 @@ impl Backdrop {
             }
         }
         self.made = Some(contours);
-        self.drawn = true;
+        (self.drawn, self.frame) = (true, FRAME);
     }
 }
 

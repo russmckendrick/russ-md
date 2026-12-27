@@ -27,6 +27,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Saved links can be changed in the terminal version. `i` opens a link's details, `e` goes to the page's text and fetches it if it is not saved, and `=` highlights words in it. **Check for Dead Links** is there too, and what either version finds shows in both.
 - The terminal version has the calendar of your daily notes and the one of your todos, by the week or the month. Press `D`. On the Todo calendar `↩` on a day adds a todo due then, and you can drag a todo to another day.
 - The terminal version has Settings. Press `,` for the same panes as in the app. What you change there applies in the app at once, and the other way round. Themes, colours, folder names, shortcuts, private folders and connecting an assistant are all there.
+- The terminal version has **Explore**. Press `5` for the map of your notes and the links between them, drawn in the colours of your folders. Go from note to note with the arrows, press `↩` to see what one is linked to and `↩` again to open it.
 - The terminal version exports. **Export as Web Page…** and **Export as PDF…** are in the menu of a note, and the files are the same as the app's. `tab` in a note goes to code, to copy it with `↩`, and to diagrams and images, to save them. On a link to a web page, `u` saves it in Links.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
@@ -64,4 +65,5 @@ What has changed on `main` since the last release. A change that a user of the a
 - Pictures and links in a template still work in a note made in another folder.
 - The Highlight button marks the words you have selected in a saved page. Pressing it used to clear the selection first, so nothing was marked; `⇧⌘H` and the right-click menu were not affected.
 - Choosing Todo, Links or Explore just after the app opens no longer has today's note open over it.
+- A note you rename stays chosen in Explore.
 - Tooltips show the key where some had it typed in the words, and buttons that did not change when pressed now do.

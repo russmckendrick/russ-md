@@ -73,6 +73,7 @@ pub mod embed;
 pub mod emoji;
 pub mod error;
 pub mod explore;
+pub mod exploring;
 pub mod export;
 pub mod exporting;
 pub mod fetch;

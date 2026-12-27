@@ -365,6 +365,41 @@ impl Look {
         Style::new().fg(self.depth.colour(mixed))
     }
 
+    /// A colour as it is.
+    pub fn solid(&self, colour: Rgb) -> Style {
+        Style::new().fg(self.depth.colour(colour))
+    }
+
+    /// A colour behind what is written.
+    pub fn ground(&self, colour: Rgb) -> Style {
+        Style::new().bg(self.depth.colour(colour))
+    }
+
+    /// One of the accents by its number, where a drawing wants a few that can be told apart
+    /// and there is no theme to have them from.
+    pub fn nth_ink(&self, nth: usize) -> Style {
+        self.accents.get(nth).copied().unwrap_or(self.muted)
+    }
+
+    /// `style` with only so much of its colour over `ground`.
+    pub fn through(&self, style: Style, strength: f32, ground: Color) -> Style {
+        match (style.fg, ground) {
+            (Some(Color::Rgb(r, g, b)), Color::Rgb(under_r, under_g, under_b)) => {
+                let under = Rgb {
+                    r: under_r,
+                    g: under_g,
+                    b: under_b,
+                };
+                let mixed = Rgb { r, g, b }.mix(under, strength);
+                style.fg(self.depth.colour(mixed))
+            }
+            _ => Style {
+                fg: self.rule.fg,
+                ..style
+            },
+        }
+    }
+
     /// What a command prints in: the terminal's colours, or none if the user wants none.
     pub fn printed() -> Look {
         if no_colour() {
