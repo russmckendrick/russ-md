@@ -301,10 +301,13 @@ These are gaps and not decisions. Take a line out when it is built, and do not a
 - The order chosen for a list, and choosing several notes.
 - The information panel: earlier versions, the outline and what a note links to. `L` has what links to it.
 - Changing a saved link, and highlighting in a saved page.
-- Notes offered while `[[` is typed, find and replace in a note, and spelling. Image from Address… after a slash.
+- What is offered while `[[`, `#`, `:`, `> [!` and `due:` are typed. Find and replace in a note, and spelling. Image from Address… after a slash.
+- The commands for tables, and folding a heading.
+- The palette, and the menu of a thing.
 - Exporting a note as HTML or PDF.
 - Keeping a search. Those kept in the app are there.
 - Settings. They are read and not written (the plan, section 3.30).
+- Importing notes from Bear and links from a file, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet
 
