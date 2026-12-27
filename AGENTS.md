@@ -2,12 +2,19 @@
 
 Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a menu bar icon with a quick entry box and a rendered read view. A second program, `russmd-mcp` in `crates/mcp`, is an MCP server that lets AI clients use the notes folder, within the limits the user sets in Settings → AI access; it was built in milestone 7. A third, `russmd-cli` in `crates/cli`, is the `russmd` command and the version of the app that runs in a terminal.
 
+> **Important: read [docs/development/ux.md](docs/development/ux.md) before you add or change anything a user sees or presses.** It says where a control goes, which icon and words it has, what `esc` and the other keys do, and how the terminal version does the same. The user asked for it on 27 December 2026, so that the app does not drift apart again.
+>
+> - Run its checklist (section 1) before you call an interface change done.
+> - If no rule covers what you are adding, do what the nearest thing in the app does, and add the rule to the guide in the same commit.
+> - Do not give an icon a second meaning, or a command a second name.
+
 ## Read these first
 
 | Document | What it settles |
 |----------|-----------------|
 | [docs/development/plan.md](docs/development/plan.md) | What the app does, the decisions already made (section 2), the stack and versions (5.1), the milestones (6) and the risks (7) |
 | [docs/development/design.md](docs/development/design.md) | How it looks: surfaces, colour tokens, themes, type scale, components, states, motion |
+| [docs/development/ux.md](docs/development/ux.md) | **How it behaves, and the one to read before any change to the interface:** where things go, icons, keys, panels, words, and the terminal version |
 | [docs/development/mockups/paper-glass.html](docs/development/mockups/paper-glass.html) | The clickable visual reference. Where it and the design document disagree, the mockup wins |
 | [docs/development/release.md](docs/development/release.md) | How the app is bundled, checked and signed: the scripts, the workflows on GitHub, the secrets by name, and what a run costs |
 
@@ -86,4 +93,4 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 - Documentation is plain prose: no marketing language, no emoji.
 - Diagrams in documentation are GitHub-compatible Mermaid in fenced `mermaid` blocks: core diagram types, quoted labels, no theme overrides, no click handlers, no HTML beyond `<br/>`. File trees stay as plain code blocks.
 - Rust: default `rustfmt`, no `unwrap()` or `expect()` on anything that touches the disk or user input, errors carry enough context to act on.
-- Interface text follows macOS conventions: sentence case, no trailing full stops on labels, real key glyphs (`⌘`, `⌥`, `⌃`, `⇧`, `↩`).
+- Interface text follows macOS conventions: capitals for commands and buttons, sentence case for everything else ([the guide](docs/development/ux.md), section 8), no trailing full stops on labels, real key glyphs (`⌘`, `⌥`, `⌃`, `⇧`, `↩`).
