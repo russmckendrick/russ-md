@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::folders::Details;
 use russmd_core::link::Page;
+use russmd_core::sketch::Part;
 use russmd_core::theme::{Accent, Highlight};
 use russmd_core::{folder_icons, lang, template};
 
@@ -80,6 +81,12 @@ pub(super) enum About {
         had: Box<Page>,
         folder: PathBuf,
         collections: Vec<PathBuf>,
+    },
+    /// A part of the diagram that is on the page: the words on it, or the lines in it.
+    Part {
+        part: Part,
+        details: bool,
+        had: String,
     },
 }
 
@@ -209,6 +216,10 @@ impl Form {
             } => {
                 let into = self.chosen_collection(folder, collections);
                 into.is_none() && self.link_changes(had).is_empty()
+            }
+            About::Part { had, .. } => {
+                let field = self.fields.first();
+                field.is_none_or(|field| field.said().trim() == had.trim())
             }
         }
     }
@@ -403,6 +414,10 @@ impl App {
             } => {
                 let into = form.chosen_collection(folder, collections);
                 self.change_link(rel.clone(), form.link_changes(had), into)
+            }
+            About::Part { .. } => {
+                self.keep_words(form);
+                None
             }
         }
     }

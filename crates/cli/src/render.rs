@@ -127,7 +127,7 @@ pub enum Goes {
     Passage(String),
     /// It is this code, which can be copied.
     Code(String),
-    /// It is the diagram that this draws, which can be saved.
+    /// It is the diagram that this draws, which has a page of its own.
     Diagram(String),
     /// It is the image at this address, which can be saved.
     Image(String),
@@ -1271,7 +1271,7 @@ impl Renderer<'_> {
                 |(_, at)| *at,
             );
             let button = if is_diagram {
-                lang::common::save()
+                lang::common::open()
             } else {
                 lang::common::copy()
             };

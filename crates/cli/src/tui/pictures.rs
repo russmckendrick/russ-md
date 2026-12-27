@@ -10,7 +10,7 @@
 //! Reading a picture and drawing a diagram are done on a thread of their own ([`draw_all`]).
 //! Until one is here the note has its name, as it does in any other terminal.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -21,10 +21,12 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 use resvg::{tiny_skia, usvg};
 use russmd_core::attachment::{self, Shown};
+use russmd_core::colour::Rgb;
 use russmd_core::diagram::{self, DiagramTheme};
 use russmd_core::export::base64;
 use russmd_core::images::Kind;
 use russmd_core::reading::{self, ImageTarget};
+use russmd_core::sketch::{Area, Arrangement, Part, Sketch};
 use russmd_core::theme::ThemeTokens;
 use russmd_core::{picture, vault};
 
@@ -40,6 +42,8 @@ const MOST_HELD: usize = 48;
 const CELL: (u16, u16) = (10, 20);
 /// The height of a line of text beside a diagram drawn at its own size, in points.
 const LINE: f32 = 18.;
+/// How many times its own size a diagram is at the most on its own page.
+const LARGEST: f32 = 1.75;
 /// The most of a picture that goes in one escape code.
 const CHUNK: usize = 4096;
 /// The font diagrams are labelled in, as in the app.
@@ -101,6 +105,13 @@ pub enum Key {
     File(PathBuf),
     /// A Mermaid diagram, by its source.
     Diagram(String),
+    /// The same on its own page, as large as there is room for there, in cells, and with a
+    /// part of it marked.
+    Board {
+        source: String,
+        part: Option<Part>,
+        room: (usize, usize),
+    },
 }
 
 /// A picture that is wanted.
@@ -152,6 +163,8 @@ pub struct Pictures {
     codes: Vec<u8>,
     next: u32,
     drawing: u64,
+    /// The drawing that is on the page of a diagram, which stays until the next is here.
+    board: Option<Key>,
 }
 
 impl Pictures {
@@ -169,6 +182,7 @@ impl Pictures {
             // Numbers of our own, clear of what another program may have left in the terminal.
             next: 0x0010_0000 | (std::process::id() & 0xfff) << 8,
             drawing: 0,
+            board: None,
         }
     }
 
@@ -193,7 +207,8 @@ impl Pictures {
     /// Diagrams are drawn afresh in another theme.
     pub fn restyle(&mut self, tokens: Option<ThemeTokens>) {
         self.tokens = tokens.map(Arc::new);
-        self.drop_where(|key, _| matches!(key, Key::Diagram(_)));
+        self.drop_where(|key, _| !matches!(key, Key::File(_)));
+        self.board = None;
     }
 
     /// The page has been cleared, or is another size. The terminal may have let the pictures
@@ -235,7 +250,7 @@ impl Pictures {
     /// Takes in a picture. Says whether the note has to be drawn again.
     pub fn came(&mut self, came: Came) -> bool {
         // One that was asked for before the theme or the size of the text was changed.
-        let old_theme = matches!(came.key, Key::Diagram(_)) && came.tokens != self.tokens;
+        let old_theme = !matches!(came.key, Key::File(_)) && came.tokens != self.tokens;
         if came.cell != self.cell || old_theme {
             return false;
         }
@@ -249,11 +264,52 @@ impl Pictures {
         held.placed = None;
         held.changed = came.changed;
         held.picture = came.picture;
+        // Each is large, and there is one for every part and every change.
+        let is_board = matches!(came.key, Key::Board { .. });
+        let drawing = self.drawing;
         if self.held.len() > MOST_HELD {
-            let drawing = self.drawing;
             self.drop_where(|_, held| held.used != drawing);
+        } else if is_board {
+            self.drop_where(|key, held| matches!(key, Key::Board { .. }) && held.used != drawing);
         }
         true
+    }
+
+    /// The next diagram that has the page to itself is another one.
+    pub fn another_board(&mut self) {
+        self.board = None;
+    }
+
+    /// The drawing of a diagram on its own page, in `room`. Until the one that is asked for
+    /// is here, or if it cannot be drawn, it is the last that was.
+    pub fn board(
+        &mut self,
+        source: &str,
+        part: Option<&Part>,
+        room: (usize, usize),
+    ) -> Option<Placed> {
+        self.drawing += 1;
+        let room = (room.0.min(NUMBERS.len()), room.1.min(NUMBERS.len()));
+        if room.0 == 0 || room.1 == 0 {
+            return None;
+        }
+        let key = Key::Board {
+            source: source.to_owned(),
+            part: part.cloned(),
+            room,
+        };
+        if !self.held.contains_key(&key) {
+            // Those that were asked for before it and are not here yet are not wanted now.
+            self.drop_where(|key, held| matches!(key, Key::Board { .. }) && held.picture.is_none());
+        }
+        let last = self.board.clone().filter(|last| *last != key);
+        let placed = self.place(key.clone(), 0, room.0, Some(room.1));
+        if placed.is_some() {
+            self.board = Some(key);
+            return placed;
+        }
+        let last = last.filter(|last| self.held.contains_key(last))?;
+        self.place(last, 0, room.0, Some(room.1))
     }
 
     fn place(&mut self, key: Key, scan: u64, width: usize, rows: Option<usize>) -> Option<Placed> {
@@ -291,6 +347,11 @@ impl Pictures {
         held.scan = scan;
         held.used = used;
         let picture = held.picture.as_ref()?;
+        let most = match key {
+            Key::Board { .. } => NUMBERS.len(),
+            Key::File(_) | Key::Diagram(_) => MOST_ROWS,
+        };
+        let rows = rows.unwrap_or(most).clamp(1, most);
         let size = fitted((picture.width, picture.height), cell, width, rows);
         if !held.sent {
             self.codes.extend(send(held.id, &picture.png));
@@ -339,9 +400,8 @@ fn fitted(
     (wide, high): (usize, usize),
     cell: (u16, u16),
     width: usize,
-    rows: Option<usize>,
+    most: usize,
 ) -> (usize, usize) {
-    let most = rows.unwrap_or(MOST_ROWS).clamp(1, MOST_ROWS);
     let (across, down) = (usize::from(cell.0), usize::from(cell.1));
     let width = width.clamp(1, NUMBERS.len());
     let (room_wide, room_high) = (width * across, most * down);
@@ -410,7 +470,20 @@ fn forget(id: u32) -> Vec<u8> {
 /// Reads and draws pictures until there is nobody left to want one.
 pub fn draw_all(root: &Path, wants: &Receiver<Want>, tell: &Sender<Told>) {
     let mut fonts = None;
-    while let Ok(want) = wants.recv() {
+    let mut waiting = VecDeque::new();
+    loop {
+        if waiting.is_empty() {
+            waiting.extend(wants.recv());
+        }
+        waiting.extend(wants.try_iter());
+        let is_board = |want: &Want| matches!(want.key, Key::Board { .. });
+        let Some(want) = waiting.pop_front() else {
+            return;
+        };
+        // Going down a list of parts asks for one drawing after another.
+        if is_board(&want) && waiting.iter().any(is_board) {
+            continue;
+        }
         let (changed, picture) = match &want.key {
             Key::File(rel) => {
                 let path = vault::resolve(root, rel).ok();
@@ -427,7 +500,23 @@ pub fn draw_all(root: &Path, wants: &Receiver<Want>, tell: &Sender<Told>) {
                 let theme = want.tokens.as_deref();
                 let theme = theme.and_then(|tokens| DiagramTheme::new(tokens, FONT).ok());
                 let drawn = theme.and_then(|theme| diagram::render(source, &theme).ok());
-                let picture = drawn.and_then(|drawn| paint(&drawn.svg, want.cell, &mut fonts));
+                let to = Fit::in_note(want.cell);
+                let picture = drawn.and_then(|drawn| paint(&drawn.svg, to, None, &mut fonts));
+                (None, picture)
+            }
+            Key::Board { source, part, room } => {
+                let tokens = want.tokens.as_deref();
+                let picture = tokens.and_then(|tokens| {
+                    let theme = DiagramTheme::new(tokens, FONT).ok()?;
+                    let drawn = diagram::render(source, &theme).ok()?;
+                    let marked = part.as_ref().and_then(|part| {
+                        let places = Arrangement::of(&Sketch::read(source)?, source, &theme);
+                        let area = places.ok()?.area(part)?.clone();
+                        Some((area, tokens.accent))
+                    });
+                    let to = Fit::on_page(want.cell, *room);
+                    paint(&drawn.svg, to, marked.as_ref(), &mut fonts)
+                });
                 (None, picture)
             }
         };
@@ -449,6 +538,32 @@ fn room((across, down): (u16, u16)) -> (usize, usize) {
     (COLUMN * usize::from(across), MOST_ROWS * usize::from(down))
 }
 
+/// How large a drawing is painted: how much larger than it is, and the pixels it has at the
+/// most.
+#[derive(Clone, Copy)]
+struct Fit {
+    scale: f32,
+    room: (usize, usize),
+}
+
+impl Fit {
+    /// With its words as large as those round it.
+    fn in_note(cell: (u16, u16)) -> Fit {
+        Fit {
+            scale: f32::from(cell.1) / LINE,
+            room: room(cell),
+        }
+    }
+
+    /// As large as there is room for on a page of its own, within reason.
+    fn on_page(cell: (u16, u16), (columns, rows): (usize, usize)) -> Fit {
+        Fit {
+            scale: f32::from(cell.1) / LINE * LARGEST,
+            room: (columns * usize::from(cell.0), rows * usize::from(cell.1)),
+        }
+    }
+}
+
 type Fonts = Option<Arc<usvg::fontdb::Database>>;
 
 fn read(path: &Path, size: u64, cell: (u16, u16), fonts: &mut Fonts) -> Option<Picture> {
@@ -457,7 +572,8 @@ fn read(path: &Path, size: u64, cell: (u16, u16), fonts: &mut Fonts) -> Option<P
         if size > LARGEST_SVG {
             return None;
         }
-        return paint(&std::fs::read_to_string(path).ok()?, cell, fonts);
+        let svg = std::fs::read_to_string(path).ok()?;
+        return paint(&svg, Fit::in_note(cell), None, fonts);
     }
     let (wide, high) = room(cell);
     let image = picture::photo(path, i32::try_from(wide.max(high)).ok()?)?;
@@ -469,8 +585,9 @@ fn read(path: &Path, size: u64, cell: (u16, u16), fonts: &mut Fonts) -> Option<P
     })
 }
 
-/// Paints an SVG with its words as large as those round it, or smaller to fit.
-fn paint(svg: &str, cell: (u16, u16), fonts: &mut Fonts) -> Option<Picture> {
+/// Paints an SVG as large as `to` says, or smaller to fit, with an outline in a colour round
+/// what is `marked`.
+fn paint(svg: &str, to: Fit, marked: Option<&(Area, Rgb)>, fonts: &mut Fonts) -> Option<Picture> {
     // A drawing is the user's or came from anywhere. What goes wrong in it is not to end the
     // thread.
     let painted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -491,8 +608,9 @@ fn paint(svg: &str, cell: (u16, u16), fonts: &mut Fonts) -> Option<Picture> {
         };
         let tree = usvg::Tree::from_str(svg, &options).ok()?;
         let (wide, high) = (tree.size().width(), tree.size().height());
-        let (room_wide, room_high) = room(cell);
-        let scale = (f32::from(cell.1) / LINE)
+        let (room_wide, room_high) = to.room;
+        let scale = to
+            .scale
             .min(room_wide as f32 / wide)
             .min(room_high as f32 / high);
         let width = ((wide * scale).round() as u32).max(1);
@@ -500,6 +618,9 @@ fn paint(svg: &str, cell: (u16, u16), fonts: &mut Fonts) -> Option<Picture> {
         let mut page = tiny_skia::Pixmap::new(width, height)?;
         let scaled = tiny_skia::Transform::from_scale(scale, scale);
         resvg::render(&tree, scaled, &mut page.as_mut());
+        if let Some((area, colour)) = marked {
+            outline(&mut page, area, *colour, scaled);
+        }
         Some(Picture {
             png: page.encode_png().ok()?,
             width: width as usize,
@@ -507,6 +628,45 @@ fn paint(svg: &str, cell: (u16, u16), fonts: &mut Fonts) -> Option<Picture> {
         })
     }));
     painted.ok().flatten()
+}
+
+/// Marks a part of a diagram as the app does: a box round a box, and a line along a line.
+fn outline(page: &mut tiny_skia::Pixmap, area: &Area, colour: Rgb, scaled: tiny_skia::Transform) {
+    const OFF: f32 = 4.;
+    let mut paint = tiny_skia::Paint {
+        anti_alias: true,
+        ..tiny_skia::Paint::default()
+    };
+    let mut stroke = |path: Option<tiny_skia::Path>, width: f32, strength: u8| {
+        paint.set_color_rgba8(colour.r, colour.g, colour.b, strength);
+        let stroke = tiny_skia::Stroke {
+            width,
+            line_join: tiny_skia::LineJoin::Round,
+            line_cap: tiny_skia::LineCap::Round,
+            ..tiny_skia::Stroke::default()
+        };
+        if let Some(path) = path {
+            page.stroke_path(&path, &paint, &stroke, scaled, None);
+        }
+    };
+    let mut line = tiny_skia::PathBuilder::new();
+    for (nth, (x, y)) in area.path.iter().enumerate() {
+        if nth == 0 {
+            line.move_to(*x, *y);
+        } else {
+            line.line_to(*x, *y);
+        }
+    }
+    stroke(line.finish(), 6., 90);
+    for spot in area.boxes.iter().chain(&area.label) {
+        let round = tiny_skia::Rect::from_xywh(
+            spot.x - OFF,
+            spot.y - OFF,
+            spot.width + OFF * 2.,
+            spot.height + OFF * 2.,
+        );
+        stroke(round.map(tiny_skia::PathBuilder::from_rect), 2., 255);
+    }
 }
 
 #[cfg(test)]
@@ -538,13 +698,13 @@ mod tests {
     #[test]
     fn a_picture_keeps_its_shape_in_the_room_there_is() {
         let cell = (10, 20);
-        assert_eq!(fitted((200, 100), cell, 88, None), (20, 5));
-        assert_eq!(fitted((1, 1), cell, 88, None), (1, 1));
+        assert_eq!(fitted((200, 100), cell, 88, MOST_ROWS), (20, 5));
+        assert_eq!(fitted((1, 1), cell, 88, MOST_ROWS), (1, 1));
         // Too wide, and then too tall.
-        assert_eq!(fitted((2000, 400), cell, 50, None), (50, 5));
-        assert_eq!(fitted((480, 960), cell, 88, None), (24, MOST_ROWS));
-        assert_eq!(fitted((9000, 10), cell, 5000, None), (100, 1));
-        assert_eq!(fitted((1600, 900), cell, 28, Some(4)), (15, 4));
+        assert_eq!(fitted((2000, 400), cell, 50, MOST_ROWS), (50, 5));
+        assert_eq!(fitted((480, 960), cell, 88, MOST_ROWS), (24, MOST_ROWS));
+        assert_eq!(fitted((9000, 10), cell, 5000, MOST_ROWS), (100, 1));
+        assert_eq!(fitted((1600, 900), cell, 28, 4), (15, 4));
     }
 
     #[test]
@@ -580,9 +740,9 @@ mod tests {
     #[test]
     fn a_drawing_is_painted_and_one_that_is_not_one_is_nothing() {
         let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='90' height='36'><rect width='90' height='36'/></svg>";
-        let picture = paint(svg, (10, 20), &mut None).unwrap();
+        let picture = paint(svg, Fit::in_note((10, 20)), None, &mut None).unwrap();
         assert_eq!((picture.width, picture.height), (100, 40));
         assert!(picture.png.starts_with(b"\x89PNG"));
-        assert!(paint("<svg", (10, 20), &mut None).is_none());
+        assert!(paint("<svg", Fit::in_note((10, 20)), None, &mut None).is_none());
     }
 }

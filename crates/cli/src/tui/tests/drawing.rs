@@ -28,7 +28,7 @@ impl Run {
 
     /// Draws the page and then what it wants, as the loop and the thread do. Gives back how
     /// many pictures came.
-    fn hang(&mut self) -> usize {
+    pub(super) fn hang(&mut self) -> usize {
         self.screen();
         let (wants, wanted) = mpsc::channel();
         let (tell, told) = mpsc::channel();
@@ -47,7 +47,7 @@ impl Run {
     }
 
     /// The cells that are parts of pictures.
-    fn parts(&mut self) -> usize {
+    pub(super) fn parts(&mut self) -> usize {
         self.screen();
         let buffer = self.terminal.backend().buffer();
         let is_part = |cell: &&ratatui::buffer::Cell| cell.symbol().starts_with('\u{10eeee}');

@@ -83,7 +83,7 @@ impl Run {
         self.pointer(MouseEventKind::Up(button), x, y)
     }
 
-    fn pointer(&mut self, kind: MouseEventKind, column: u16, row: u16) -> Option<Ask> {
+    pub(super) fn pointer(&mut self, kind: MouseEventKind, column: u16, row: u16) -> Option<Ask> {
         let modifiers = KeyModifiers::NONE;
         let done = self.app.mouse(MouseEvent {
             kind,

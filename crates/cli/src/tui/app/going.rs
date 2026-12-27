@@ -118,6 +118,15 @@ impl App {
             .map(|(_, mark)| mark)
     }
 
+    /// Where in the note the line begins that has what `goes` there: the one by the number
+    /// `nth`, if it is, or the first.
+    pub(super) fn place_of_mark(&self, nth: Option<usize>, goes: &Goes) -> Option<usize> {
+        let there = || self.marks().filter(|(_, mark)| mark.goes == *goes);
+        let chosen = there().find(|(_, mark)| Some(mark.nth) == nth);
+        let (line, _) = chosen.or_else(|| there().next())?;
+        Some(self.kept.as_ref()?.lines.get(line)?.at)
+    }
+
     /// The address of the web page that the chosen link or card goes to.
     pub fn chosen_page(&self) -> Option<&str> {
         match &self
@@ -176,10 +185,7 @@ impl App {
                 self.say(lang::common::copied().to_owned(), false);
                 None
             }
-            Goes::Diagram(source) => {
-                self.save_diagram(source);
-                None
-            }
+            Goes::Diagram(source) => self.open_diagram(source),
             Goes::Image(address) => {
                 self.save_image(address);
                 None

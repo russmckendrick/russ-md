@@ -72,7 +72,7 @@ impl Run {
         serde_json::from_slice(&order).unwrap()
     }
 
-    fn foot(&mut self) -> String {
+    pub(super) fn foot(&mut self) -> String {
         self.screen().lines().last().unwrap().trim().to_owned()
     }
 
@@ -198,8 +198,10 @@ fn code_is_copied_from_its_bar() {
 fn a_diagram_and_an_image_are_saved_as_files() {
     let mut run = notes();
     run.go_to_thing(|goes| matches!(goes, Goes::Diagram(_)));
-    assert!(run.foot().starts_with("↩ save"));
-    assert_eq!(run.press(KeyCode::Enter), None);
+    assert!(run.foot().starts_with("↩ open"));
+    let ask = run.press(KeyCode::Enter);
+    run.settle(ask);
+    run.keys("s");
     assert!(run.foot().contains("Plan diagram.svg"));
     let to = run.beside("drawn.svg");
     let ask = run.save_as(&to);
@@ -213,6 +215,8 @@ fn a_diagram_and_an_image_are_saved_as_files() {
             .text
             .starts_with("Saved the diagram")
     );
+    let ask = run.press(KeyCode::Esc);
+    run.settle(ask);
 
     run.go_to_thing(|goes| matches!(goes, Goes::Image(_)));
     assert_eq!(run.press(KeyCode::Enter), None);

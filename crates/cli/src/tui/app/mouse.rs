@@ -60,6 +60,9 @@ pub enum Spot {
     Setting(usize),
     SettingOf(usize),
     StepSetting(usize, isize),
+    /// A row of the parts of a diagram, and its drawing.
+    Part(usize),
+    Drawn,
     /// The box over the page, and a row in it.
     Over,
     Offer(usize),
@@ -91,6 +94,11 @@ impl App {
         let at = Position::new(event.column, event.row);
         if self.panes.is_some() && !self.is_boxed() && !self.help {
             return self.panes_mouse(&event);
+        }
+        if self.board_has_keys() && !self.is_boxed() && self.typing.is_none() {
+            let ask = self.board_mouse(&event);
+            self.aim();
+            return ask;
         }
         let presses = matches!(event.kind, MouseEventKind::Down(_));
         if !self.is_boxed() && self.finding.is_some() && presses {
@@ -283,6 +291,8 @@ impl App {
                 self.column = Column::List;
                 return self.tick_chosen();
             }
+            // The page of a diagram has the mouse to itself.
+            Spot::Part(_) | Spot::Drawn => {}
             Spot::Mark(nth, goes) => {
                 self.column = Column::Note;
                 let was = self.chosen_mark().map(|mark| mark.nth);

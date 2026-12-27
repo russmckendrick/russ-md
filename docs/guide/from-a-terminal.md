@@ -99,7 +99,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `a`, `t`, `n` | Add an entry, a todo or a note. The note goes in the folder you are in, or the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
 | `N` | Make a note [from a template](writing-notes.md#templates), yours or a ready-made one, in the folder you are in or the Inbox. **New Template** and **Save as Template**, for the note you are on, are at the foot of the box |
 | `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like. On a link or a card in a note, its address is there already |
-| `↩` | Go to the note. In the note, follow the link you have gone to, copy the code, or [save the diagram or image](#exporting) |
+| `↩` | Go to the note. In the note, follow the link you have gone to, copy the code, open the [diagram](#diagrams), or [save the image](#exporting) |
 | `esc` | Go back: to the note you followed a link from, then to the list. From a daily note, go to the [calendar](#the-calendars) first. In the list, choose nothing: the note goes, and any key that moves brings it back |
 | `space` | Tick a todo, in the list or in a note, or [fold the heading](#folding-headings) you have gone to. Otherwise read on in the note, or open a folder in the sidebar |
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
@@ -185,6 +185,32 @@ Press `tab` until you are on a heading, and `space` to fold away what is under i
 
 If you go to something under a folded heading, by a search or a link, the heading opens while you are there. While you write in a note all of it is shown.
 
+### Diagrams
+
+Press `tab` to go to a diagram, and `↩` to open it. It has the whole page, with its parts in a list. In Ghostty and kitty the drawing is beside them, larger than in the note and with the part you are on outlined. In other terminals its text is there instead.
+
+You can change the same six kinds as [in the app](writing-notes.md#diagrams): flowcharts, sequence, state, class and entity relationship diagrams, and mind maps. What you do changes the text in the note.
+
+| Key | What it does |
+|-----|--------------|
+| `↑` `↓`, `tab` | Go through the parts. The diagram itself is first |
+| `←` `→` | Go to the nearest part that way in the drawing |
+| `↩` | Write on the part. Type over the words, `⌃J` starts another line and `↩` keeps them |
+| `a` | Add a part, joined to the one you are on where that makes sense |
+| `.` | Everything else: the shape or the kind of line, **Join To**, **Members** or **Attributes**, **Reverse**, **Move Up**, and the direction of the whole diagram |
+| `⌫` | Remove the part. On the diagram itself, remove it from the note |
+| `⌃Z`, `⌃Y` | Undo and redo |
+| `e` | Write its Mermaid text, with the drawing beside it. If there is a mistake in it, the reason is there too |
+| `z` | Show the drawing alone, larger |
+| `s` | Save it as an SVG file |
+| `esc` | Go from the part to the whole diagram, and then back to the note |
+
+With the mouse, click a part to choose it and click it again to write on it. Drag from one box to another in the drawing to join them.
+
+A diagram of another kind, such as a pie chart, has no parts to choose. Press `e` to change its text. While you are writing in a note, **Edit Diagram**, under `⌃O`, opens the one you are in.
+
+A diagram in a saved page, in the Trash, or inside a list or a quotation can be looked at and saved here, but not changed.
+
 ### Note info
 
 Press `i` to open [note info](finding-and-linking.md#note-info) in the bottom right corner of the note. It has the same four tabs as in the app, and `←` and `→` go from one to the next.
@@ -210,7 +236,7 @@ Press `.` on a note and choose **Export as Web Page…** or **Export as PDF…**
 
 The file is the same as one [exported from the app](reading-and-exporting.md#exporting), which makes it for you in the background. The foot says where it is and what could not be included, and **Show Last Export in Finder**, under `:`, finds it. With **Export in the current theme** on, it is in the theme of the terminal version.
 
-Press `tab` in a note to go to a block of code, a diagram or an image. `↩` copies the code, or saves the diagram or the image as a file.
+Press `tab` in a note to go to a block of code or an image. `↩` copies the code, or saves the image as a file. A [diagram](#diagrams) is saved from its own page, with `s`.
 
 ### Importing
 

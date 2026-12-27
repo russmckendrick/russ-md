@@ -24,6 +24,19 @@ pub struct Opening {
     /// The line to begin at, from 0.
     line: Option<usize>,
     typed: Vec<Typed>,
+    /// The diagram on that line is to be over it, which has this source.
+    diagram: Option<String>,
+}
+
+impl Opening {
+    pub(super) fn of_diagram(rel: PathBuf, line: usize, source: &str) -> Opening {
+        Opening {
+            rel,
+            line: Some(line),
+            typed: Vec::new(),
+            diagram: Some(source.to_owned()),
+        }
+    }
 }
 
 /// What the page at an address in a note has said it is.
@@ -71,6 +84,7 @@ impl App {
             line: self.line_read(),
             rel: rel.clone(),
             typed: Vec::new(),
+            diagram: None,
         });
         Some(Ask::Write(rel))
     }
@@ -109,6 +123,9 @@ impl App {
             return;
         };
         if editor::too_long(&contents) {
+            if let Some(source) = &opening.diagram {
+                self.look_at_diagram(rel, source);
+            }
             self.say(lang::terminal::that_note_is_too_long_to().to_owned(), true);
             return;
         }
@@ -130,6 +147,22 @@ impl App {
         self.editor = Some(editor);
         self.column = Column::Note;
         self.said = None;
+        if let Some(source) = opening.diagram {
+            let line = opening.line.unwrap_or_default();
+            if !self.put_diagram_over(line) {
+                // It is not in the text of this note, or not where it can be changed.
+                if let Some(editor) = self.editor.take() {
+                    self.look_at_diagram(editor.rel, &source);
+                }
+            }
+            for typed in opening.typed {
+                if let Typed::Key(key) = typed {
+                    let ask = self.key(key);
+                    self.asks.extend(ask);
+                }
+            }
+            return;
+        }
         for typed in opening.typed {
             match typed {
                 Typed::Key(key) => self.editor_key(key),
@@ -267,13 +300,30 @@ impl App {
                 self.editor = None;
                 self.say(lang::terminal::closed_without_saving().to_owned(), true);
             }
-            Some(Wish::Close) => editor.close(),
+            Some(Wish::Close) => {
+                // From the source of a diagram it is back to the drawing first.
+                if control || !self.leave_source() {
+                    self.close_what_is_written();
+                }
+            }
             Some(Wish::Copy(text)) => self.copied = Some(text),
             Some(Wish::Ask(link)) => {
                 let rel = editor.rel.clone();
                 self.preview(rel, vec![link]);
             }
         }
+    }
+
+    pub(super) fn close_what_is_written(&mut self) {
+        if let Some(editor) = &mut self.editor {
+            editor.close();
+        }
+    }
+
+    /// A key that is for the text under a diagram: undo, redo and saving.
+    pub(super) fn key_for_text(&mut self, key: KeyEvent) -> Option<Ask> {
+        self.editor_key(key);
+        self.wished.take()
     }
 
     /// The mouse, while a note is written in. A click beside the note does nothing, as with

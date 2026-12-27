@@ -3,6 +3,7 @@
 
 mod calendar;
 mod compared;
+mod diagrams;
 mod exploring;
 mod form;
 mod importing;
@@ -28,9 +29,9 @@ use russmd_core::todo::Item;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::app::{
-    App, At, Column, Do, Finding, Form, Hit, Holds, Place, Row, Side, Spot, To, Which,
+    App, At, Column, Do, Finding, Form, Hit, Holds, Place, Row, Side, Spot, To, View, Which,
 };
-use super::editor::{Asked, State};
+use super::editor::{Asked, Editor, State};
 use crate::look::Look;
 use crate::notes::clean;
 use crate::print::{COLUMN, marked};
@@ -138,6 +139,24 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
     ),
 ];
 
+/// Those of the page of a diagram, which are told of there.
+const ON_DIAGRAM: [(&str, &[(&str, &str)]); 1] = [(
+    lang::common::diagram(),
+    &[
+        ("↑ ↓, tab", lang::terminal::the_next_part_of_it_or()),
+        ("← →", lang::terminal::the_nearest_part_that_way()),
+        ("↩", lang::terminal::write_on_the_part()),
+        ("a", lang::terminal::add_a_part()),
+        (".", lang::terminal::everything_that_can_be_done_with()),
+        ("⌫", lang::terminal::remove_the_part_or_the_diagram()),
+        ("e", lang::terminal::write_its_mermaid_source()),
+        ("z", lang::terminal::the_drawing_alone()),
+        ("s", lang::terminal::save_it_as_an_svg_file()),
+        ("⌃Z ⌃Y", lang::terminal::undo_redo()),
+        ("esc", lang::terminal::from_the_part_to_the_whole_and()),
+    ],
+)];
+
 /// Where each column is. One that is not there has no room, or is hidden.
 struct Columns {
     sidebar: Option<Rect>,
@@ -230,6 +249,8 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     };
     if app.panes.is_some() {
         preferences::settings(app, frame, area, page, &look);
+    } else if app.board.is_some() {
+        diagrams::diagram(app, frame, area, page, &look);
     } else {
         columns(app, frame, area, page, &look);
     }
@@ -669,7 +690,19 @@ fn keys_of(app: &App) -> (Keys, Keys) {
         _ => None,
     };
     if let Some(breaks) = app.form.as_ref().and_then(field) {
-        return if breaks {
+        let is_alone = app.form.as_ref().is_some_and(|form| form.fields.len() == 1);
+        return if is_alone && breaks {
+            (
+                const {
+                    &[
+                        ("⌃J", lang::terminal::new_line()),
+                        ("↩", lang::terminal::save()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
+        } else if breaks {
             (
                 const {
                     &[
@@ -707,6 +740,12 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             },
             &[],
         );
+    }
+    if app.typing.is_none()
+        && let Some(board) = &app.board
+        && board.view != View::Source
+    {
+        return (diagrams::keys_of(board), &[]);
     }
     if app.tag_sheet.is_some() {
         return (
@@ -826,6 +865,8 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     &[],
                 )
             }
+        } else if app.board.is_some() {
+            (diagrams::IN_SOURCE, &[])
         } else if editor.is_formatting() {
             (
                 const {
@@ -956,7 +997,16 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
-        (Column::Note, _) if matches!(on, Some(Goes::Diagram(_) | Goes::Image(_))) => {
+        (Column::Note, _) if matches!(on, Some(Goes::Diagram(_))) => {
+            const {
+                &[
+                    ("↩", lang::terminal::open()),
+                    ("tab", lang::terminal::next()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::Note, _) if matches!(on, Some(Goes::Image(_))) => {
             const {
                 &[
                     ("↩", lang::terminal::save()),
@@ -1698,6 +1748,27 @@ fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let Some(editor) = &mut app.editor else {
         return;
     };
+    about.end = state_of(editor, app.asking).to_owned();
+    text_in(app, frame, page, look);
+    about.draw(frame, column, false, look);
+}
+
+/// What has become of what was written.
+fn state_of(editor: &Editor, asking: usize) -> &'static str {
+    match editor.state() {
+        _ if asking > 0 => lang::terminal::asking_the_page(),
+        State::Saved => lang::terminal::saved(),
+        State::Edited => lang::terminal::edited(),
+        State::Failed => lang::terminal::not_saved(),
+    }
+}
+
+/// The text of the note that is written in, and what is up over it.
+fn text_in(app: &mut App, frame: &mut Frame<'_>, page: Rect, look: &Look) {
+    let Some(editor) = &mut app.editor else {
+        return;
+    };
+    let rel = editor.rel.clone();
     // As wide as the note is when it is read, and a cell for a caret at the end of a line.
     let text = Rect {
         width: u16::try_from(width_of(page) + 1).unwrap_or(page.width),
@@ -1712,14 +1783,6 @@ fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let bar = app.finding.as_ref();
     let bar = bar.map(|finding| over::find_bar(finding, frame, text, look));
     app.spots.extend(bar.into_iter().flatten());
-    about.end = match editor.state() {
-        _ if app.asking > 0 => lang::terminal::asking_the_page(),
-        State::Saved => lang::terminal::saved(),
-        State::Edited => lang::terminal::edited(),
-        State::Failed => lang::terminal::not_saved(),
-    }
-    .to_owned();
-    about.draw(frame, column, false, look);
 }
 
 fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
@@ -2351,10 +2414,16 @@ fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         lines
     };
     // Side by side where there is room for that, so that there is nothing to scroll.
-    let (first, second) = (part(&KEYS[..3]), part(&KEYS[3..]));
+    let (first, second) = if app.board.is_some() {
+        (part(&ON_DIAGRAM), Vec::new())
+    } else {
+        (part(&KEYS[..3]), part(&KEYS[3..]))
+    };
     let wide = |lines: &[Line<'_>]| lines.iter().map(Line::width).max().unwrap_or(0);
     let left = wide(&first) + 4;
-    let mut lines = if left + wide(&second) + 4 <= usize::from(area.width) {
+    let mut lines = if second.is_empty() {
+        first
+    } else if left + wide(&second) + 4 <= usize::from(area.width) {
         (0..first.len().max(second.len()))
             .map(|at| {
                 let mut line = first.get(at).cloned().unwrap_or_default();

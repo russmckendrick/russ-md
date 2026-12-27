@@ -174,29 +174,11 @@ impl Board {
         self.open.as_ref().map(|(sketch, _)| sketch.family())
     }
 
-    /// The name in the source of a box, which is what a line is drawn between.
-    fn end(piece: &Piece) -> Option<&str> {
-        match piece {
-            Piece::Node(id) | Piece::Group(id) => Some(id),
-            _ => None,
-        }
-    }
-
     /// What a reader of the screen is told is selected.
     fn described(&self) -> SharedString {
-        let Some((sketch, _)) = &self.open else {
-            return lang::common::diagram().into();
-        };
-        let name = sketch.family().name();
-        match self.selected.as_ref().and_then(|piece| sketch.item(piece)) {
-            None => name.into(),
-            Some(item) => match (&item.ends, item.label.replace('\n', " ")) {
-                (Some((from, to)), words) if words.is_empty() => {
-                    lang::diagrams::line_from_to(from, name, to).into()
-                }
-                (Some((from, to)), words) => lang::diagrams::from_to(from, name, to, &words).into(),
-                (None, words) => format!("{name}: {words}").into(),
-            },
+        match &self.open {
+            Some((sketch, _)) => sketch.described(self.selected.as_ref()).into(),
+            None => lang::common::diagram().into(),
         }
     }
 }
@@ -331,7 +313,7 @@ impl InlineEditor {
         board.selected = piece.clone();
         board.wire = piece
             .clone()
-            .filter(|piece| Board::end(piece).is_some())
+            .filter(|piece| piece.end().is_some())
             .map(|from| Wire {
                 from,
                 began: event.position,
@@ -376,9 +358,8 @@ impl InlineEditor {
 
     /// Whether a line can be drawn from a part.
     fn can_join(&self, piece: &Piece) -> bool {
-        let family = self.board.as_ref().and_then(Board::family);
-        // A mind map's root is under nothing.
-        Board::end(piece).is_some_and(|id| family != Some(Family::MindMap) || id != "0")
+        let open = self.board.as_ref().and_then(|board| board.open.as_ref());
+        open.is_some_and(|(sketch, _)| sketch.can_join(piece))
     }
 
     /// The pointer has moved, with a button down or not. Says whether that was to do with
@@ -445,7 +426,7 @@ impl InlineEditor {
             return;
         }
         if let Some(to) = to
-            && let (Some(from), Some(to)) = (Board::end(&wire.from), Board::end(&to))
+            && let (Some(from), Some(to)) = (wire.from.end(), to.end())
         {
             let edit = Edit::Connect {
                 from: from.to_owned(),
@@ -680,32 +661,10 @@ impl InlineEditor {
             cx.notify();
             return;
         };
-        let mut new = made.source.clone();
-        if written.ends_with('\n') {
-            new.push('\n');
-        }
-        if written.contains("\r\n") {
-            new = new.replace('\n', "\r\n");
-        }
-        // Only what is different is replaced, so that undo is of that and no more.
-        let same = |pairs: &mut dyn Iterator<Item = (char, char)>| -> usize {
-            pairs
-                .take_while(|(a, b)| a == b)
-                .map(|(a, _)| a.len_utf8())
-                .sum()
-        };
-        let before = same(&mut written.chars().zip(new.chars()));
-        let after = same(
-            &mut written[before..]
-                .chars()
-                .rev()
-                .zip(new[before..].chars().rev()),
-        );
-        let start = board.body.start + before;
-        let end = board.body.end - after;
+        let (range, with) = sketch::difference(written, &made.source);
+        let grown = with.len() as isize - range.len() as isize;
+        let (start, end) = (board.body.start + range.start, board.body.start + range.end);
         let units = inline::to_utf16(&text, start)..inline::to_utf16(&text, end);
-        let with = new[before..new.len() - after].to_owned();
-        let grown = new.len() as isize - written.len() as isize;
         let whole = board.at.start..board.at.end.saturating_add_signed(grown);
         board.at = whole.clone();
         board.body.end = board.body.end.saturating_add_signed(grown);
@@ -817,7 +776,7 @@ impl InlineEditor {
                 }
                 if sketch.details(&item.part).is_some() {
                     entries.push(Entry::item(
-                        details_name(sketch.family()),
+                        sketch.family().details_name(),
                         EditDiagramDetails,
                     ));
                 }
@@ -969,7 +928,7 @@ impl InlineEditor {
                     );
                 }
                 if sketch.details(&item.part).is_some() {
-                    let name = details_name(sketch.family());
+                    let name = sketch.family().details_name();
                     bar = bar.child(
                         button("inline-diagram-details".into(), name.into())
                             .on_mouse_down(MouseButton::Left, act(Box::new(EditDiagramDetails)))
@@ -1096,7 +1055,9 @@ impl InlineEditor {
         };
         let width = (across + px(12.)).max(px(least)).min(px(420.));
         let name = if field.details {
-            board.family().map_or(lang::diagrams::lines(), details_name)
+            board
+                .family()
+                .map_or(lang::diagrams::lines(), Family::details_name)
         } else {
             lang::diagrams::words()
         };
@@ -1201,14 +1162,6 @@ impl InlineEditor {
 enum Menu {
     Add,
     Choice(usize),
-}
-
-fn details_name(family: Family) -> &'static str {
-    if family == Family::Entity {
-        lang::diagrams::attributes()
-    } else {
-        lang::diagrams::members()
-    }
 }
 
 fn additions(sketch: &Sketch, piece: Option<&Piece>) -> Vec<Entry> {

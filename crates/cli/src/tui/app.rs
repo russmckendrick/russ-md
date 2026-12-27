@@ -8,6 +8,7 @@
 
 mod calendar;
 mod commands;
+mod diagrams;
 mod exploring;
 mod exporting;
 mod filing;
@@ -72,6 +73,7 @@ use self::calendar::Calendars;
 pub use self::calendar::{At, Entry as OnDay, Page, Under, Which};
 pub use self::commands::Command as Do;
 use self::commands::Command;
+pub use self::diagrams::{Board, Row as Part, View};
 pub use self::exploring::{Beside, CELL, Explore};
 pub use self::exporting::{Outcome, Saving};
 use self::filing::{Doing, Wanted};
@@ -974,6 +976,8 @@ pub struct App {
     pub guesses: Guesses,
     /// The note that is written in, and one that has been asked for.
     pub editor: Option<Editor>,
+    /// The diagram that has the page to itself.
+    pub board: Option<Board>,
     opening: Option<Opening>,
     /// Whether a note has been written since the folder was last read.
     unread: bool,
@@ -1097,6 +1101,7 @@ impl App {
             spelling: Spelling::default(),
             guesses: |_| Vec::new(),
             editor: None,
+            board: None,
             opening: None,
             unread: false,
             asks: VecDeque::new(),
@@ -1233,6 +1238,7 @@ impl App {
         }
         self.tidy_find();
         self.tidy_marking();
+        self.follow_board();
     }
 
     fn aim_at_list(&mut self) {
@@ -2193,6 +2199,13 @@ impl App {
         if self.form.is_some() && self.picker.is_none() {
             return self.form_paste(text);
         }
+        if self.board_has_keys() {
+            // A path that is typed at the foot is over it.
+            if let Some((_, input)) = &mut self.typing {
+                input.insert(text);
+            }
+            return;
+        }
         if self.picker.is_none() && self.finding.is_some() {
             return self.finding_paste(text);
         }
@@ -2248,6 +2261,16 @@ impl App {
         ask
     }
 
+    fn help_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Down | KeyCode::Char('j') => self.help_top += 1,
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.help_top = self.help_top.saturating_sub(1);
+            }
+            _ => self.help = false,
+        }
+    }
+
     fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         // It can be over Settings, which has a button for it.
@@ -2256,6 +2279,22 @@ impl App {
         }
         if self.panes.is_some() && self.picker.is_none() && !self.help {
             return self.panes_key(key);
+        }
+        // What is under the page of a diagram is the text of its note, which has no part in it.
+        if self.help && self.board.is_some() {
+            self.help_key(key);
+            return None;
+        }
+        if self.board_has_keys() {
+            return if self.form.is_some() && !(control && key.code == KeyCode::Char('c')) {
+                self.form_key(key)
+            } else if self.form.take().is_some() {
+                None
+            } else if self.typing.is_some() {
+                self.typing_key(key)
+            } else {
+                self.board_key(key)
+            };
         }
         // A box that is up over a note that is written in is for that, and has the keys.
         if self.picker.is_none() {
@@ -2292,13 +2331,7 @@ impl App {
             return Some(Ask::Quit);
         }
         if self.help {
-            match key.code {
-                KeyCode::Down | KeyCode::Char('j') => self.help_top += 1,
-                KeyCode::Up | KeyCode::Char('k') => {
-                    self.help_top = self.help_top.saturating_sub(1);
-                }
-                _ => self.help = false,
-            }
+            self.help_key(key);
             return None;
         }
         if self.picker.is_some() {

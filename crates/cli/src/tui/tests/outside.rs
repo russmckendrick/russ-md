@@ -10,7 +10,7 @@ const READ_ME: &str =
 
 impl Run {
     /// Writes a file beside the notes folder, and gives back its path with no links in it.
-    fn file_at(&self, name: &str, text: &str) -> PathBuf {
+    pub(super) fn file_at(&self, name: &str, text: &str) -> PathBuf {
         let path = self.notes.data_dir.with_file_name(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, text).unwrap();
@@ -18,7 +18,7 @@ impl Run {
     }
 
     /// The page that is opened over this one for a path, as the loop opens it.
-    fn over(&mut self, path: &Path) -> Run {
+    pub(super) fn over(&mut self, path: &Path) -> Run {
         let Led::File {
             file,
             opened,
