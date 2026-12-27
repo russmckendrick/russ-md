@@ -419,6 +419,10 @@ pub struct Settings {
     /// alone. It is read once, by [`Settings::load`], and never written.
     #[serde(rename = "accent", skip_serializing)]
     pub old_accent: Option<Accent>,
+    /// The colours chosen for the icons of the fixed rows of the sidebar, by
+    /// [`SidebarRow::key`]. A row that is not here has the usual one. Read them with
+    /// [`Settings::sidebar_colour`].
+    pub sidebar_colours: BTreeMap<String, Accent>,
     /// How opaque the window's glass is, in percent: 50 to 100, where 100 is a solid
     /// window. Read it with [`Settings::glass`], which keeps it in range.
     pub glass_opacity: u8,
@@ -542,6 +546,64 @@ pub struct Settings {
     pub terminal_list: bool,
 }
 
+/// A row at the top of the sidebar, which is there whatever the notes folder holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidebarRow {
+    Today,
+    AllNotes,
+    Inbox,
+    Todo,
+    Links,
+    Explore,
+}
+
+impl SidebarRow {
+    /// Every one, from the top.
+    pub const ALL: [SidebarRow; 6] = [
+        SidebarRow::Today,
+        SidebarRow::AllNotes,
+        SidebarRow::Inbox,
+        SidebarRow::Todo,
+        SidebarRow::Links,
+        SidebarRow::Explore,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SidebarRow::Today => "Today",
+            SidebarRow::AllNotes => "All notes",
+            SidebarRow::Inbox => "Inbox",
+            SidebarRow::Todo => "Todo",
+            SidebarRow::Links => "Links",
+            SidebarRow::Explore => "Explore",
+        }
+    }
+
+    /// What it is called in the settings file.
+    fn key(self) -> &'static str {
+        match self {
+            SidebarRow::Today => "today",
+            SidebarRow::AllNotes => "all-notes",
+            SidebarRow::Inbox => "inbox",
+            SidebarRow::Todo => "todo",
+            SidebarRow::Links => "links",
+            SidebarRow::Explore => "explore",
+        }
+    }
+
+    /// The colour its icon has until another is chosen (the design document, section 7.1).
+    /// `None` is the accent in use, whichever that is.
+    pub fn usual_colour(self) -> Option<Accent> {
+        match self {
+            SidebarRow::Today => Some(Accent::Red),
+            SidebarRow::AllNotes | SidebarRow::Inbox => None,
+            SidebarRow::Todo => Some(Accent::Forest),
+            SidebarRow::Links => Some(Accent::Petrol),
+            SidebarRow::Explore => Some(Accent::Plum),
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -553,6 +615,7 @@ impl Default for Settings {
             dark_theme: theme::PRO_DARK.to_owned(),
             accent: None,
             old_accent: None,
+            sidebar_colours: BTreeMap::new(),
             glass_opacity: GLASS_DEFAULT,
             spell_check: true,
             capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),
@@ -701,6 +764,24 @@ impl Settings {
         } else {
             themes.find(theme::PRO_LIGHT).unwrap_or(in_use)
         }
+    }
+
+    /// The colour chosen for the icon of a row of the sidebar, or `None` for the usual one.
+    pub fn sidebar_choice(&self, row: SidebarRow) -> Option<Accent> {
+        self.sidebar_colours.get(row.key()).copied()
+    }
+
+    /// The colour that icon is drawn in. `None` is the accent in use.
+    pub fn sidebar_colour(&self, row: SidebarRow) -> Option<Accent> {
+        self.sidebar_choice(row).or(row.usual_colour())
+    }
+
+    /// Chooses it, or with `None` goes back to the usual one.
+    pub fn set_sidebar_colour(&mut self, row: SidebarRow, colour: Option<Accent>) {
+        match colour {
+            Some(colour) => self.sidebar_colours.insert(row.key().to_owned(), colour),
+            None => self.sidebar_colours.remove(row.key()),
+        };
     }
 
     /// How opaque the window's glass is, from 0.5 to 1. A value outside the range, which
@@ -1242,6 +1323,32 @@ mod tests {
 
     fn temporary() -> Result<tempfile::TempDir> {
         tempfile::tempdir().map_err(|e| Error::io("create", Path::new("a temporary folder"), e))
+    }
+
+    #[test]
+    fn a_sidebar_icon_has_its_usual_colour_until_another_is_chosen() {
+        let mut settings = Settings::default();
+        assert_eq!(
+            settings.sidebar_colour(SidebarRow::Today),
+            Some(Accent::Red)
+        );
+        assert_eq!(settings.sidebar_colour(SidebarRow::Inbox), None);
+        settings.set_sidebar_colour(SidebarRow::Inbox, Some(Accent::Plum));
+        settings.set_sidebar_colour(SidebarRow::Today, Some(Accent::Red));
+        let text = serde_json::to_string(&settings).unwrap_or_default();
+        assert!(
+            text.contains(r#""sidebar_colours":{"inbox":"plum","today":"red"}"#),
+            "{text}"
+        );
+        let mut read: Settings = serde_json::from_str(&text).unwrap_or_default();
+        assert_eq!(read.sidebar_choice(SidebarRow::Inbox), Some(Accent::Plum));
+        read.set_sidebar_colour(SidebarRow::Inbox, None);
+        assert_eq!(read.sidebar_colour(SidebarRow::Inbox), None);
+        // The usual one, chosen, is a choice like any other.
+        assert_eq!(read.sidebar_choice(SidebarRow::Today), Some(Accent::Red));
+        // Settings from before there was a choice.
+        let old: Settings = serde_json::from_str("{}").unwrap_or_default();
+        assert_eq!(old.sidebar_choice(SidebarRow::Today), None);
     }
 
     #[test]

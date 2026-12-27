@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use russmd_core::callout::Callout;
 use russmd_core::colour;
-use russmd_core::settings::NoteFont;
+use russmd_core::settings::{NoteFont, SidebarRow};
 use russmd_core::terrain::{COLOURS, Inks};
 use russmd_core::theme::{Accent, Appearance, Contrast, MARKER, Status, ThemeTokens};
 
@@ -81,6 +81,9 @@ impl NoteType {
 #[derive(Clone, Debug)]
 pub struct Palette {
     source: Option<Box<Palette>>,
+    /// The colours of the icons at the top of the sidebar, in the order of
+    /// [`SidebarRow::ALL`]. `None` is the accent.
+    sidebar_rows: [Option<Accent>; 6],
     pub dark: bool,
     /// The sheet.
     pub bg: Hsla,
@@ -200,6 +203,7 @@ impl Palette {
         };
         Palette {
             source: None,
+            sidebar_rows: SidebarRow::ALL.map(SidebarRow::usual_colour),
             dark: theme.appearance == Appearance::Dark,
             bg: solid(theme.bg),
             raised: solid(if theme.appearance == Appearance::Dark {
@@ -284,6 +288,25 @@ impl Palette {
             .iter()
             .position(|other| *other == colour)
             .map_or(self.secondary, |index| self.folder_colours[index])
+    }
+
+    /// The icon of a row at the top of the sidebar: the colour chosen for it, or its usual
+    /// one.
+    pub fn sidebar_icon(&self, row: SidebarRow) -> Hsla {
+        SidebarRow::ALL
+            .iter()
+            .position(|other| *other == row)
+            .and_then(|index| self.sidebar_rows[index])
+            .map_or(self.accent, |colour| self.folder_colour(colour))
+    }
+
+    /// The icon of a row of the sidebar with no colour of its own.
+    pub fn row_icon(&self, selected: bool) -> Hsla {
+        if selected {
+            self.accent
+        } else {
+            self.secondary
+        }
     }
 
     /// The ink behind highlighted words.
@@ -489,6 +512,7 @@ pub fn apply(
 ) {
     let mut palette = Palette::at(theme, contrast);
     if let Some(session) = cx.try_global::<Session>() {
+        palette.sidebar_rows = SidebarRow::ALL.map(|row| session.settings.sidebar_colour(row));
         palette.source = session
             .settings
             .source

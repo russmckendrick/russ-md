@@ -189,7 +189,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
 - Today in the daily calendar (section 7.12.1) and in the Todo page's calendar (section 7.15.1).
-- All notes, Inbox and selected neutral navigation icons.
+- All notes, Inbox and selected neutral navigation icons. A row whose icon has been given a colour has that instead, which like a folder's is the user's choice and not a use of the accent.
 - The selected note in the list and Trash (sections 4 and 8).
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%. A PDF or a picture that a search result points at has a ring in the accent (section 7.9), added on 25 December 2026.
@@ -392,7 +392,7 @@ The screen values above describe the Pro window. Printed pages and exported file
 - Fixed rows in order are Today, All notes, Inbox, Todo, Links and Explore. Counts use `muted` at the trailing edge. Explore has no count.
 - Folders and Tags are disclosure buttons with a 10-point chevron, 12 above and 4 vertical padding. Tags starts closed. Opening a section fades the rows in over 140 ms with 4 points of downward movement, or an 80 ms fade with Reduce Motion.
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
-- A neutral tint and semibold label mark selection. Today uses red, Todo forest, Links petrol and Explore plum. All notes and Inbox take the accent. Keep user-chosen folder colours.
+- A neutral tint and semibold label mark selection. Today uses red, Todo forest, Links petrol and Explore plum. All notes and Inbox take the accent. Any of the six can be given another of the seven accents (decision 83 of the plan), from Icon Colour on its menu or in Settings (section 7.10). Keep user-chosen folder colours.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
 - Settings (decision 55 of the plan) is a 28-square button at the top right of the sidebar, level with the traffic lights and 8 from the edge: an icon of two sliders in the secondary colour, radius 7, with the hover tint and nothing behind it at rest. A click opens the Settings window, the same action as `⌘,`. With the sidebar hidden it goes too, and `⌘,` and the menu remain. From 20 to 25 December 2026 it was the last row of the foot (decision 30).
 - The foot (decision 32 of the plan). Trash is fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it, with the update row above it when there is an update. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. A Calendar row there went on 22 December 2026, when the calendar moved under Today, which it has since left (section 7.12).
@@ -645,6 +645,7 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - A caption under the row: "The first is the theme’s own. Any other is used in every theme". Until 22 December 2026 the row was dimmed under a theme that brought its own accent.
 - In the list at the left of the window, General has the sidebar's two sliders and Shortcuts a keyboard, both our own drawings. Shortcuts had the Kit's gear.
 - The swatches show the accents as samples of the setting. That is not a use of the accent, and the list in section 5.5 is unchanged: the rings, the switch, the selected pane and the buttons are all neutral.
+- Sidebar icons, the group after Accent. A row for each of the six at the top of the sidebar, 8 points apart: its icon as the sidebar draws it, its name, and at the right the accent row's swatches. The first is the row's usual colour, apart from the rest by the same hairline.
 
 **Window group.** The fourth group of Appearance, headed "Window". It holds the settings for what the window is made of, one row each. It has one row today and is where the next ones go.
 

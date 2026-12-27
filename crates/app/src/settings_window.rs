@@ -45,7 +45,7 @@ use russmd_core::remind;
 use russmd_core::settings::{
     Collections, GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, KeptFor,
     LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont,
-    QuickEntryDestination, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
+    QuickEntryDestination, SidebarRow, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
 };
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::template::{self, Part, Template};
@@ -65,7 +65,7 @@ use crate::actions::{
     SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
     SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
     SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSearchFiles,
-    SetSpellChecking, SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList,
+    SetSidebarColour, SetSpellChecking, SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList,
     SetTerminalSidebar, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark, ShowNote,
     ToggleFullWidth, TryReminder,
 };
@@ -82,7 +82,9 @@ use crate::theme::{self, MONO, Palette, SANS};
 use crate::tip;
 use crate::updates::{Phase, Updates};
 use crate::versions::{self, Kept};
-use crate::workspace::{LibraryCounts, grouped, icon as svg_icon, segment_shape, templates_of};
+use crate::workspace::{
+    LibraryCounts, grouped, icon as svg_icon, segment_shape, sidebar_glyph, templates_of,
+};
 
 /// The key context of the window, for the keys that belong to it alone.
 pub const KEY_CONTEXT: &str = "SettingsWindow";
@@ -820,6 +822,7 @@ impl SettingsView {
                 problem: cx.global::<TerminalCommand>().problem.clone(),
             },
             accent: session.settings.accent,
+            sidebar_colours: SidebarRow::ALL.map(|row| session.settings.sidebar_choice(row)),
             theme_accent: session
                 .themes
                 .tokens(&in_use.id, None)
@@ -937,6 +940,8 @@ struct Model {
     terminal: TerminalModel,
     /// The accent chosen, or `None` for each theme's own.
     accent: Option<Accent>,
+    /// The colours chosen for the icons at the top of the sidebar.
+    sidebar_colours: [Option<Accent>; 6],
     /// The accent the theme in use brings, which is what `None` gives.
     theme_accent: gpui_kit::Hsla,
     /// Of the theme in use: the swatches show the accents as that theme would.
@@ -1119,6 +1124,7 @@ impl Render for SettingsView {
             .group(group("Theme".into(), theme_picker))
             .group(group("Your own themes".into(), own_themes))
             .group(group("Accent".into(), accent_row))
+            .group(group("Sidebar icons".into(), sidebar_icons))
             .group(group("Window".into(), window_controls))
             .group(group("Exports".into(), exports));
         let editor = SettingPage::new("Editor")
@@ -1496,57 +1502,128 @@ fn pane_icon(icon: Icon) -> gpui_kit::component::Icon {
 /// its place in every theme, as the theme in use shows them.
 fn accent_row(model: &Model) -> AnyElement {
     let palette = &model.palette;
-    let swatch = |index: usize, accent: Option<Accent>| {
-        let chosen = accent == model.accent;
-        div()
-            .id(("accent", index))
-            .role(Role::RadioButton)
-            .aria_label(accent_label(accent))
-            .aria_selected(chosen)
-            .p(px(2.))
-            .rounded_full()
-            .border_2()
-            .border_color(if chosen {
-                palette.fg
-            } else {
-                palette.bg.opacity(0.)
-            })
-            .child(div().size(px(SWATCH)).rounded_full().bg(
-                accent.map_or(model.theme_accent, |accent| {
-                    theme::solid(accent.colour(model.appearance))
-                }),
-            ))
-            .tooltip(tip::plain(accent_label(accent)))
-            .on_click(move |_, window, cx| {
-                window.dispatch_action(Box::new(SetAccent { accent }), cx);
-            })
-    };
-    let own = swatch(0, None);
-    let others = Accent::ALL
-        .into_iter()
-        .enumerate()
-        .map(|(index, accent)| swatch(index + 1, Some(accent)));
-    let row = div()
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .child(own)
-        .child(div().mx(px(4.)).w(px(1.)).h(px(18.)).bg(palette.hairline))
-        .children(others)
-        .child(
-            div()
-                .ml(px(8.))
-                .text_size(px(12.))
-                .text_color(palette.secondary)
-                .child(accent_label(model.accent)),
-        );
+    let row = colour_choice("accent", model.accent, model, |accent| {
+        Box::new(SetAccent { accent })
+    });
     div()
         .flex()
         .flex_col()
         .gap(px(8.))
-        .child(row)
+        .child(
+            row.child(
+                div()
+                    .ml(px(8.))
+                    .text_size(px(12.))
+                    .text_color(palette.secondary)
+                    .child(accent_label(model.accent)),
+            ),
+        )
         .child(caption(
             "The first is the theme’s own. Any other is used in every theme",
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// Every accent, with the usual colour before them and apart from them.
+fn colour_choice(
+    id: &'static str,
+    chosen: Option<Accent>,
+    model: &Model,
+    choose: fn(Option<Accent>) -> Box<dyn Action>,
+) -> Div {
+    swatches(
+        id,
+        chosen,
+        (model.theme_accent, accent_label(None)),
+        model,
+        choose,
+    )
+}
+
+/// The same, with the usual colour and what it is called given.
+fn swatches(
+    id: impl Into<SharedString>,
+    chosen: Option<Accent>,
+    (usual, usual_label): (gpui_kit::Hsla, &'static str),
+    model: &Model,
+    choose: impl Fn(Option<Accent>) -> Box<dyn Action> + Clone + 'static,
+) -> Div {
+    let palette = &model.palette;
+    let id = id.into();
+    let swatch = |index: usize, accent: Option<Accent>| {
+        let on = accent == chosen;
+        let label = accent.map_or(usual_label, Accent::label);
+        let choose = choose.clone();
+        div()
+            .id(ElementId::NamedInteger(id.clone(), index as u64))
+            .role(Role::RadioButton)
+            .aria_label(label)
+            .aria_selected(on)
+            .p(px(2.))
+            .rounded_full()
+            .border_2()
+            .border_color(if on {
+                palette.fg
+            } else {
+                palette.bg.opacity(0.)
+            })
+            .cursor_pointer()
+            .child(
+                div()
+                    .size(px(SWATCH))
+                    .rounded_full()
+                    .bg(accent.map_or(usual, |accent| {
+                        theme::solid(accent.colour(model.appearance))
+                    })),
+            )
+            .tooltip(tip::plain(label))
+            .on_click(move |_, window, cx| window.dispatch_action(choose(accent), cx))
+    };
+    let others = Accent::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(index, accent)| swatch(index + 1, Some(accent)));
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(swatch(0, None))
+        .child(div().mx(px(4.)).w(px(1.)).h(px(18.)).bg(palette.hairline))
+        .children(others)
+}
+
+/// The icons at the top of the sidebar, each with the colours it can have.
+fn sidebar_icons(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let rows = SidebarRow::ALL
+        .into_iter()
+        .zip(model.sidebar_colours)
+        .map(|(row, chosen)| {
+            let usual = row
+                .usual_colour()
+                .map_or(palette.accent, |colour| palette.folder_colour(colour));
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(svg_icon(sidebar_glyph(row), 16., palette.sidebar_icon(row)))
+                .child(div().flex_1().min_w_0().child(row.label()))
+                .child(swatches(
+                    format!("sidebar-{}", row.label()),
+                    chosen,
+                    (usual, "Default"),
+                    model,
+                    move |colour| Box::new(SetSidebarColour { row, colour }),
+                ))
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .children(rows)
+        .child(caption(
+            "The first is the usual colour. A folder’s icon has its colour in Customise Folder…",
             palette,
         ))
         .into_any_element()

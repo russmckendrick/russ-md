@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Shadow};
 use russmd_core::dates;
 use russmd_core::due::When;
 use russmd_core::library::INBOX_FOLDER;
-use russmd_core::theme::Accent;
+use russmd_core::settings::SidebarRow;
 use russmd_core::todo::Item;
 use unicode_width::UnicodeWidthStr;
 
@@ -676,19 +676,20 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     thumb(frame, area, app.side_top, rows.len(), look);
 }
 
-/// The two cells before a place in the sidebar, and their colour: the app's own for the
-/// fixed rows (the design document, section 7.1), and the user's for a folder that has one.
+/// The two cells before a place in the sidebar, and their colour: for the fixed rows
+/// the app's own or the one chosen for it there (the design document, section 7.1), and for a
+/// folder the user's if it has one.
 /// One that holds others has the arrow that opens it there.
 fn mark_of(app: &App, place: &Place, open: Option<bool>) -> (&'static str, Style) {
     let look = &app.look;
     let arrow = open.map(|open| if open { "▾ " } else { "▸ " });
     match place {
-        Place::Today => ("● ", look.ink(Accent::Red)),
-        Place::All => ("≡ ", look.accent),
-        Place::Todo => ("✓ ", look.ink(Accent::Forest)),
-        Place::Links => ("↗ ", look.ink(Accent::Petrol)),
+        Place::Today => ("● ", look.row(SidebarRow::Today)),
+        Place::All => ("≡ ", look.row(SidebarRow::AllNotes)),
+        Place::Todo => ("✓ ", look.row(SidebarRow::Todo)),
+        Place::Links => ("↗ ", look.row(SidebarRow::Links)),
         Place::Folder(folder) if folder == std::path::Path::new(INBOX_FOLDER) => {
-            ("↓ ", look.accent)
+            ("↓ ", look.row(SidebarRow::Inbox))
         }
         Place::Folder(folder) => {
             let colour = app.folder_colour(folder);

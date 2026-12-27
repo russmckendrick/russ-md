@@ -4,7 +4,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-Nothing yet.
+- The icons at the top of the sidebar can have colours of your choosing. Right-click **Today**, **All notes**, **Inbox**, **Todo**, **Links** or **Explore** and pick from **Icon Colour**, or use **Sidebar icons** in Settings → Appearance. The terminal version uses the same colours.
 
 ## Changed
 

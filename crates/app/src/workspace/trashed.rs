@@ -532,6 +532,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let count = self.trashed.entries.len();
+        let selected = self.selection == Selection::Trash;
         let tint = palette.selection;
         let ring = palette.drop_ring_shadow();
         let over = || {
@@ -540,10 +541,10 @@ impl Workspace {
         };
         nav_row(
             "trash-row",
-            Icon::Trash,
+            (Icon::Trash, palette.row_icon(selected)),
             "Trash",
             (count > 0).then_some(count),
-            self.selection == Selection::Trash,
+            selected,
             Box::new(ShowTrash),
             palette,
         )

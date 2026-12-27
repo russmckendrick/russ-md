@@ -15,7 +15,7 @@ use russmd_core::layout::InfoTab;
 use russmd_core::library::SortBy;
 use russmd_core::link::{self, Place};
 use russmd_core::settings::{
-    Collections, EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont,
+    Collections, EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, SidebarRow,
     TEXT_SIZE_DEFAULT, ThemeSlot,
 };
 use russmd_core::shortcut::Shortcut;
@@ -1458,6 +1458,15 @@ pub struct SetAccent {
     pub accent: Option<Accent>,
 }
 
+/// Choose the colour of the icon of a row at the top of the sidebar, or with `None` its
+/// usual one.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetSidebarColour {
+    pub row: SidebarRow,
+    pub colour: Option<Accent>,
+}
+
 /// Set how opaque the window's glass is, in percent.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1744,6 +1753,12 @@ pub fn register(cx: &mut App) {
     cx.on_action(|action: &SetAccent, cx| {
         let accent = action.accent;
         Session::change(cx, |session| session.settings.accent = accent);
+    });
+    cx.on_action(|action: &SetSidebarColour, cx| {
+        let (row, colour) = (action.row, action.colour);
+        Session::change(cx, |session| {
+            session.settings.set_sidebar_colour(row, colour)
+        });
     });
     cx.on_action(|action: &SetGlass, cx| set_glass(action.percent, cx));
     cx.on_action(|_: &ResetGlass, cx| set_glass(GLASS_DEFAULT, cx));

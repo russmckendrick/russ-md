@@ -9,7 +9,7 @@ use ratatui::style::{Color, Modifier, Style};
 use russmd_core::callout::Callout;
 use russmd_core::colour::{Rgb, Rgba};
 use russmd_core::markdown::colour::Colour;
-use russmd_core::settings::Settings;
+use russmd_core::settings::{Settings, SidebarRow};
 use russmd_core::theme::{self, Accent, Appearance, MARKER, ThemeTokens, Themes};
 
 /// How much of a callout's colour is behind it.
@@ -80,6 +80,8 @@ pub struct Look {
     /// Behind a callout, if it is on a card.
     washes: Option<[Style; 5]>,
     accents: [Style; 7],
+    /// The icons of the sidebar's fixed rows, in the colours chosen for them.
+    rows: [Style; 6],
 }
 
 /// Whether the user has asked for no colour (<https://no-color.org>).
@@ -160,7 +162,7 @@ impl Look {
         };
         let id = &settings.terminal_theme_in_use(&themes, system).id;
         match themes.tokens(id, settings.accent) {
-            Some(tokens) => Look::theme(&tokens, depth),
+            Some(tokens) => Look::theme(&tokens, depth).with_rows(settings),
             None => Look::plain(),
         }
     }
@@ -215,7 +217,18 @@ impl Look {
                 Style::new().bg(laid(colour.alpha(CARD)))
             })),
             accents,
+            rows: [Style::new(); 6],
         }
+        .with_rows(&Settings::default())
+    }
+
+    /// The colours chosen in Settings for the icons of the sidebar's fixed rows.
+    fn with_rows(mut self, settings: &Settings) -> Look {
+        self.rows = SidebarRow::ALL.map(|row| {
+            let colour = settings.sidebar_colour(row);
+            colour.map_or(self.accent, |colour| self.ink(colour))
+        });
+        self
     }
 
     /// The terminal's own colours, for what a command prints.
@@ -283,6 +296,7 @@ impl Look {
             callouts: [plain.add_modifier(Modifier::BOLD); 5],
             washes: None,
             accents: [plain; 7],
+            rows: [plain; 6],
         }
     }
 
@@ -321,6 +335,11 @@ impl Look {
     /// One of the seven accents, whichever is chosen for the theme.
     pub fn ink(&self, accent: Accent) -> Style {
         nth_of(&Accent::ALL, accent).map_or(self.accent, |index| self.accents[index])
+    }
+
+    /// The icon of a fixed row of the sidebar.
+    pub fn row(&self, row: SidebarRow) -> Style {
+        nth_of(&SidebarRow::ALL, row).map_or(self.accent, |index| self.rows[index])
     }
 
     /// `colour` as it is under the scrim of a box over the page.

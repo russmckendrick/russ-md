@@ -113,7 +113,15 @@ Choose one of the seven and it is used in every theme, in a lighter or darker sh
 
 The accent is used sparingly: for the caret, links, ticked boxes, today in the calendar, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
 
-The app's icon follows it too. While Russ.MD is running, the notebook in the Dock is the colour chosen here, or ink blue under **Theme default**, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the graphite notebook, because macOS reads that icon from the app itself.
+### Sidebar icons
+
+Each icon at the top of the sidebar can have a colour of its own: **Today**, **All notes**, **Inbox**, **Todo**, **Links** and **Explore**. Choose it in this group, or right-click the row and pick from **Icon Colour**. The first swatch, **Default** in the menu, is the usual colour, which for **All notes** and **Inbox** is the accent. The terminal version uses the same colours.
+
+A folder's icon has its colour in [Customise Folder…](writing-notes.md#a-folders-icon-colour-and-description).
+
+### The app's icon
+
+The app's icon follows the accent. While Russ.MD is running, the notebook in the Dock is the colour chosen here, or ink blue under **Theme default**, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the graphite notebook, because macOS reads that icon from the app itself.
 
 ### Window
 

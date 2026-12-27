@@ -81,21 +81,23 @@ use russmd_core::link::{self, Place};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::resume::LastNote;
-use russmd_core::settings::EditorStyle;
+use russmd_core::settings::{EditorStyle, SidebarRow};
 use russmd_core::template::{self, Template};
+use russmd_core::theme::Accent;
 use russmd_core::watch::{self, FolderWatcher};
 
 use self::keyboard::Focused;
 use crate::actions::{
-    CancelName, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewTableRow, NextTableCell,
-    OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes,
-    ShowFolder, ShowInbox, ShowTag, ShowToday, ToggleFolder, ToggleFoldersSection,
-    ToggleNoteSelected, ToggleSearchesSection, ToggleTag, ToggleTagsSection,
+    CancelName, ExploreOpenNote, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewFolder,
+    NewTableRow, NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes,
+    SetNoteMode, SetSidebarColour, ShowAllNotes, ShowFolder, ShowInbox, ShowLinks, ShowTag,
+    ShowToday, ShowTodo, ToggleFolder, ToggleFoldersSection, ToggleNoteSelected,
+    ToggleSearchesSection, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
 use crate::callout::Callout;
 use crate::document::Document;
-use crate::menus;
+use crate::menus::{self, Entry};
 use crate::motion;
 use crate::pins;
 use crate::reader::{self, Diagrams};
@@ -1621,34 +1623,25 @@ impl Workspace {
             .min_h_0()
             .overflow_y_scroll()
             .child(
-                nav_row(
-                    "today",
-                    Icon::Calendar,
-                    "Today",
+                fixed_row(
+                    SidebarRow::Today,
                     None,
                     self.selection == Selection::Today,
-                    Box::new(ShowToday),
                     palette,
                 )
                 .child(self.days_chevron(palette)),
             )
-            .child(nav_row(
-                "all",
-                Icon::Notes,
-                "All notes",
+            .child(fixed_row(
+                SidebarRow::AllNotes,
                 self.scanned.then_some(all),
                 self.selection == Selection::AllNotes,
-                Box::new(ShowAllNotes),
                 palette,
             ))
             .child(
-                nav_row(
-                    "inbox",
-                    Icon::Inbox,
-                    "Inbox",
+                fixed_row(
+                    SidebarRow::Inbox,
                     (inbox > 0).then_some(inbox),
                     self.selection == Selection::Inbox,
-                    Box::new(ShowInbox),
                     palette,
                 )
                 .accepts_notes(PathBuf::from(INBOX_FOLDER), palette),
@@ -3489,7 +3482,7 @@ fn reveal_rows(id: &'static str, rows: gpui_kit::Div) -> impl IntoElement {
 
 fn nav_row(
     id: &'static str,
-    glyph: Icon,
+    (glyph, colour): (Icon, Hsla),
     label: &'static str,
     count: Option<usize>,
     selected: bool,
@@ -3511,18 +3504,7 @@ fn nav_row(
         .text_size(px(13.))
         .text_color(palette.fg)
         .map_selected(selected, palette)
-        .child(icon(glyph, 16., {
-            use russmd_core::theme::Accent;
-            match glyph {
-                Icon::Calendar => palette.folder_colour(Accent::Red),
-                Icon::Todo => palette.folder_colour(Accent::Forest),
-                Icon::Links => palette.folder_colour(Accent::Petrol),
-                Icon::Explore => palette.folder_colour(Accent::Plum),
-                Icon::Notes | Icon::Inbox => palette.accent,
-                _ if selected => palette.accent,
-                _ => palette.secondary,
-            }
-        }))
+        .child(icon(glyph, 16., colour))
         .child(label)
         .children(count.map(|count| {
             div()
@@ -3533,6 +3515,55 @@ fn nav_row(
                 .child(count.to_string())
         }))
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
+/// The icon of a row at the top of the sidebar, wherever that place is shown.
+pub fn sidebar_glyph(row: SidebarRow) -> Icon {
+    match row {
+        SidebarRow::Today => Icon::Calendar,
+        SidebarRow::AllNotes => Icon::Notes,
+        SidebarRow::Inbox => Icon::Inbox,
+        SidebarRow::Todo => Icon::Todo,
+        SidebarRow::Links => Icon::Links,
+        SidebarRow::Explore => Icon::Explore,
+    }
+}
+
+/// A row at the top of the sidebar, with its icon in the colour chosen for it. A right-click
+/// offers the colours, as a folder's menu offers its own.
+fn fixed_row(
+    row: SidebarRow,
+    count: Option<usize>,
+    selected: bool,
+    palette: &Palette,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let (id, action): (_, Box<dyn Action>) = match row {
+        SidebarRow::Today => ("today", Box::new(ShowToday)),
+        SidebarRow::AllNotes => ("all", Box::new(ShowAllNotes)),
+        SidebarRow::Inbox => ("inbox", Box::new(ShowInbox)),
+        SidebarRow::Todo => ("todo-row", Box::new(ShowTodo)),
+        SidebarRow::Links => ("links-row", Box::new(ShowLinks)),
+        SidebarRow::Explore => ("explore-row", Box::new(ExploreOpenNote)),
+    };
+    let icon = (sidebar_glyph(row), palette.sidebar_icon(row));
+    nav_row(id, icon, row.label(), count, selected, action, palette).on_mouse_down(
+        MouseButton::Right,
+        move |event, window, cx| {
+            cx.stop_propagation();
+            let chosen = Session::global(cx).settings.sidebar_choice(row);
+            let choice = |label, colour| {
+                Entry::ticked(label, colour == chosen, SetSidebarColour { row, colour })
+            };
+            let mut colours = vec![choice("Default", None), Entry::Separator];
+            colours.extend(Accent::ALL.map(|accent| choice(accent.label(), Some(accent))));
+            let entries = vec![
+                Entry::submenu("Icon Colour", colours),
+                Entry::Separator,
+                Entry::item("New Folder", NewFolder),
+            ];
+            menus::show(entries, event.position, window, cx);
+        },
+    )
 }
 
 /// What the list says of a note that has nothing in it.

@@ -37,7 +37,9 @@ use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::{Folder, SavedLink};
 use russmd_core::link::{self, Change, Place, SortBy};
-use russmd_core::settings::{Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN};
+use russmd_core::settings::{
+    Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN, SidebarRow,
+};
 use russmd_core::theme::Status;
 use russmd_core::{Result, article, library, reach};
 
@@ -53,7 +55,8 @@ use super::keyboard::Focused;
 use super::list_header::{button as header_button, folder_name};
 use super::{
     DragPreview, Renaming, RowStyle, SWITCH_INSET, Selection, SheetState, TREE_ROW, Workspace,
-    can_move_folder, columns, files_to_drag, icon, icon_at, nav_row, section_heading, view_choice,
+    can_move_folder, columns, files_to_drag, fixed_row, icon, icon_at, nav_row, section_heading,
+    view_choice,
 };
 use crate::actions::{
     AddLink, AddLinkTo, CancelName, CheckLink, CheckLinks, CloseLinkSearch, CopyLinkAddress,
@@ -1238,13 +1241,10 @@ impl Workspace {
             Selection::Links(place) => *place == Place::All || !self.collections_in_sidebar(cx),
             _ => false,
         };
-        nav_row(
-            "links-row",
-            Icon::Links,
-            "Links",
+        fixed_row(
+            SidebarRow::Links,
             (count > 0).then_some(count),
             selected,
-            Box::new(ShowLinks),
             palette,
         )
         .accepts_links(PathBuf::from(&self.links_folder), palette)
@@ -1311,7 +1311,7 @@ impl Workspace {
         section = section.child(
             nav_row(
                 "unsorted-row",
-                Icon::Inbox,
+                (Icon::Inbox, palette.row_icon(selected)),
                 "Unsorted",
                 Some(self.unsorted()).filter(|count| *count > 0),
                 selected,
@@ -1327,13 +1327,14 @@ impl Workspace {
         );
         let dead = self.dead_links();
         if dead > 0 {
+            let on = self.selection == Selection::Links(Place::Dead);
             section = section.child(
                 nav_row(
                     "dead-links-row",
-                    Icon::Warning,
+                    (Icon::Warning, palette.row_icon(on)),
                     "Dead links",
                     Some(dead),
-                    self.selection == Selection::Links(Place::Dead),
+                    on,
                     Box::new(ShowCollection { place: Place::Dead }),
                     palette,
                 )

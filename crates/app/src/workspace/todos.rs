@@ -27,11 +27,12 @@ use russmd_core::dates::Date;
 use russmd_core::due::{self, When};
 use russmd_core::emoji;
 use russmd_core::repeat::{self, Every, Followed};
+use russmd_core::settings::SidebarRow;
 use russmd_core::theme::Status;
 use russmd_core::todo::{self, Group, Item, Plan};
 
 use super::{
-    SWITCH_INSET, Selection, SheetState, Workspace, daily::Waiting, icon, nav_row, view_choice,
+    SWITCH_INSET, Selection, SheetState, Workspace, daily::Waiting, fixed_row, icon, view_choice,
 };
 use crate::actions::{
     AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, SetTodoRepeat, SetTodosAsCalendar,
@@ -494,13 +495,10 @@ impl Workspace {
     /// The Todo row in the sidebar, under Inbox, with how many items are not done.
     pub(super) fn render_todo_row(&self, palette: &Palette) -> impl IntoElement + use<> {
         let open = self.todos.open();
-        nav_row(
-            "todo-row",
-            Icon::Todo,
-            "Todo",
+        fixed_row(
+            SidebarRow::Todo,
             (self.indexed && open > 0).then_some(open),
             self.selection == Selection::Todo,
-            Box::new(ShowTodo),
             palette,
         )
     }

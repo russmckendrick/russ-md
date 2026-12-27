@@ -16,15 +16,15 @@ use gpui_kit::{
 };
 use russmd_core::dates;
 use russmd_core::explore::{Map, Star};
+use russmd_core::settings::SidebarRow;
 
 use super::info::past::button;
-use super::{Selection, SheetState, Workspace, columns, nav_row};
+use super::{Selection, SheetState, Workspace, columns, fixed_row};
 use crate::actions::{
     ExploreBack, ExploreDown, ExploreEveryNote, ExploreFolder, ExploreGo, ExploreLeft, ExploreNote,
     ExploreOpenNote, ExploreRight, ExploreUnlinked, ExploreUp, ExploreWholeMap, ExploreZoomIn,
     ExploreZoomOut, OpenNote, ShowExplore,
 };
-use crate::assets::Icon;
 use crate::menus;
 use crate::motion;
 use crate::session::Session;
@@ -1098,13 +1098,10 @@ impl Workspace {
     // ----- Drawing ---------------------------------------------------------------------
 
     pub(super) fn render_explore_row(&self, palette: &Palette) -> impl IntoElement + use<> {
-        nav_row(
-            "explore-row",
-            Icon::Explore,
-            "Explore",
+        fixed_row(
+            SidebarRow::Explore,
             None,
             self.selection == Selection::Explore,
-            Box::new(ExploreOpenNote),
             palette,
         )
     }
