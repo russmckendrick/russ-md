@@ -10,22 +10,36 @@ The new note goes in the folder you are looking at. If you are looking at **Toda
 
 ## Templates
 
-A template is a note that others start as a copy of. Every note in the `Templates` folder is one.
+A template is a note that others start as a copy of. You have four to begin with, Meeting, Project, Weekly review and Book notes, and can make your own.
 
-To start a note from one, choose it in **File → New from Template**, or type its name in the palette (`⌘K`). The note goes where any new note would.
-
-A folder can have a template of its own. Right-click it, choose **Customise Folder…** and pick one beside **New notes begin from**. Every note you then make in that folder starts from it. Folders inside it are not affected.
-
-**Settings → Templates** shows the ones you have. Click one to change it, or **New Template** to write one. Under **Ready to add** are four to begin with: Meeting, Project, Weekly review and Book notes. Adding one makes a note in your `Templates` folder, and it is yours to change.
+To start a note from one, press `⌥⌘N`. Each template is shown as a small page. Click one, or type part of its name and press `↩`. The top of the panel says which folder the note will go in. A new note with nothing in it also offers a few: click one, or start typing and they go.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/templates-dark.png">
-    <img src="../images/templates-light.png" alt="The Templates pane in Settings, with each template drawn as a small page">
+    <img src="../images/templates-light.png" alt="The panel for choosing a template, with each one drawn as a small page">
   </picture>
 </p>
 
-These words are filled in when a note is made:
+You can also right-click the **New note** button, right-click a folder and choose **New Note from Template…**, or use **File → New from Template**.
+
+### Making your own
+
+- **From a note you have.** Right-click it and choose **Save as Template**. You get a copy, ready to change, with the title left out and the todos unticked and without their dates. Your note stays as it is.
+- **From nothing.** Choose **New Template** at the foot of the panel.
+- **From a ready-made one.** Right-click it in the panel and choose **Add to Your Templates**.
+
+A bar at the top of a template has what you need while you write it:
+
+- **Insert** adds something that is filled in when a note is made, such as today's date.
+- **Use For** makes new daily notes, or every new note in a folder, start from this template. Folders inside that folder are not affected.
+- **New Note** starts one, so you can see how it comes out.
+
+To rename, duplicate or delete a template, right-click it in the panel or in the `Templates` folder, where they are kept.
+
+### Words that are filled in
+
+**Insert** writes these for you, and you can type them yourself:
 
 | Word | What it becomes |
 |------|-----------------|
@@ -39,7 +53,7 @@ A template is an ordinary note otherwise, so it is in **All notes** and in searc
 
 ### A layout for daily notes
 
-In **Settings → Templates**, **New daily notes start as** chooses the template each new daily note is made from. **New Template from Russ.MD’s own** in that menu makes one that starts as the layout you have now. Notes you already have are not changed. In a daily note the days are those of the note, so `{{date}}` in tomorrow's note is tomorrow.
+Choose **Daily Notes** under **Use For** in a template's bar, or in **Settings → Templates** pick one beside **New daily notes start as**. Each new daily note is then made from it. **New Template from Russ.MD’s own** in that menu makes one that starts as the layout you have now. Notes you already have are not changed. In a daily note the days are those of the note, so `{{date}}` in tomorrow's note is tomorrow.
 
 ## Titles and file names
 

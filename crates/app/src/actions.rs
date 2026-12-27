@@ -431,6 +431,10 @@ actions!(
         AddTodo,
         /// Make a template, and open it to be written.
         NewTemplate,
+        /// Put away the panel where a template is chosen.
+        CloseTemplates,
+        /// Make a template of the open note.
+        SaveOpenNoteAsTemplate,
         /// Make a template of the app's own daily note, and use it for the new ones.
         MakeDailyTemplate,
         /// Open the quick add box for a todo over whatever app is in front, or close it:
@@ -669,11 +673,57 @@ pub struct NewNoteIn {
     pub folder: PathBuf,
 }
 
-/// Make a new note from a template. The path is inside the notes folder.
+/// Make a new note from a template. The paths are inside the notes folder. Without a folder
+/// it goes where a new note would.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct NewFromTemplate {
     pub template: PathBuf,
+    pub folder: Option<PathBuf>,
+}
+
+/// The same from one of the templates the app has ready, by name.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct NewFromStarter {
+    pub name: SharedString,
+    pub folder: Option<PathBuf>,
+}
+
+/// Make a new note with nothing in it, whatever the folder's notes begin from.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct NewEmptyNote {
+    pub folder: PathBuf,
+}
+
+/// Show the templates to choose what a new note begins from.
+#[derive(Clone, Debug, Default, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ChooseTemplate {
+    pub folder: Option<PathBuf>,
+}
+
+/// Make a template of a note. The note is not changed.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SaveAsTemplate {
+    pub note: PathBuf,
+}
+
+/// Write a word that is filled in, such as `{{date}}`, in the template that is open.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct InsertTemplateWord {
+    pub word: SharedString,
+}
+
+/// Have the new notes of a folder begin from a template, or as empty notes.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetFolderTemplate {
+    pub folder: PathBuf,
+    pub template: Option<PathBuf>,
 }
 
 /// Have new daily notes begin from a template, a path inside the templates folder, or from
@@ -2093,6 +2143,12 @@ pub fn register(cx: &mut App) {
             workspace.new_from_template(&action, window, cx);
         });
     });
+    cx.on_action(|action: &ChooseTemplate, cx| {
+        let action = action.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.choose_template(&action, window, cx);
+        });
+    });
     cx.on_action(|action: &NewTemplate, cx| {
         let action = action.clone();
         main_window::show_and(cx, move |workspace, window, cx| {
@@ -2226,6 +2282,12 @@ pub fn register(cx: &mut App) {
         // editor's own keys come first, so ⌘⌫ there deletes to the start of the line.
         KeyBinding::new("cmd-n", NewNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-n", NewFolder, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new(
+            "cmd-alt-n",
+            ChooseTemplate::default(),
+            Some(workspace::KEY_CONTEXT),
+        ),
+        KeyBinding::new("escape", CloseTemplates, Some(workspace::TEMPLATES_CONTEXT)),
         KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new(
@@ -2490,7 +2552,12 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("New Note", Box::new(NewNote)),
         ("New Folder", Box::new(NewFolder)),
         ("Open Markdown File…", Box::new(OpenMarkdownFile)),
+        (
+            "New Note from Template…",
+            Box::new(ChooseTemplate::default()),
+        ),
         ("New Template", Box::new(NewTemplate)),
+        ("Save Note as Template", Box::new(SaveOpenNoteAsTemplate)),
         ("New Template for Daily Notes", Box::new(MakeDailyTemplate)),
         ("Customise Folder…", Box::new(CustomiseShownFolder)),
         ("Rename Tag…", Box::new(RenameShownTag)),

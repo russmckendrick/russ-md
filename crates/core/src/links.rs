@@ -1108,26 +1108,7 @@ pub fn read_from(text: &str, rel: &Path, host: &Path, names: &Names) -> String {
             edits.push((link.target, target));
         }
     }
-    if rel.parent() != host.parent() {
-        for address in addresses(text) {
-            let written = &text[address.range.clone()];
-            let cut = written.find(['#', '?']).unwrap_or(written.len());
-            let (path, rest) = written.split_at(cut);
-            let plain = unescaped(path);
-            // One from the top of the notes folder is the same from anywhere.
-            if plain.is_empty()
-                || crate::reading::scheme(&plain).is_some()
-                || plain.starts_with('/')
-                || plain.contains('\\')
-            {
-                continue;
-            }
-            if let Some(file) = crate::reading::resolve(rel, &plain) {
-                let address_now = write_address(host, &file, address.angled) + rest;
-                edits.push((address.range, address_now));
-            }
-        }
-    }
+    edits.extend(carried_edits(text, rel, host));
     let options = options() | Options::ENABLE_GFM;
     for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
         match event {
@@ -1149,6 +1130,46 @@ pub fn read_from(text: &str, rel: &Path, host: &Path, names: &Names) -> String {
             _ => {}
         }
     }
+    edited(text, edits)
+}
+
+/// `text`, which was written for the note at `rel`, as it is written in the note at `host`:
+/// the addresses of its links and pictures lead where they did. Its wiki links, which go by
+/// a note's name, are left as they are.
+pub fn carried(text: &str, rel: &Path, host: &Path) -> String {
+    edited(text, carried_edits(text, rel, host))
+}
+
+/// What the addresses of `text`, in the note at `rel`, are to be for the note at `host`.
+fn carried_edits(text: &str, rel: &Path, host: &Path) -> Vec<(Range<usize>, String)> {
+    if rel.parent() == host.parent() {
+        return Vec::new();
+    }
+    let edit = |address: Address| {
+        let written = &text[address.range.clone()];
+        let cut = written.find(['#', '?']).unwrap_or(written.len());
+        let (path, rest) = written.split_at(cut);
+        let plain = unescaped(path);
+        // One from the top of the notes folder is the same from anywhere, and one with a
+        // word of a template in it is not known yet.
+        if plain.is_empty()
+            || crate::reading::scheme(&plain).is_some()
+            || plain.starts_with('/')
+            || plain.contains('\\')
+            || plain.contains("{{")
+        {
+            return None;
+        }
+        let file = crate::reading::resolve(rel, &plain)?;
+        Some((
+            address.range,
+            write_address(host, &file, address.angled) + rest,
+        ))
+    };
+    addresses(text).into_iter().filter_map(edit).collect()
+}
+
+fn edited(text: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     edits.sort_by_key(|(range, _)| (range.start, range.end));
     let mut out = String::with_capacity(text.len() + 64);
     let mut copied = 0;

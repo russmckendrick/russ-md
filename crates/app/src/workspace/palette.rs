@@ -120,6 +120,7 @@ impl Workspace {
                 let label = format!("New Note from Template: {}", template.name);
                 let action = NewFromTemplate {
                     template: template.rel,
+                    folder: None,
                 };
                 (label.into(), action.boxed_clone())
             });

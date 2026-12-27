@@ -36,6 +36,7 @@ These are the keys you start with. You can change any of them in **Settings → 
 | Keys | What it does | Menu |
 |------|--------------|------|
 | `⌘N` | Make a new note | **File → New Note** |
+| `⌥⌘N` | Choose a [template](writing-notes.md#templates) for a new note | **File → New from Template → Choose Template…** |
 | `⇧⌘N` | Make a new folder | **File → New Folder** |
 | `⌘O` | Open a markdown file from anywhere on the Mac ([how it behaves](links-and-other-apps.md#files-outside-your-notes-folder)) | **File → Open…** |
 | `⌘E` | Switch between Read and the last editor used (Source or Inline) | **View → Switch Between Edit and Read** |

@@ -697,7 +697,7 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - **Reminders** has the switch; under it, while it is on, a pop-up button with the time of the day's reminder, whose native menu has each half hour from 06:00 to 12:30 and three in the evening; and Try It, which gives a reminder at once.
 - **What to write** has four examples, in the form of the Templates pane's words. A click copies one.
 
-**The Templates pane** (decision 59, 25 December 2026) is after Links.
+**The Templates pane** (decision 59, 25 December 2026) is after Links. The words and the ready-made templates left it on 27 December 2026 for the places in section 7.28.
 
 - **A template** is a page 146 by 118, radius 7, in the sheet colour with the soft shadow of a card, and its name under it in 12.5-point weight 500. Three make a row. The page has the start of the template as text too small to read closely: the title in the system font at 11 points, headings at 7.5 in weight 600, text at 7 in the secondary colour, boxes and bullets, and a short bar in the hairline colour where something is to be written. "For daily notes" is under the one that is. Pointing at one puts the hover tint behind it.
 - **New Template** is the last, a dashed outline of the same size with a plus.
@@ -991,6 +991,16 @@ Added on 25 December 2026 (the plan, decision 67 and section 3.7). It is a card 
 ### 7.27 The arrow before a heading
 
 Added on 25 December 2026 (the plan, decision 67 and section 3.7). A heading that can be folded has a 12-point chevron in the secondary colour in a square of 20, radius 5, that begins 26 left of the text, in the page's margin, and is centred on the heading's first line. It points down while the heading is open and is seen only with the pointer on that line; it points right when the heading is folded, and is always seen. The square has the hover tint under the pointer. Nothing moves to make room for it.
+
+### 7.28 Templates in the window
+
+Decision 85, 27 December 2026. The small page is the one in the Settings pane (section 7.10): 146 by 118 with its name under it, drawn by `template_card`.
+
+- **The panel** is the folder panel's twin (section 7.20): over the scrim, 96 from the top, radius 18, the sheet colour and the panel shadow, 688 wide. Its first line is the template icon and "New note in Projects" at 17 points, weight 600. Under it are the search field, then "Your templates" and "Ready-made" in 12-point weight 600 in the secondary colour, four cards to a row and 20 apart. The cards scroll past 430 points. New Template and Cancel are under a hairline at its foot.
+- **The chosen card** has the selection tint behind the page and the name. What a template is used for is under its name at 11.5 points in the secondary colour: "For daily notes", "For Projects", "For 3 folders".
+- **On an empty note** three cards stand across the middle of the sheet, 64 above its foot, under "Or begin from a template" and over "All templates…", both 12.5-point `muted`. They cover nothing: a click between them is the editor's.
+- **The bar** is 42 high under the header, with a hairline below. The icon, "Template" in weight 600 and what it is used for are at the left; Insert, Use For and New Note are neutral buttons at the right. Insert is not there in the read view.
+- None of it has the accent.
 
 ## 8. States
 

@@ -15,11 +15,11 @@ use russmd_core::{Result, note, template, vault};
 use super::filing::Job;
 use super::{Renaming, Selection, SheetState, Workspace, can_move_folder};
 use crate::actions::{
-    AddStarterTemplate, CancelName, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder,
-    DuplicateNotes, DuplicateOpenNote, ExploreNote, MakeDailyTemplate, MoveFolder, MoveNotes,
-    NewFolder, NewFolderIn, NewFromTemplate, NewNote, NewNoteIn, NewTemplate, OpenNoteInWindow,
-    RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes,
-    TrashFolder, TrashNotes, TrashOpenNote,
+    CancelName, ChooseTemplate, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder,
+    DuplicateNotes, DuplicateOpenNote, ExploreNote, MoveFolder, MoveNotes, NewFolder, NewFolderIn,
+    NewFromTemplate, NewNote, NewNoteIn, OpenNoteInWindow, RenameFolder, RenameNote,
+    RenameOpenNote, RevealInFinder, SaveAsTemplate, SetNotesPinned, ShareNotes, TrashFolder,
+    TrashNotes, TrashOpenNote,
 };
 use crate::document::InFlight;
 use crate::menus::Entry;
@@ -61,7 +61,7 @@ impl Workspace {
 
     /// The folder a new note goes in: the one on show ("the current folder", section 3.8 of
     /// the plan). With no folder on show it goes where unsorted notes go.
-    fn folder_for_new(&self) -> PathBuf {
+    pub(super) fn folder_for_new(&self) -> PathBuf {
         match &self.selection {
             Selection::Folder(folder) => folder.clone(),
             Selection::Today
@@ -90,7 +90,12 @@ impl Workspace {
         self.create_note(action.folder.clone(), window, cx);
     }
 
-    fn create_note(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_note(
+        &mut self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let root = self.root.clone();
         let into = folder.clone();
         // A note made among the templates is one.
@@ -113,7 +118,12 @@ impl Workspace {
     /// Shows an empty note that is to be in `folder`. It has no file until something is
     /// written in it, so one that is left as it is leaves nothing behind (the plan, section
     /// 3.5).
-    fn begin_note(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn begin_note(
+        &mut self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.is_unwritten() {
             if self.doc.as_ref().is_some_and(|doc| {
                 !doc.dirty
@@ -167,7 +177,7 @@ impl Workspace {
 
     /// Shows a note that is new in `folder`, ready to be written, with the caret at `caret`
     /// or else at its end.
-    fn show_new(
+    pub(super) fn show_new(
         &mut self,
         note: PathBuf,
         folder: PathBuf,
@@ -207,96 +217,6 @@ impl Workspace {
         }
         self.focus_on_load = true;
         self.show_note(note, window, cx);
-    }
-
-    // ----- Templates (the plan, section 3.32) --------------------------------------------
-
-    pub(super) fn is_template(&self, note: &Path) -> bool {
-        template::is_template(&self.templates_folder, note)
-    }
-
-    /// Makes a note from a template, in the folder on show.
-    pub fn new_from_template(
-        &mut self,
-        action: &NewFromTemplate,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // With the templates on show, the note is still a note and not another of them.
-        let folder = Some(self.folder_for_new())
-            .filter(|folder| !self.is_template(folder))
-            .unwrap_or_else(|| PathBuf::from(INBOX_FOLDER));
-        let root = self.root.clone();
-        let (template, into) = (action.template.clone(), folder.clone());
-        let when = Session::global(cx).clock.now();
-        self.create_with(folder, window, cx, move || {
-            template::create(&root, &template, &into, when).map(|(note, at)| (note, Some(at)))
-        });
-    }
-
-    pub fn new_template(&mut self, _: &NewTemplate, window: &mut Window, cx: &mut Context<Self>) {
-        self.create_note(PathBuf::from(&self.templates_folder), window, cx);
-    }
-
-    /// Adds one of the templates the app has ready, and opens it.
-    pub fn add_starter_template(
-        &mut self,
-        action: &AddStarterTemplate,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let root = self.root.clone();
-        let folder = self.templates_folder.clone();
-        let name = action.name.clone();
-        self.run(
-            window,
-            cx,
-            false,
-            move || template::create_starter(&root, &folder, &name),
-            |this, note, window, cx| {
-                if let Some(note) = note {
-                    this.show_note(note, window, cx);
-                }
-            },
-        );
-    }
-
-    /// Makes a template of what a daily note has without one, has the new daily notes begin
-    /// from it, and opens it to be changed.
-    pub fn make_daily_template(
-        &mut self,
-        _: &MakeDailyTemplate,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let root = self.root.clone();
-        let folder = self.templates_folder.clone();
-        let into = PathBuf::from(&folder);
-        self.run(
-            window,
-            cx,
-            false,
-            move || template::create_daily_template(&root, &folder),
-            move |this, note, window, cx| {
-                let within = note.strip_prefix(&into).ok().map(Path::to_path_buf);
-                Session::change(cx, |session| session.settings.daily_template = within);
-                this.focus_on_load = true;
-                this.show_note(note, window, cx);
-            },
-        );
-    }
-
-    /// The template the daily notes begin from has another name, or is somewhere else in
-    /// its folder. Moved out of the folder it is no longer a template.
-    pub(super) fn daily_template_follows(&self, from: &Path, to: &Path, cx: &mut Context<Self>) {
-        if Session::global(cx).settings.daily_template().as_deref() != Some(from) {
-            return;
-        }
-        let within = to
-            .strip_prefix(&self.templates_folder)
-            .ok()
-            .map(Path::to_path_buf);
-        Session::change(cx, |session| session.settings.daily_template = within);
     }
 
     pub(super) fn trash_open_note(
@@ -394,7 +314,11 @@ impl Workspace {
         }
         // The title is typed in the note's row, so the list must have it.
         if self.row_of(&note).is_none() {
-            self.selection = Selection::AllNotes;
+            // A template is found among the others.
+            self.selection = match note.parent() {
+                Some(folder) if self.is_template(&note) => Selection::Folder(folder.to_path_buf()),
+                _ => Selection::AllNotes,
+            };
             self.refresh_list(None, cx);
         }
         let Some(at) = self.row_of(&note) else {
@@ -701,13 +625,26 @@ impl Workspace {
                 Entry::disabled("Rename", rename)
             });
         }
+        entries.extend([Entry::item(
+            "Duplicate",
+            DuplicateNotes {
+                notes: notes.to_vec(),
+            },
+        )]);
+        if let Some(note) = one.filter(|_| !self.alone) {
+            entries.push(if self.is_template(note) {
+                Entry::item(
+                    "New Note from This",
+                    NewFromTemplate {
+                        template: note.clone(),
+                        folder: None,
+                    },
+                )
+            } else {
+                Entry::item("Save as Template", SaveAsTemplate { note: note.clone() })
+            });
+        }
         entries.extend([
-            Entry::item(
-                "Duplicate",
-                DuplicateNotes {
-                    notes: notes.to_vec(),
-                },
-            ),
             Entry::submenu("Move To", folders),
             Entry::submenu("Tags", self.tags_menu(notes)),
             Entry::Separator,
@@ -812,6 +749,13 @@ impl Workspace {
                 },
             ),
         ];
+        // What is made in the templates' own folder is a template.
+        if !self.is_template(folder) {
+            let choose = ChooseTemplate {
+                folder: Some(folder.to_path_buf()),
+            };
+            entries.insert(1, Entry::item("New Note from Template…", choose));
+        }
         entries.extend(move_to);
         entries.extend([
             Entry::item(

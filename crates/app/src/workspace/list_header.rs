@@ -5,8 +5,9 @@
 use std::path::Path;
 
 use gpui_kit::{
-    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 
 use super::{Selection, Workspace, icon};
@@ -67,7 +68,7 @@ impl Workspace {
         &self,
         palette: &Palette,
         window: &Window,
-        cx: &App,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let header = div()
             .flex()
@@ -85,7 +86,14 @@ impl Workspace {
         let header = header.child(
             button("new-note", "New note", Icon::Compose, palette)
                 .tooltip(tip::keyed("New note", NewNote))
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(NewNote), cx)),
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(NewNote), cx))
+                // What else a new note can begin as.
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                        this.show_new_note_menu(event.position, window, cx);
+                    }),
+                ),
         );
         div()
             .flex()

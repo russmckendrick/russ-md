@@ -25,7 +25,8 @@ use jiff::civil::Date;
 
 use crate::dates::{self, LocalTime};
 use crate::library::{self, Library};
-use crate::{Error, Result, note, passage, text, todo, vault};
+use crate::text::Format;
+use crate::{Error, Result, due, links, note, passage, text, todo, vault};
 
 /// The folder templates are in unless Settings names another.
 pub const TEMPLATES_FOLDER: &str = "Templates";
@@ -44,8 +45,8 @@ pub const WORDS: [&str; 6] = [
     "{{tomorrow}}",
 ];
 
-/// Templates to begin with, by name. One is written only when the user asks for it, and is
-/// theirs from then on.
+/// Templates to begin with, by name. A note can be begun from one as it is. One is written
+/// to the templates folder only when the user asks for it, and is theirs from then on.
 pub const STARTERS: [(&str, &str); 4] = [
     (
         "Meeting",
@@ -228,7 +229,38 @@ pub fn create(
     when: LocalTime,
 ) -> Result<(PathBuf, usize)> {
     let (written, format) = text::decode(&library::read_note(&vault::resolve(root, template)?)?);
-    let filled = note_text(&written, when);
+    // Its pictures are where they were, which is another way from the new note.
+    let written = links::carried(&written, template, &folder.join("note.md"));
+    begin(root, &written, format, folder, when)
+}
+
+/// The same from one of the [`STARTERS`], which need not be in the templates folder.
+/// `None` when there is none of that name.
+pub fn create_from_starter(
+    root: &Path,
+    name: &str,
+    folder: &Path,
+    when: LocalTime,
+) -> Result<Option<(PathBuf, usize)>> {
+    starter(name)
+        .map(|text| begin(root, text, Format::default(), folder, when))
+        .transpose()
+}
+
+/// The text of one of the [`STARTERS`].
+pub fn starter(name: &str) -> Option<&'static str> {
+    let found = STARTERS.iter().find(|(starter, _)| *starter == name)?;
+    Some(found.1)
+}
+
+fn begin(
+    root: &Path,
+    written: &str,
+    format: Format,
+    folder: &Path,
+    when: LocalTime,
+) -> Result<(PathBuf, usize)> {
+    let filled = note_text(written, when);
     let caret = filled.caret.unwrap_or(filled.text.len());
     let stem = note::title(&filled.text)
         .and_then(|title| note::file_stem(&title))
@@ -245,10 +277,49 @@ pub fn create_template(root: &Path, folder: &Path) -> Result<PathBuf> {
 /// Writes one of the [`STARTERS`] into the templates folder, and returns its path inside the
 /// notes folder. `None` when there is none of that name.
 pub fn create_starter(root: &Path, folder: &str, name: &str) -> Result<Option<PathBuf>> {
-    let Some((name, text)) = STARTERS.iter().find(|(starter, _)| *starter == name) else {
-        return Ok(None);
-    };
-    make(root, Path::new(folder), name, text).map(Some)
+    starter(name)
+        .map(|text| make(root, Path::new(folder), name, text))
+        .transpose()
+}
+
+/// Makes a template of the note at `note`, and returns its path inside the notes folder.
+/// The note is not changed.
+pub fn create_from_note(root: &Path, folder: &str, note: &Path) -> Result<PathBuf> {
+    let (written, format) = text::decode(&library::read_note(&vault::resolve(root, note)?)?);
+    let folder = Path::new(folder);
+    let written = links::carried(&written, note, &folder.join("note.md"));
+    let stem = note
+        .file_stem()
+        .map_or(NEW_TEMPLATE.into(), |stem| stem.to_string_lossy());
+    make(
+        root,
+        folder,
+        &stem,
+        &text::encode(&of_note(&written), format),
+    )
+}
+
+/// What a note's text is as a template: the title is the new note's own, and nothing in it
+/// is ticked or due yet. The rest is as it was written.
+pub fn of_note(text: &str) -> String {
+    let mut made = text.to_owned();
+    // From the last, so that the places of those before it stay as they are.
+    for task in passage::tasks(text).into_iter().rev() {
+        let from = task.marker.end;
+        let asked = text[from..].find(task.text.as_str()).unwrap_or_default() + from;
+        let undated = due::without(&task.text);
+        if undated != task.text {
+            made.replace_range(asked..asked + task.text.len(), &undated);
+        }
+        made.replace_range(task.marker, "[ ]");
+    }
+    let titled = note::title_line(&made).filter(|line| made[line.clone()].starts_with("# "));
+    match titled {
+        Some(line) => made.replace_range(line, "# {{title}}"),
+        // Without a heading for its title, the first line is part of what it says.
+        None => made.insert_str(passage::body_start(&made), "# {{title}}\n\n"),
+    }
+    made
 }
 
 /// Makes a template that gives the daily notes what they have without one, to be changed,
@@ -411,6 +482,44 @@ mod tests {
             "Brief"
         );
         assert!(!is_template("Templates", Path::new("Templates 2/A.md")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_becomes_a_template_and_is_left_as_it_was() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Work/Site")).unwrap();
+        let written = "---\ntags: [visit]\n---\n\n# Bridge Street\n\n![Plan](../../assets/plan.png)\n\n- [x] Hard hat due:2026-12-20 at:09:30\n- [ ] Photographs due:2026-12-30\n\n```\n- [x] code\n```\n";
+        fs::write(root.join("Work/Site/Bridge Street.md"), written).unwrap();
+        let rel = create_from_note(root, "Templates", Path::new("Work/Site/Bridge Street.md"))?;
+        assert_eq!(rel, Path::new("Templates/Bridge Street.md"));
+        assert_eq!(
+            fs::read_to_string(root.join(&rel)).unwrap(),
+            "---\ntags: [visit]\n---\n\n# {{title}}\n\n![Plan](../assets/plan.png)\n\n- [ ] Hard hat\n- [ ] Photographs\n\n```\n- [x] code\n```\n"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("Work/Site/Bridge Street.md")).unwrap(),
+            written
+        );
+        // And back: the picture is found from wherever the new note is.
+        let (note, _) = create(root, &rel, Path::new("Work/Site"), when())?;
+        let begun = fs::read_to_string(root.join(note)).unwrap();
+        assert!(begun.contains("![Plan](../../assets/plan.png)"), "{begun}");
+        // One with no heading keeps its first line.
+        assert_eq!(of_note("Milk\nEggs\n"), "# {{title}}\n\nMilk\nEggs\n");
+        assert_eq!(of_note(""), "# {{title}}\n\n");
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_can_begin_from_a_ready_made_template_that_was_not_added() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let (rel, caret) =
+            create_from_starter(dir.path(), "Meeting", Path::new("Inbox"), when())?.unwrap();
+        assert_eq!((rel.as_path(), caret), (Path::new("Inbox/Untitled.md"), 2));
+        assert!(!dir.path().join("Templates").exists());
+        assert!(create_from_starter(dir.path(), "Nothing", Path::new("Inbox"), when())?.is_none());
         Ok(())
     }
 

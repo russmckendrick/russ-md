@@ -235,7 +235,7 @@ impl Workspace {
     /// Makes one formatting change where the caret or the selection is. Nothing happens
     /// unless the note's source has the keyboard: not in the read view, and not while a
     /// search field or a folder's name is being typed in. Says whether it made one.
-    fn format(
+    pub(super) fn format(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

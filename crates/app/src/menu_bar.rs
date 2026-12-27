@@ -23,23 +23,23 @@ use gpui_kit::{
 use crate::actions::SetNoteMode;
 use crate::actions::{
     AddImageFromUrl, AddTagToOpenNote, AlignTableColumnCentre, AlignTableColumnLeft,
-    AlignTableColumnRight, BringUpToday, CheckForUpdates, CloseWindow, ConvertToTable,
-    DecreaseTextSize, DeleteTableColumn, DeleteTableRow, DeselectNote, DuplicateOpenNote,
-    EmptyTrash, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious, FocusNote,
-    FocusNoteList, FocusSidebar, FoldAllHeadings, FoldHeading, FollowLink, HideApp, HideOtherApps,
-    ImportFromBear, ImportLinks, IncreaseTextSize, InsertCallout, InsertDiagram, InsertTable,
-    InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow,
-    MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown,
-    MoveTableRowUp, NewFolder, NewFromTemplate, NewNote, NewTemplate, NextDay, OpenGuide,
-    OpenMarkdownFile, OpenNoteWindow, OpenPalette, OpenReleaseNotes, OpenSettings,
+    AlignTableColumnRight, BringUpToday, CheckForUpdates, ChooseTemplate, CloseWindow,
+    ConvertToTable, DecreaseTextSize, DeleteTableColumn, DeleteTableRow, DeselectNote,
+    DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
+    FocusNote, FocusNoteList, FocusSidebar, FoldAllHeadings, FoldHeading, FollowLink, HideApp,
+    HideOtherApps, ImportFromBear, ImportLinks, IncreaseTextSize, InsertCallout, InsertDiagram,
+    InsertTable, InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove,
+    InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight,
+    MoveTableRowDown, MoveTableRowUp, NewFolder, NewFromTemplate, NewNote, NewTemplate, NextDay,
+    OpenGuide, OpenMarkdownFile, OpenNoteWindow, OpenPalette, OpenReleaseNotes, OpenSettings,
     OpenShortcutsGuide, OpenTroubleshooting, PreviousDay, PrintNote, Quit, RenameOpenNote,
-    ReplaceInNote, ResetTextSize, SearchNotes, SetListReversed, SetNoteSort, ShareOpenNote,
-    ShowAbout, ShowAllApps, ShowDays, ShowExplore, ShowHistory, ShowLinks, ShowMainWindow,
-    ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead,
-    ToggleFocusMode, ToggleFullWidth, ToggleHighlight, ToggleItalic, ToggleLinkCapture,
-    ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
-    ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, UnfoldAllHeadings, UnfoldHeading,
-    ZoomWindow,
+    ReplaceInNote, ResetTextSize, SaveOpenNoteAsTemplate, SearchNotes, SetListReversed,
+    SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDays, ShowExplore, ShowHistory,
+    ShowLinks, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture,
+    ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleHighlight, ToggleItalic,
+    ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar,
+    ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, UnfoldAllHeadings,
+    UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::layout;
@@ -166,19 +166,25 @@ fn diagram_menu() -> Menu {
 
 /// The New from Template submenu of the File menu (the plan, section 3.32).
 fn template_menu(templates: &[Template]) -> Menu {
-    let mut items: Vec<MenuItem> = templates
-        .iter()
-        .map(|template| {
-            let action = NewFromTemplate {
-                template: template.rel.clone(),
-            };
-            MenuItem::action(template.name.clone(), action)
-        })
-        .collect();
-    if !items.is_empty() {
+    let mut items = vec![
+        MenuItem::action("Choose Template…", ChooseTemplate::default()),
+        MenuItem::separator(),
+    ];
+    items.extend(templates.iter().map(|template| {
+        let action = NewFromTemplate {
+            template: template.rel.clone(),
+            folder: None,
+        };
+        MenuItem::action(template.name.clone(), action)
+    }));
+    if !templates.is_empty() {
         items.push(MenuItem::separator());
     }
     items.push(MenuItem::action("New Template", NewTemplate));
+    items.push(MenuItem::action(
+        "Save Note as Template",
+        SaveOpenNoteAsTemplate,
+    ));
     Menu {
         name: "New from Template".into(),
         items,

@@ -829,7 +829,7 @@ fn icon_cell(
     }
 }
 
-fn field(palette: &Palette) -> gpui_kit::Div {
+pub(super) fn field(palette: &Palette) -> gpui_kit::Div {
     div()
         .flex()
         .flex_none()
@@ -840,7 +840,10 @@ fn field(palette: &Palette) -> gpui_kit::Div {
         .bg(palette.field)
 }
 
-fn plain_input(input: &Entity<InputState>, label: &'static str) -> impl IntoElement + use<> {
+pub(super) fn plain_input(
+    input: &Entity<InputState>,
+    label: &'static str,
+) -> impl IntoElement + use<> {
     div().flex_1().min_w_0().child(
         Input::new(input)
             .aria_label(label)

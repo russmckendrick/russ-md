@@ -45,6 +45,7 @@ mod saved;
 mod search;
 mod sorting;
 mod tagging;
+mod templates;
 mod todos;
 mod trashed;
 mod updating;
@@ -131,6 +132,7 @@ pub use saved::{
 pub use search::{KEEP_SEARCH_CONTEXT, SEARCH_FIELD_KEYS};
 pub use sorting::{directions, reversed};
 pub use tagging::{ADD_TAG_CONTEXT, ADD_TAG_KEYS, TAG_PANEL_CONTEXT};
+pub use templates::TEMPLATES_CONTEXT;
 
 /// The workspace of the main window, for what reaches it from outside the window: the
 /// system-wide shortcuts and the capture panel.
@@ -430,6 +432,8 @@ pub struct Workspace {
     going_to: Option<(Date, bool)>,
     /// The panel a folder is given an icon and a description in, while it is open.
     folder_panel: Option<customise::FolderPanel>,
+    /// The panel where a template is chosen for a new note, while it is open.
+    chooser: Option<templates::Chooser>,
     tag_panel: Option<tagging::TagPanel>,
     add_tag: Option<tagging::AddTagPanel>,
     keep_search: Option<search::KeepSearchPanel>,
@@ -828,6 +832,7 @@ impl Workspace {
             past: info::past::Past::new(cx),
             image_bar: None,
             folder_panel: None,
+            chooser: None,
             tag_panel: None,
             add_tag: None,
             keep_search: None,
@@ -2920,6 +2925,7 @@ impl Workspace {
             .text_color(palette.fg)
             .children(self.render_backdrop(palette))
             .child(self.render_note_header(frame, palette, window, cx))
+            .children(self.render_template_bar(palette, cx))
             .children(self.render_callouts(palette))
             .child(
                 // The find bar sits over the note, at its top right.
@@ -2930,6 +2936,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .child(page)
+                    .children(self.render_offer(palette, cx))
                     .children(self.render_find(palette, cx))
                     .children(self.render_image_bar(palette)),
             )
@@ -3176,7 +3183,15 @@ impl Workspace {
             }))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in))
+            .on_action(cx.listener(Self::choose_template))
+            .on_action(cx.listener(Self::close_templates))
             .on_action(cx.listener(Self::new_from_template))
+            .on_action(cx.listener(Self::new_from_starter))
+            .on_action(cx.listener(Self::new_empty_note))
+            .on_action(cx.listener(Self::save_as_template))
+            .on_action(cx.listener(Self::save_open_note_as_template))
+            .on_action(cx.listener(Self::insert_template_word))
+            .on_action(cx.listener(Self::set_folder_template))
             .on_action(cx.listener(Self::new_template))
             .on_action(cx.listener(Self::make_daily_template))
             .on_action(cx.listener(Self::add_starter_template))
@@ -3380,6 +3395,7 @@ impl Render for Workspace {
             .children(self.render_dividers(&frame))
             .children(self.render_info(&palette, window, cx))
             .children(self.render_folder_panel(&palette, window, cx))
+            .children(self.render_chooser(&palette, window, cx))
             .children(self.render_tag_panel(&palette, cx))
             .children(self.render_add_tag(&palette, cx))
             .children(self.render_keep_search(&palette, cx))

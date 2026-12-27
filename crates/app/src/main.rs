@@ -52,6 +52,7 @@ mod shell;
 mod spelling;
 mod status_item;
 mod system;
+mod template_card;
 mod terminal_command;
 mod theme;
 mod tip;
