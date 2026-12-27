@@ -1,23 +1,25 @@
 //! The list of every change an assistant has made (the plan, sections 3.10 and 5.7).
 //!
 //! The MCP server adds a line here each time it changes a note, and Settings → AI access
-//! shows the latest. The file is the app's own and lives with the settings, never in the
+//! shows them by day. The file is the app's own and lives with the settings, never in the
 //! notes folder. It is one JSON object a line, added to with a single write, so that two
 //! servers started by two assistants can both add to it.
 
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::dates::{self, Date, LocalTime};
 use crate::{Error, Result};
 
 const FILE_NAME: &str = "activity.jsonl";
 /// Past this size the oldest lines are dropped.
-const TRIM_AT: u64 = 512 * 1024;
-/// How many lines are kept when they are.
-const KEEP: usize = 1000;
+const TRIM_AT: u64 = 2 * 1024 * 1024;
+/// How many lines are kept when they are: some months of a busy assistant.
+const KEEP: usize = 10_000;
 
 /// What an assistant did to a note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,25 +155,45 @@ pub fn of_note(list: Vec<Entry>, note: &Path) -> Vec<Entry> {
         .collect()
 }
 
-/// When a change was made, as the list shows it: "Today, 14:32", "Yesterday, 09:05",
-/// "Tuesday, 16:40", "12 December, 08:00". `at` is in seconds since the start of 1970.
-pub fn when_label(at: i64, today: crate::dates::Date) -> String {
-    let moment = u64::try_from(at)
-        .ok()
-        .and_then(|seconds| {
-            std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))
-        })
-        .and_then(crate::dates::local);
-    let Some(when) = moment else {
-        return String::new();
-    };
-    let day = crate::dates::relative_label(when, today);
-    if when.date == today {
-        // Already carries the time.
-        day
-    } else {
-        format!("{day}, {:02}:{:02}", when.hour, when.minute)
+/// The changes by the day each was made, from a list that is newest first. Each day's are
+/// newest first too. One with a time that cannot be one is on no day and is left out.
+pub fn by_day(list: Vec<Entry>) -> BTreeMap<Date, Vec<Entry>> {
+    let mut days: BTreeMap<Date, Vec<Entry>> = BTreeMap::new();
+    for entry in list {
+        if let Some(when) = moment(entry.at) {
+            days.entry(when.date).or_default().push(entry);
+        }
     }
+    days
+}
+
+/// The day whose changes are listed under the month of `month`: the one that was `chosen`
+/// if it is in that month, or else the latest that has any.
+pub fn day_to_list(
+    days: &BTreeMap<Date, Vec<Entry>>,
+    month: Date,
+    chosen: Option<Date>,
+) -> Option<Date> {
+    chosen
+        .filter(|day| days.contains_key(day) && dates::same_month(*day, month))
+        .or_else(|| {
+            days.keys()
+                .rev()
+                .find(|day| dates::same_month(**day, month))
+                .copied()
+        })
+}
+
+/// The time of day a change was made: `14:32`. `at` is in seconds since the start of 1970.
+pub fn time_label(at: i64) -> String {
+    moment(at)
+        .map(|when| format!("{:02}:{:02}", when.hour, when.minute))
+        .unwrap_or_default()
+}
+
+fn moment(at: i64) -> Option<LocalTime> {
+    let seconds = std::time::Duration::from_secs(u64::try_from(at).ok()?);
+    dates::local(std::time::UNIX_EPOCH.checked_add(seconds)?)
 }
 
 #[cfg(test)]
@@ -193,18 +215,37 @@ mod tests {
     }
 
     #[test]
-    fn a_time_is_shown_with_its_day() {
+    fn changes_are_gathered_by_the_day_they_were_made() {
         let Some(clock) = crate::dates::Clock::starting_at("2026-12-19T14:32:00") else {
             panic!("the clock could not be set");
         };
-        let today = clock.today();
-        let now = clock.seconds();
-        assert_eq!(when_label(now, today), "Today, 14:32");
-        assert_eq!(when_label(now - 86_400, today), "Yesterday, 14:32");
-        assert_eq!(when_label(now - 3 * 86_400, today), "Wednesday, 14:32");
-        assert_eq!(when_label(now - 14 * 86_400, today), "5 December, 14:32");
-        // A time that cannot be one is shown as nothing, not as a wrong day.
-        assert_eq!(when_label(-1, today), "");
+        let (today, now) = (clock.today(), clock.seconds());
+        let day = 86_400;
+        let days = by_day(vec![
+            entry(now, "Three.md"),
+            entry(now - 60, "Two.md"),
+            entry(now - 3 * day, "One.md"),
+            entry(now - 40 * day, "Old.md"),
+            // A time that cannot be one is on no day, not on a wrong one.
+            entry(-1, "Never.md"),
+        ]);
+        let counts: Vec<_> = days.values().map(Vec::len).collect();
+        assert_eq!(counts, [1, 1, 2]);
+        assert_eq!(days[&today][0].note, Path::new("Three.md"));
+        assert_eq!(time_label(now), "14:32");
+        assert_eq!(time_label(now - 60), "14:31");
+        assert_eq!(time_label(-1), "");
+
+        // The latest day of the month that has any, unless one of that month was chosen.
+        let earlier = dates::add_days(today, -3);
+        let november = dates::add_months(today, -1);
+        assert_eq!(day_to_list(&days, today, None), Some(today));
+        assert_eq!(day_to_list(&days, today, Some(earlier)), Some(earlier));
+        let quiet = dates::add_days(today, -1);
+        assert_eq!(day_to_list(&days, today, Some(quiet)), Some(today));
+        let old = dates::add_days(today, -40);
+        assert_eq!(day_to_list(&days, november, Some(earlier)), Some(old));
+        assert_eq!(day_to_list(&days, dates::add_months(today, -2), None), None);
     }
 
     #[test]

@@ -48,6 +48,8 @@ mod todos;
 mod trashed;
 mod updating;
 
+pub(crate) use todos::month::{SpanSteps, day_letters, day_number, span_steps};
+
 use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};

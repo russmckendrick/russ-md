@@ -96,7 +96,9 @@ For any other assistant, **Another assistant** has a **Copy** button that copies
 
 ## Changes made by assistants
 
-**Changes made by assistants** lists the latest 30 changes, newest first. Each has the time, the assistant's name, what it did and the note. What it did reads as **Added an entry to**, **Created**, **Added to**, **Changed text in**, **Ticked or unticked a task in** or **Moved**. Click the note's name to open it in the main window. A change made while the pane is open appears within a few seconds. Until there is one, the pane says **No assistant has changed anything yet**.
+**Changes made by assistants**, near the top of the pane, is a month with the number of changes made on each day. Click a day to list its changes under the calendar, newest first. The arrows go to other months, and **Today** comes back to this one. A long day shows its latest 12 and a button for the rest. The app keeps about the last 10,000 changes.
+
+Each change has the time, the assistant's name, what it did and the note. What it did reads as **Added an entry to**, **Created**, **Added to**, **Changed text in**, **Ticked or unticked a task in** or **Moved**. Click the note's name to open it in the main window. A change made while the pane is open appears within a few seconds. Until there is one, the pane says **No assistant has changed anything yet**.
 
 The changes made to one note are also in its [note info](finding-and-linking.md#note-info), under **History**.
 

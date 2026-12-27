@@ -8,7 +8,7 @@ Nothing yet.
 
 ## Changed
 
-Nothing yet.
+- **Changes made by assistants**, in Settings → AI access, is a calendar with the number of changes on each day. Click a day to see what was changed. It has moved up to just under the switch, and the app keeps about the last 10,000 changes, where it kept 1,000.
 
 ## Fixed
 

@@ -9,22 +9,26 @@
 //! A change to a client is never made at a click. Connect and Disconnect work the change
 //! out and show it; it is made when the user confirms it.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use gpui_kit::{App, AppContext, Global, SharedString};
 use russmd_core::activity::{self, Entry};
 use russmd_core::assistant;
 use russmd_core::clients::{self, Places, Server, State};
+use russmd_core::dates::Date;
 
 use crate::session::Session;
 
-/// How many changes the Settings pane lists.
-const LISTED: usize = 30;
 /// The folder, in the app's own data folder, that keeps copies of a client's
 /// configuration as it was before the app changed it.
 const BACKUPS: &str = "backups";
+
+/// What assistants have changed, by day, and newest first in each.
+pub type Changes = Arc<BTreeMap<Date, Vec<Entry>>>;
 
 /// A client the app can connect itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,8 +97,7 @@ pub struct AiAccess {
     /// A change is being worked out or made.
     pub working: bool,
     pub said: Option<Said>,
-    /// What assistants have changed, newest first.
-    pub activity: Vec<Entry>,
+    pub activity: Changes,
     /// Whether the instructions note is there.
     pub instructions: bool,
     /// What the files looked like when they were last read.
@@ -121,7 +124,7 @@ struct Looked {
     desktop: State,
     code: State,
     code_program: bool,
-    activity: Vec<Entry>,
+    activity: Changes,
     instructions: bool,
 }
 
@@ -176,7 +179,7 @@ pub fn look(only_if_changed: bool, cx: &mut App) {
         } else {
             State::Absent
         };
-        let listed = activity::recent(&data_dir, LISTED).unwrap_or_else(|problem| {
+        let listed = activity::recent(&data_dir, usize::MAX).unwrap_or_else(|problem| {
             eprintln!("russmd: {problem}");
             Vec::new()
         });
@@ -185,7 +188,7 @@ pub fn look(only_if_changed: bool, cx: &mut App) {
             desktop: clients::state(&places.claude_desktop, &asked),
             code,
             code_program: places.claude_code_program.is_some(),
-            activity: listed,
+            activity: Arc::new(activity::by_day(listed)),
             instructions: instructions.is_some_and(|path| path.is_file()),
         })
     });

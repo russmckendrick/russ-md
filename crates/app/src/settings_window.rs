@@ -5,6 +5,8 @@
 //! add, Notes folder, Terminal and AI access. General also holds updates (the plan, section 10). Nothing here changes a setting itself:
 //! every control dispatches a named action, and `actions::register` holds the handlers.
 
+pub mod log;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -29,7 +31,6 @@ use gpui_kit::{
     px, relative, size,
 };
 use russmd_core::access::AccessLevel;
-use russmd_core::activity;
 use russmd_core::assistant;
 use russmd_core::attachment::size_label;
 use russmd_core::clients::{self, Server, State};
@@ -101,8 +102,6 @@ const NAME_WIDTH: f32 = 150.;
 const PAGE_WIDTH: f32 = 146.;
 const PAGE_HEIGHT: f32 = 118.;
 const PAGE_LINES: usize = 10;
-/// The column that says when an assistant made a change.
-const WHEN_WIDTH: f32 = 128.;
 /// How often the list of what assistants have changed is looked at while the window is
 /// open.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -258,6 +257,8 @@ pub struct SettingsView {
     templates_refused: Option<SharedString>,
     /// The start of each template, for its small page.
     template_pictures: HashMap<PathBuf, Vec<(Part, String)>>,
+    /// What is on show of the changes assistants have made.
+    log: log::OnShow,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
     /// Looks, while the window is open, for what an assistant has changed.
@@ -431,6 +432,7 @@ impl SettingsView {
             templates_folder,
             templates_refused: None,
             template_pictures: HashMap::new(),
+            log: log::OnShow::default(),
             focus,
             _looking: looking,
             _subscriptions: vec![
@@ -742,17 +744,7 @@ impl SettingsView {
             pending: state.pending.clone(),
             working: state.working,
             said: state.said.clone(),
-            activity: state
-                .activity
-                .iter()
-                .map(|entry| ActivityRow {
-                    when: activity::when_label(entry.at, today).into(),
-                    who: entry.assistant.clone().into(),
-                    what: entry.change.label(),
-                    note: entry.note.clone(),
-                    from: entry.from.as_deref().map(|from| note_name(from).into()),
-                })
-                .collect(),
+            log: self.log.of(state.activity.clone(), today),
         }
     }
 
@@ -1069,7 +1061,7 @@ struct AiModel {
     pending: Option<Pending>,
     working: bool,
     said: Option<Said>,
-    activity: Vec<ActivityRow>,
+    log: log::Log,
 }
 
 /// One folder, as the list of private folders shows it.
@@ -1083,16 +1075,6 @@ struct FolderRow {
     covered: bool,
     /// It is listed as private and is no longer in the notes folder.
     gone: bool,
-}
-
-/// One change an assistant made.
-struct ActivityRow {
-    when: SharedString,
-    who: SharedString,
-    what: &'static str,
-    note: PathBuf,
-    /// Where the note was, when it was moved.
-    from: Option<SharedString>,
 }
 
 /// One system-wide shortcut, as the Shortcuts pane shows it.
@@ -1196,11 +1178,13 @@ impl Render for SettingsView {
             .icon(IconName::Bot)
             .resettable(false)
             .group(group("Assistants".into(), ai_switch))
+            // Setting up is done once and this is come back to, so it is near the top. It
+            // is one line until there is something in it.
+            .group(group("Changes made by assistants".into(), log::pane))
             .group(group("What an assistant can do".into(), ai_level))
             .group(group("Private folders".into(), ai_private))
             .group(group("The assistant’s folder".into(), ai_folder))
-            .group(group("Connect".into(), ai_connect))
-            .group(group("Changes made by assistants".into(), ai_activity));
+            .group(group("Connect".into(), ai_connect));
 
         // The window's own title bar is transparent, so the title is drawn here, over
         // the sheet colour, with the traffic lights at its left.
@@ -3710,67 +3694,6 @@ fn pending_change(
                     palette,
                 )),
         )
-}
-
-/// What assistants have changed, newest first, each with a way to the note.
-fn ai_activity(model: &Model) -> AnyElement {
-    let palette = &model.palette;
-    if model.ai.activity.is_empty() {
-        return caption("No assistant has changed anything yet", palette).into_any_element();
-    }
-    let mut rows = div().flex().flex_col().gap(px(8.));
-    for (index, row) in model.ai.activity.iter().enumerate() {
-        let note = row.note.clone();
-        let link = div()
-            .id(("activity", index))
-            .role(Role::Link)
-            .aria_label(format!("Show {}", note_name(&row.note)))
-            .font_weight(FontWeight::MEDIUM)
-            .rounded(px(4.))
-            .px(px(4.))
-            .mx(px(-4.))
-            .hover(|style| style.bg(palette.selection))
-            .active(|style| style.bg(palette.pressed))
-            .child(note_name(&row.note))
-            .on_click(move |_, window, cx| {
-                window.dispatch_action(Box::new(ShowNote { note: note.clone() }), cx);
-            });
-        rows = rows.child(
-            div()
-                .flex()
-                .items_start()
-                .gap(px(10.))
-                .text_size(px(12.5))
-                .line_height(relative(1.45))
-                .child(
-                    div()
-                        .w(px(WHEN_WIDTH))
-                        .flex_none()
-                        .text_color(palette.secondary)
-                        .child(row.when.clone()),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_wrap()
-                        .gap_x(px(5.))
-                        .child(
-                            div()
-                                .text_color(palette.secondary)
-                                .child(format!("{} · {}", row.who, row.what)),
-                        )
-                        .child(link)
-                        .children(row.from.clone().map(|from| {
-                            div()
-                                .text_color(palette.secondary)
-                                .child(format!("from {from}"))
-                        })),
-                ),
-        );
-    }
-    rows.into_any_element()
 }
 
 /// A note as the list names it: its path inside the notes folder, without the `.md`.

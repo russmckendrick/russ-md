@@ -836,7 +836,7 @@ fn named(item: &Item) -> String {
 }
 
 /// The way to other weeks or months from the one that a calendar shows.
-pub(in crate::workspace) struct SpanSteps {
+pub(crate) struct SpanSteps {
     /// It is a week that is on show.
     pub by_week: bool,
     /// Shows a week, or a month.
@@ -849,10 +849,7 @@ pub(in crate::workspace) struct SpanSteps {
 
 /// The arrows of a calendar, with Today between them. They are in the header, where a daily
 /// note has the arrows to the days either side.
-pub(in crate::workspace) fn span_steps(
-    steps: SpanSteps,
-    palette: &Palette,
-) -> impl IntoElement + use<> {
+pub(crate) fn span_steps(steps: SpanSteps, palette: &Palette) -> impl IntoElement + use<> {
     let (previous, next, now) = if steps.by_week {
         ("Previous week", "Next week", "Go to this week")
     } else {
@@ -933,11 +930,7 @@ pub(in crate::workspace) fn span_choice(
 }
 
 /// The names of the days over a month, short ones where the page is narrow.
-pub(in crate::workspace) fn day_letters(
-    week: Option<&[Date; 7]>,
-    wide: f32,
-    palette: &Palette,
-) -> gpui_kit::Div {
+pub(crate) fn day_letters(week: Option<&[Date; 7]>, wide: f32, palette: &Palette) -> gpui_kit::Div {
     div()
         .flex_none()
         .flex()
@@ -958,7 +951,7 @@ pub(in crate::workspace) fn day_letters(
 }
 
 /// The number of a day, which is on a round of the accent when it is today's.
-pub(in crate::workspace) fn day_number(
+pub(crate) fn day_number(
     day: Date,
     today: bool,
     outside: bool,

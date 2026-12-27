@@ -39,6 +39,13 @@ actions!(
         CloseSettings,
         /// Show or hide the choice of notes folder in Settings.
         ChangeNotesFolder,
+        /// Show the changes assistants made in the month before the one in Settings, in the
+        /// one after it, or in this month.
+        PreviousLogMonth,
+        NextLogMonth,
+        ShowThisLogMonth,
+        /// List every change of the day on show there.
+        ShowAllOfLogDay,
         /// Put the window's glass back to its default opacity.
         ResetGlass,
         /// Ask for a notes folder with the system's folder panel.
@@ -1293,6 +1300,13 @@ pub struct ShowDay {
     pub date: russmd_core::dates::Date,
 }
 
+/// List the changes assistants made on a day, in Settings.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowLogDay {
+    pub day: russmd_core::dates::Date,
+}
+
 /// Wait for the next keys pressed in Settings and make them a system-wide shortcut.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1685,6 +1699,11 @@ pub fn register(cx: &mut App) {
     cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
     cx.on_action(|_: &CloseSettings, cx| settings_window::close(cx));
     cx.on_action(|_: &ChangeNotesFolder, cx| settings_window::toggle_folder_choice(cx));
+    cx.on_action(|_: &PreviousLogMonth, cx| settings_window::log::step(Some(-1), cx));
+    cx.on_action(|_: &NextLogMonth, cx| settings_window::log::step(Some(1), cx));
+    cx.on_action(|_: &ShowThisLogMonth, cx| settings_window::log::step(None, cx));
+    cx.on_action(|action: &ShowLogDay, cx| settings_window::log::show_day(action.day, cx));
+    cx.on_action(|_: &ShowAllOfLogDay, cx| settings_window::log::show_all(cx));
     cx.on_action(|action: &UseLocation, cx| {
         settings_window::end_folder_choice(cx);
         Session::use_folder(action.folder.clone(), cx);
