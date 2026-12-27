@@ -5,6 +5,7 @@ mod calendar;
 mod compared;
 mod exploring;
 mod form;
+mod importing;
 mod info;
 mod over;
 mod past;
@@ -233,6 +234,9 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         form::form(app, frame, area);
     } else if app.tag_sheet.is_some() {
         tagging::tag_sheet(app, frame, area);
+    }
+    if app.import_box().is_some() {
+        importing::import(app, frame, area);
     }
     if app.help {
         help(app, frame, area);
@@ -635,6 +639,9 @@ fn keys_of_calendar(app: &App, kind: Which) -> Keys {
 /// The keys that do something where the keyboard is, and those that do wherever it is, which
 /// are at the right.
 fn keys_of(app: &App) -> (Keys, Keys) {
+    if let Some(import) = app.import_box() {
+        return (importing::keys_of(import), &[]);
+    }
     if app.picker.is_some() {
         return (
             const {

@@ -74,7 +74,50 @@ pub fn file_typed(typed: &str, home: Option<&Path>) -> PathBuf {
     }
 }
 
+/// The same for as many as were typed or dropped. A path with spaces in it that were typed as
+/// they are is one path if there is something there.
+pub fn files_typed(typed: &str, home: Option<&Path>) -> Vec<PathBuf> {
+    let whole = |typed: &str| {
+        let path = file_typed(typed, home);
+        std::path::absolute(&path).unwrap_or(path)
+    };
+    let one = whole(typed);
+    if one.exists() {
+        return vec![one];
+    }
+    let several: Vec<PathBuf> = apart(typed).into_iter().map(whole).collect();
+    if several.len() > 1 && several.iter().all(|path| path.exists()) {
+        return several;
+    }
+    vec![one]
+}
+
+/// What is between the spaces that are not in quotes or after a `\`.
+fn apart(typed: &str) -> Vec<&str> {
+    let (mut parts, mut from) = (Vec::new(), 0);
+    let (mut quote, mut is_escaped) = (None, false);
+    for (at, letter) in typed.char_indices() {
+        if std::mem::take(&mut is_escaped) {
+            continue;
+        }
+        match (quote, letter) {
+            (None, '\\') => is_escaped = true,
+            (None, '\'' | '"') => quote = Some(letter),
+            (Some(open), letter) if letter == open => quote = None,
+            (None, letter) if letter.is_whitespace() => {
+                parts.push(&typed[from..at]);
+                from = at + letter.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    parts.push(&typed[from..]);
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -95,5 +138,27 @@ mod tests {
         // A quote that is part of the name stays.
         let path = file_typed("/tmp/It\\'s.png", None);
         assert_eq!(path, Path::new("/tmp/It's.png"));
+    }
+
+    #[test]
+    fn several_that_are_dropped_are_each_a_path() {
+        let dir = std::env::temp_dir().join(format!("russmd-typed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (one, two) = (dir.join("One note.md"), dir.join("Two.md"));
+        for path in [&one, &two] {
+            std::fs::write(path, "").expect("a file");
+        }
+        let typed = |text: &str| files_typed(text, None);
+        let shown = |path: &Path| path.display().to_string();
+        let escaped = |path: &Path| shown(path).replace(' ', "\\ ");
+        let both = format!("{} {}", escaped(&one), escaped(&two));
+        assert_eq!(typed(&both), [one.clone(), two.clone()]);
+        let quoted = format!("'{}' {}", shown(&one), shown(&two));
+        assert_eq!(typed(&quoted), [one.clone(), two.clone()]);
+        // One that was typed as it is, with its spaces.
+        assert_eq!(typed(&shown(&one)), [one]);
+        // Where nothing is, it is what was typed.
+        assert_eq!(typed("/no/such file"), [PathBuf::from("/no/such file")]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

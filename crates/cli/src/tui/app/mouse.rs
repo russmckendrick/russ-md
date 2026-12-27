@@ -22,6 +22,9 @@ pub enum Spot {
     /// A field of a box, and what keeps the box.
     Field(usize),
     KeepForm,
+    /// A switch in the box that imports, and its button.
+    ImportSwitch(usize),
+    GoOnWithImport,
     /// The mark before a folder or a tag that opens it.
     Opens(Place),
     /// The name of the list, which its order is under.
@@ -145,7 +148,8 @@ impl App {
 
     /// Whether something is up over the page that has the mouse to itself.
     fn is_boxed(&self) -> bool {
-        self.picker.is_some() || self.tag_sheet.is_some() || self.form.is_some()
+        let boxed = self.picker.is_some() || self.tag_sheet.is_some() || self.form.is_some();
+        boxed || self.import_box().is_some()
     }
 
     /// Opens the menu of what is under the pointer. It chooses nothing, but for a todo, whose
@@ -182,6 +186,15 @@ impl App {
             return None;
         }
         let spot = self.spot(at).cloned();
+        if self.import_box().is_some() {
+            match spot {
+                Some(Spot::GoOnWithImport) => return self.go_on_with_import(),
+                Some(Spot::ImportSwitch(at)) => self.turn_import_switch(at),
+                Some(Spot::Over) => {}
+                _ => self.click_beside_import(),
+            }
+            return None;
+        }
         if let Some(picker) = &mut self.picker {
             match spot {
                 Some(Spot::Offer(offer)) => {
@@ -291,6 +304,7 @@ impl App {
             Spot::Info | Spot::InfoRow(_) | Spot::Map | Spot::Do(_) => {}
             Spot::Chart | Spot::Star(_) | Spot::Connections | Spot::Connection(_) => {}
             Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
+            Spot::ImportSwitch(_) | Spot::GoOnWithImport => {}
         }
         None
     }
@@ -311,6 +325,9 @@ impl App {
         if let Some(picker) = &mut self.picker {
             picker.move_by(by);
             return;
+        }
+        if self.import_box().is_some() {
+            return self.import_wheel(by * TURN);
         }
         if self.tag_sheet.is_some() {
             return self.tag_sheet_wheel(by * TURN);

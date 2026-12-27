@@ -212,6 +212,10 @@ The file is the same as one [exported from the app](reading-and-exporting.md#exp
 
 Press `tab` in a note to go to a block of code, a diagram or an image. `↩` copies the code, or saves the diagram or the image as a file.
 
+### Importing
+
+**Import from Bear…** and **Import Links…** are behind `:`, and the second is in **Settings → Links** too. Type the path of the file, or drop it on the terminal, and press `↩`. The box says what is in it and what will be left out. `space` changes what you can choose, `↩` imports and `esc` leaves everything as it was. [Importing from Bear](importing-from-bear.md) and [saving links](saving-links.md) say what is brought.
+
 ### Renaming, moving and deleting
 
 Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions**, **Export as Web Page…**, **Export as PDF…** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.

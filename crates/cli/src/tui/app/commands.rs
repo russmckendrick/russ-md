@@ -8,6 +8,7 @@ use russmd_core::callout::Callout;
 use russmd_core::exploring::View;
 use russmd_core::exporting::Kind;
 use russmd_core::formatting::{Block, Emphasis};
+use russmd_core::importing::Kind as ImportKind;
 use russmd_core::layout::InfoTab;
 use russmd_core::library::{self, INBOX_FOLDER, SortBy};
 use russmd_core::settings::SidebarRow;
@@ -109,6 +110,8 @@ pub enum Command {
     ExploreThis(PathBuf),
     /// On the map, show one folder's notes, or every folder's, and zoom.
     MapFolder(Option<PathBuf>),
+    /// Import notes from Bear, or links from a browser or Raindrop.
+    Import(ImportKind),
     ZoomMap(bool),
     WholeMap,
     /// Go from the chosen note to every note, or back to it.
@@ -512,6 +515,7 @@ impl App {
             Command::ShowInFinder => return on.map(Ask::Reveal),
             Command::Export(kind) => self.export(kind),
             Command::Explore => self.show_explore(),
+            Command::Import(kind) => self.begin_import(kind),
             Command::ExploreNote => {
                 let note = self.a_note(on)?;
                 self.explore_note(&note);
@@ -1041,6 +1045,18 @@ impl App {
                 lang::common::empty_trash(),
                 "",
                 Do::EmptyTrash,
+            ),
+            (
+                true,
+                lang::common::import_from_bear(),
+                "",
+                Do::Import(ImportKind::Bear),
+            ),
+            (
+                true,
+                lang::common::import_links(),
+                "",
+                Do::Import(ImportKind::Links),
             ),
             (
                 true,

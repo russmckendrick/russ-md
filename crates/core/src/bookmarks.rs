@@ -85,8 +85,9 @@ impl Bookmarks {
         }
         let bytes =
             std::fs::read(path).map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
-        let text =
-            page::decode(&bytes).ok_or_else(|| refuse(lang::importing::it_is_not_a_file_of()))?;
+        // It can as well be a table, which does not begin as a page does.
+        let text = page::decode_file(&bytes)
+            .ok_or_else(|| refuse(lang::importing::it_is_not_a_file_of()))?;
         read(&text).ok_or_else(|| refuse(lang::importing::there_are_no_links_in_it()))
     }
 

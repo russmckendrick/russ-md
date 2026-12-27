@@ -29,6 +29,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - The terminal version has Settings. Press `,` for the same panes as in the app. What you change there applies in the app at once, and the other way round. Themes, colours, folder names, shortcuts, private folders and connecting an assistant are all there.
 - The terminal version has **Explore**. Press `5` for the map of your notes and the links between them, drawn in the colours of your folders. Go from note to note with the arrows, press `↩` to see what one is linked to and `↩` again to open it.
 - The terminal version exports. **Export as Web Page…** and **Export as PDF…** are in the menu of a note, and the files are the same as the app's. `tab` in a note goes to code, to copy it with `↩`, and to diagrams and images, to save them. On a link to a web page, `u` saves it in Links.
+- The terminal version imports. **Import from Bear…** and **Import Links…** are behind `:`. Type the path of the file or drop it there, and you see what is in it before anything is made.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 - Choose the colour of highlighted words: yellow, orange, pink, purple, blue or green. It is under **Highlight** in Settings → Appearance and in **Format → Highlight Colour**, and behind `:` in the terminal version.
@@ -66,4 +67,5 @@ What has changed on `main` since the last release. A change that a user of the a
 - The Highlight button marks the words you have selected in a saved page. Pressing it used to clear the selection first, so nothing was marked; `⇧⌘H` and the right-click menu were not affected.
 - Choosing Todo, Links or Explore just after the app opens no longer has today's note open over it.
 - A note you rename stays chosen in Explore.
+- **Import Links…** takes a CSV file, as the guide says it does. Every one was refused as not a file of text.
 - Tooltips show the key where some had it typed in the words, and buttons that did not change when pressed now do.

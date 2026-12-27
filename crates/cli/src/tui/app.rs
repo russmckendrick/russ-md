@@ -15,6 +15,7 @@ mod finding;
 mod folding;
 mod form;
 mod going;
+mod importing;
 mod info;
 mod listing;
 mod marking;
@@ -47,6 +48,7 @@ use russmd_core::filing::Steps;
 use russmd_core::folders::{Details, Folders};
 use russmd_core::folds::{Folded, Folds};
 use russmd_core::history::By;
+use russmd_core::importing::{Done, Found as Importable, Kind as ImportKind};
 use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::layout::InfoTab;
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
@@ -73,6 +75,7 @@ use self::filing::{Doing, Wanted};
 pub use self::finding::Finding;
 pub use self::form::{Field, Form, Holds, Tint};
 use self::going::Before;
+pub use self::importing::{Import, Stage};
 pub use self::info::{Info, MapPlace, no_links};
 pub use self::listing::Selected;
 use self::marking::{Marking, PageText};
@@ -192,6 +195,13 @@ impl To {
 /// Something to be done outside the app's state.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    /// Read what is to be imported.
+    ReadImport {
+        kind: ImportKind,
+        paths: Vec<PathBuf>,
+    },
+    /// Import what was read, which the state has.
+    Import,
     /// Save this outside the notes.
     SaveOutside {
         saving: Box<Saving>,
@@ -404,6 +414,7 @@ impl Ask {
                 | Ask::SaveOutside { .. }
                 | Ask::ShowFile(_)
                 | Ask::MakeMap(_)
+                | Ask::ReadImport { .. }
                 | Ask::ReadTagged { .. }
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
@@ -427,6 +438,14 @@ impl Ask {
 
 /// What came of it.
 pub enum Told {
+    /// What there is to import, or why it cannot be, and the folder that it would go in.
+    ImportRead {
+        found: Result<Box<Importable>, String>,
+        folder: String,
+    },
+    /// How many notes or links have been written, and what came of it in the end.
+    ImportWritten(usize),
+    Imported(Result<Done, String>),
     /// The map of the notes, or a better one of the same.
     Mapped {
         of: u64,
@@ -850,6 +869,8 @@ pub struct App {
     pub picker: Option<Picker>,
     pub tag_sheet: Option<TagSheet>,
     pub form: Option<Form>,
+    /// Something that is being imported, from the path of it to what came of it.
+    pub importing: Option<Import>,
     /// Settings, while it is open, and how many changes of a setting are being kept.
     pub panes: Option<Panes>,
     pub keeping: usize,
@@ -984,6 +1005,7 @@ impl App {
             going: None,
             picker: None,
             tag_sheet: None,
+            importing: None,
             form: None,
             panes: None,
             keeping: 0,
@@ -1481,6 +1503,9 @@ impl App {
     pub fn told(&mut self, told: Told) {
         match told {
             Told::Mapped { of, map, first } => self.mapped(of, *map, first),
+            Told::ImportRead { found, folder } => self.import_read(found, folder),
+            Told::ImportWritten(count) => self.import_written(count),
+            Told::Imported(done) => self.imported(done),
             Told::SavedOutside {
                 saving,
                 to,
@@ -2079,6 +2104,9 @@ impl App {
     // ----- Keys ------------------------------------------------------------------------------
 
     pub fn paste(&mut self, text: &str) {
+        if self.import_box().is_some() {
+            return self.import_paste(text);
+        }
         if self.tag_sheet.is_some() {
             return self.tag_sheet_paste(text);
         }
@@ -2143,6 +2171,10 @@ impl App {
 
     fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        // It can be over Settings, which has a button for it.
+        if self.import_box().is_some() && !self.help {
+            return self.import_key(key);
+        }
         if self.panes.is_some() && self.picker.is_none() && !self.help {
             return self.panes_key(key);
         }

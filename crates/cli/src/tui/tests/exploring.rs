@@ -95,7 +95,7 @@ impl Run {
         done
     }
 
-    fn place_of(&mut self, spot: &Spot) -> (u16, u16) {
+    pub(super) fn place_of(&mut self, spot: &Spot) -> (u16, u16) {
         self.screen();
         let mut spots = self.app.spots.iter();
         let found = spots.find(|(_, drawn)| drawn == spot);

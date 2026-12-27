@@ -307,6 +307,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | "2 more" on a day, which goes to the week | The menu of everything on that day |
 | `+` on a day | `↩` on the day. A line at the foot, with the day after what is typed |
 | The todos with no day, in rows of what fits | One to a line, with their notes |
+| The window that imports, and the open panel before it | One box, over Settings too. It begins with a line for the path of the file, which one that is dropped on the terminal types. After that it has what the window has, with `space` for a switch and `↩` for the button. `esc` puts it away, and an import that is being written goes on and is told of at the foot |
 | The map on the Explore page | The page, in the place of the list and the note, with Connections at its right. In a window too narrow for both, `tab` goes from one to the other. The ground is a colour behind the cells with its contour lines in braille dots, and a note is `●`, `•`, or `◉` when it is chosen |
 | A pinch, `⌘` with two fingers, and a drag, on the map | `=`, `-` and `0`, the same three buttons over the map, the wheel, which zooms about the pointer, and a drag |
 | The folders at the foot of the map | The same, for the mouse, and `f`, which lists them |
@@ -373,7 +374,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
-- Importing notes from Bear and links from a file, with the row for that in Settings → Links, Markdown files outside the notes folder, and changing a diagram by its parts.
+- Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet
 

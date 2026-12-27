@@ -16,6 +16,7 @@ use russmd_core::activity;
 use russmd_core::clients::{SERVER_PROGRAM, State};
 use russmd_core::connecting::{Client, Pending};
 use russmd_core::dates::{self, Date};
+use russmd_core::importing::Kind;
 use russmd_core::library::Folder;
 use russmd_core::preferences::{self, note_name, note_path, sentence};
 use russmd_core::settings::{
@@ -114,6 +115,8 @@ pub enum Act {
     Copy(String),
     /// Copy the bookmark that sends a page from a browser.
     Bookmark,
+    /// Import the bookmarks that one exports.
+    ImportLinks,
     NewTemplate,
     /// Make a template of the app's own daily note, for the daily notes.
     DailyTemplate,
@@ -891,6 +894,12 @@ impl App {
                 ),
                 lang::links::copy_the_bookmark_label(),
                 Act::Bookmark,
+            ),
+            button(
+                lang::settings::from_another_app(),
+                lang::settings::the_bookmarks_a_browser_or_raindrop().to_owned(),
+                lang::common::import_links(),
+                Act::ImportLinks,
             ),
             Line::Row(row(
                 lang::settings::from_any_app(),
@@ -1683,6 +1692,7 @@ impl App {
                 let then = lang::links::add_a_bookmark_in_your_browser();
                 self.say(format!("{copied}. {then}"), false);
             }
+            Act::ImportLinks => self.begin_import(Kind::Links),
             Act::NewTemplate => {
                 self.panes = None;
                 return self.run(Command::NewTemplate);

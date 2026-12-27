@@ -7,6 +7,7 @@
 mod adding;
 mod exporting;
 mod filing;
+mod importing;
 mod past;
 mod preferences;
 mod saved;
@@ -30,7 +31,7 @@ use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
 use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 
-pub use self::adding::file_typed;
+pub use self::adding::{file_typed, files_typed};
 pub use self::filing::{Binned, Filed, Job};
 pub use self::past::{Apart, Pair};
 pub use self::preferences::Facts;

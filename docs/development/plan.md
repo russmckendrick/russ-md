@@ -931,7 +931,7 @@ Built on 22 December 2026. The names are those of GitHub, from the `emojis` crat
 
 ### 3.20 Importing from Bear
 
-Built on 22 December 2026 (decision 38). `core::bear` reads and writes; `import_window` is the window.
+Built on 22 December 2026 (decision 38). `core::bear` reads and writes. `core::importing` has what can be chosen and what is said, for this and for links (section 3.31), since 27 December 2026; `import_window` is the app's window and `tui/app/importing.rs` the terminal version's box.
 
 ```mermaid
 flowchart LR
@@ -1309,6 +1309,7 @@ Decision 52. `russmd` is a command that adds to the notes and reads them, and wi
   - The map is made on a thread of its own when the page is opened and again when the notes have been read again, beginning with the places it had. It uses the app's cache of places, so that a note is in the same place in both, and this is the one thing the terminal version writes in the app's caches.
   - The ground is made again only when the map is looked at another way. In 3,000 made-up notes with 4,175 links, in a window of 160 by 48, the optimised program used 0.7 seconds of processor time in the 30 that covered starting, opening the page, two steps of zoom, three arrows and choosing a note, with the lines moving throughout.
   - The lines move every 400 ms and not every 160 as behind an empty sheet, since there are far more of them: about 50 KB a second instead of over 200.
+- **Importing** (decision 90). A file is read on a thread of its own, and written by the thread that writes everything else, so nothing crosses it. The state hands over what was read when Import is pressed, as it is not a thing that can be copied. The program waits for an import to end before it ends itself.
 - **Exporting** (decision 90). The app's own program makes the file, so that a page is the same whichever of the two is asked. A web page needs the app's grammars and its previews, and a PDF needs WebKit, which the `russmd` command would otherwise load each time it starts.
   - `russmd --export`, for the terminal version only, reads an `Order` as JSON on standard input (`core::exporting`: the note, its text, the theme in use, and where the file goes) and answers on standard output with what was left out or why it failed. It opens no window and has no icon in the Dock.
   - `making` in the app is what both ways share: the page, the print and the move into place. The window's commands ask with the save panel and `headless` does as it was told.
@@ -1422,7 +1423,7 @@ flowchart TD
 
 **Bringing links in** (decision 67, built 25 December 2026; `core::bookmarks`, `import_window.rs`). **Import Links…** is in the File menu, the palette, Settings → Links and the empty Links page. It uses the window that imports from Bear (section 3.20): what is in the file and what will be left out are said first, and nothing is written until Import is pressed.
 
-- **What is read.** The HTML bookmarks file every browser exports, and Raindrop, Pocket and Pinboard too; and a CSV file with a column called `url`, found by the names of its columns. Raindrop documents the CSV it takes and not the one it writes, so a real export of highlights has still to be tried.
+- **What is read.** The HTML bookmarks file every browser exports, and Raindrop, Pocket and Pinboard too; and a CSV file with a column called `url`, found by the names of its columns. Until 27 December 2026 every CSV was refused as not a file of text, since it was looked at as a page would be. Raindrop documents the CSV it takes and not the one it writes, so a real export of highlights has still to be tried.
 - **What a link has.** Its title, the folders it was in as collections, its tags with spaces made into hyphens, the note and the excerpt, highlights, and the day it was saved. A switch puts every link in one place instead.
 - **What is left out:** an address that is saved already or is in the file twice, by the rule that saving one uses, and anything that is not on the web. The browser's own places, such as the bookmarks bar, are not collections.
 - **No site is asked.** A file can have thousands of links, and asking every site at once would be neither quick nor polite. So the links come without pictures or text, and Fetch Again brings them for one link.
@@ -1803,6 +1804,7 @@ russ-md/
 │   │   ├── fetch          fetching one image from its address, with the system's loader (built)
 │   │   ├── file_text      what the PDFs and pictures in the notes say: which to read, having macOS read them, keeping it in the caches (built; not used yet, section 3.34)
 │   │   ├── export         a note as one self-contained web page, which is also what a PDF is printed from (built)
+│   │   ├── importing      an import from Bear or of links, in both programs: what can be chosen, and what is said before and after (built)
 │   │   ├── exporting      what an export is called, what was left out of it, and how the terminal version asks the app for one (built)
 │   │   ├── paper          a printed PDF given the theme's paper colour on every page, with its links kept (built)
 │   │   ├── access         what an assistant may reach: the three levels, the notes-folder boundary, private folders (built)
@@ -2057,7 +2059,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 22 | **Text in PDFs and pictures** (planned 25 December 2026, asked for by the user that day; parts 22a, 22b and 22c built, the last not; decision 71; section 3.34; its parts are below the table) | M | A note found by the words in the PDFs and pictures it shows, read by macOS on this Mac, in the app, `russmd search` and `search_notes`. |
 | 23 | **Mac interface refresh** ([parts 23a to 23k](pro.md), decision 75) | L | Built through 23k. See the linked verification record for outstanding checks. |
 | 24 | **Tidying, notes and care** (asked for by the user on 27 December 2026; decisions 82 to 88) | L | Colours for the sidebar's icons, selecting no note, lines behind an empty sheet, templates by sight, Highlight in a saved page, a bar over selected text, a list after a slash and the assistants' changes as a calendar, in the app and the terminal version, with [a guide to the interface](ux.md) that both were made to follow. |
-| 25 | **The terminal version, level with the app** (agreed with the user on 27 December 2026; decision 90) | L | In twelve parts, each of which runs. Built: 25a, notes and the Trash, with the menu of a note and the list of commands; 25b, tags; 25c, folders and collections; 25d, the order of a list, several notes at once and kept searches; 25e, writing: what is offered while something is typed, finding and replacing, spelling, tables, images and files, and folding; 25f, note info, with earlier versions and the two sides of a conflict; 25g, saved links, with their details, dead link checks, reading and highlights; 25h, the calendars of the daily notes and of Todo; 25i, Settings; 25j, exporting a note as a web page or a PDF, with Copy on code and Save on diagrams and images; and 25k, the Explore page. To come: 25l importing, files outside the notes folder and the diagram editor. What is missing is listed in [the guide](ux.md#what-it-does-not-have-yet). |
+| 25 | **The terminal version, level with the app** (agreed with the user on 27 December 2026; decision 90) | L | In parts, each of which runs. Built: 25a, notes and the Trash, with the menu of a note and the list of commands; 25b, tags; 25c, folders and collections; 25d, the order of a list, several notes at once and kept searches; 25e, writing: what is offered while something is typed, finding and replacing, spelling, tables, images and files, and folding; 25f, note info, with earlier versions and the two sides of a conflict; 25g, saved links, with their details, dead link checks, reading and highlights; 25h, the calendars of the daily notes and of Todo; 25i, Settings; 25j, exporting a note as a web page or a PDF, with Copy on code and Save on diagrams and images; 25k, the Explore page; and 25l, importing. To come: 25m, files outside the notes folder and the diagram editor. What is missing is listed in [the guide](ux.md#what-it-does-not-have-yet). |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 

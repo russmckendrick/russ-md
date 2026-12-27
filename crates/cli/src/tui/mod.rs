@@ -36,6 +36,7 @@ use russmd_core::filing::stem_of;
 use russmd_core::folders::Folders;
 use russmd_core::folds::Folds;
 use russmd_core::history::By;
+use russmd_core::importing::{Choices, Found as Importable, Kind as ImportKind};
 use russmd_core::index::Index;
 use russmd_core::pins::Pins;
 use russmd_core::reach::{self, Checks};
@@ -99,6 +100,8 @@ enum Job {
     Do(Ask),
     /// A saved page has answered.
     Fill(Answer),
+    /// Bring in what was read from an export.
+    Import(Box<Importable>, Choices),
 }
 
 /// How it ended.
@@ -212,7 +215,9 @@ fn terminal_problem(problem: &io::Error) -> String {
 fn last_trouble(told: &Receiver<Told>) -> Option<String> {
     told.try_iter()
         .filter_map(|told| match told {
-            Told::Failed(problem) | Told::NotStored(problem) => Some(problem),
+            Told::Failed(problem) | Told::NotStored(problem) | Told::Imported(Err(problem)) => {
+                Some(problem)
+            }
             _ => None,
         })
         .last()
@@ -513,6 +518,12 @@ fn main_loop(
                     to,
                     replaces,
                 }) => save_outside(notes, tell, saving, to, replaces),
+                Some(Ask::ReadImport { kind, paths }) => read_import(notes, tell, kind, paths),
+                Some(Ask::Import) => {
+                    if let Some((found, choices)) = app.import_to_write() {
+                        let _ = jobs.send(Job::Import(found, choices));
+                    }
+                }
                 Some(ask) => {
                     let _ = jobs.send(Job::Do(ask));
                 }
@@ -644,6 +655,16 @@ fn make_map(notes: &Arc<Notes>, tell: &Sender<Told>, of: u64, found: &Found, bef
     });
 }
 
+/// Reads what is to be imported on a thread of its own: a backup can hold years of notes and
+/// their images. Nothing is written.
+fn read_import(notes: &Arc<Notes>, tell: &Sender<Told>, kind: ImportKind, paths: Vec<PathBuf>) {
+    let (notes, tell) = (notes.clone(), tell.clone());
+    std::thread::spawn(move || {
+        let (found, folder) = notes.read_import(kind, &paths);
+        let _ = tell.send(Told::ImportRead { found, folder });
+    });
+}
+
 /// Asks macOS which words are misspelt. It answers on a thread of its own.
 fn spell(lines: Vec<String>, tell: &Sender<Told>) {
     #[cfg(target_os = "macos")]
@@ -768,10 +789,15 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
         loop {
             stale |= !matches!(&job, Job::Do(ask) if ask.leaves_notes());
             let quiet = match job {
-                Job::Do(_) | Job::Fill(_) => {
+                Job::Do(_) | Job::Fill(_) | Job::Import(..) => {
                     let done = match job {
                         Job::Do(ask) => perform(notes, &index, ask),
                         Job::Fill(answer) => fill(notes, &answer),
+                        Job::Import(found, choices) => {
+                            Told::Imported(notes.import(*found, choices, &|written| {
+                                let _ = tell.send(Told::ImportWritten(written));
+                            }))
+                        }
                         Job::Scan => Told::Did(None),
                     };
                     match done {
@@ -1131,6 +1157,8 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         | Ask::StopChecking
         | Ask::SaveOutside { .. }
         | Ask::MakeMap(_)
+        | Ask::ReadImport { .. }
+        | Ask::Import
         | Ask::Spell(_)
         | Ask::Quit => Ok(None),
     };
