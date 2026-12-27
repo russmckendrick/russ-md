@@ -12,6 +12,7 @@ use gpui_kit::{
 };
 use russmd_core::callout::Callout;
 use russmd_core::colour;
+use russmd_core::contours::Variant;
 use russmd_core::settings::{NoteFont, SidebarRow};
 use russmd_core::terrain::{COLOURS, Inks};
 use russmd_core::theme::{Accent, Appearance, Contrast, MARKER, Status, ThemeTokens};
@@ -26,6 +27,21 @@ pub const SERIF: &str = ".AppleSystemUIFontSerif";
 pub const SANS: &str = ".SystemUIFont";
 /// The system monospace, SF Mono.
 pub const MONO: &str = ".AppleSystemUIFontMonospaced";
+
+/// What the lines behind an empty sheet are painted with.
+pub struct Backdrop {
+    variant: Variant,
+    line: f32,
+    /// The glow from the left of the sheet and from its right.
+    pub glows: [Hsla; 2],
+}
+
+impl Backdrop {
+    /// The colour of a line this far across the sheet, from 0 to 1.
+    pub fn line(&self, across: f32) -> Hsla {
+        shade(self.variant.ink(across), self.line)
+    }
+}
 
 /// How a note's text is set, as Settings → Editor has it: the family of its body, its
 /// size, and how wide its column may grow (the plan, section 4; the design document,
@@ -298,6 +314,21 @@ impl Palette {
             .position(|other| *other == row)
             .and_then(|index| self.sidebar_rows[index])
             .map_or(self.accent, |colour| self.folder_colour(colour))
+    }
+
+    /// The colours of the lines behind an empty sheet, as faint as they are to be.
+    pub fn backdrop(&self, variant: Variant) -> Backdrop {
+        let appearance = if self.dark {
+            Appearance::Dark
+        } else {
+            Appearance::Light
+        };
+        let (line, glow) = if self.dark { (0.3, 0.22) } else { (0.26, 0.17) };
+        Backdrop {
+            variant,
+            line,
+            glows: variant.glows(appearance).map(|colour| shade(colour, glow)),
+        }
     }
 
     /// The icon of a row of the sidebar with no colour of its own.

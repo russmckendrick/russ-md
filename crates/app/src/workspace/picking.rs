@@ -9,12 +9,14 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    Context, IntoElement, ParentElement, Styled, Window, component::input::SelectAll, div, px,
+    ClickEvent, Context, InteractiveElement, IntoElement, ListState, ParentElement,
+    StatefulInteractiveElement, Styled, Window, component::input::SelectAll, div, px,
 };
 
 use super::{Selection, SheetState, Workspace};
 use crate::actions::{
-    ExtendSelection, ExtendSelectionDown, ExtendSelectionUp, SelectOneNote, ToggleNoteSelected,
+    DeselectNote, ExtendSelection, ExtendSelectionDown, ExtendSelectionUp, SelectOneNote,
+    ToggleNoteSelected,
 };
 use crate::theme::Palette;
 
@@ -226,7 +228,7 @@ impl Workspace {
         self.pick(listed.into_iter().collect(), at.clone(), at, window, cx);
     }
 
-    /// `esc` in the list: back to one note.
+    /// `esc` in the list: back to one note, and then to none.
     pub(super) fn select_one_note(
         &mut self,
         _: &SelectOneNote,
@@ -235,8 +237,41 @@ impl Workspace {
     ) {
         match self.picked.lead.clone() {
             Some(lead) => self.pick(HashSet::from([lead]), None, None, window, cx),
+            None if self.search.is_none() && self.has_note_selected() => {
+                self.deselect_note(&DeselectNote, window, cx);
+            }
             None => cx.propagate(),
         }
+    }
+
+    /// Whether the list has something selected, a note, a day or something in the Trash.
+    pub(super) fn has_note_selected(&self) -> bool {
+        !self.alone
+            && self.outside.is_none()
+            && (self.open.is_some()
+                || self.day.is_some()
+                || !self.picked.notes.is_empty()
+                || matches!(self.sheet, SheetState::Trashed))
+    }
+
+    /// Selects nothing. The sheet goes back to what the place has without a note: the
+    /// calendar of the daily notes under Today, the page of the Todo, Explore and Links
+    /// views, and otherwise an empty sheet.
+    pub(super) fn deselect_note(
+        &mut self,
+        _: &DeselectNote,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.selection == Selection::Today {
+            self.show_days_page(window, cx);
+            return;
+        }
+        self.leave_trash();
+        self.forget_picked();
+        self.day = None;
+        self.going_to = None;
+        self.close_note(window, cx);
     }
 
     /// Selected notes have new paths.
@@ -287,6 +322,41 @@ impl Workspace {
                     .child(format!("{} notes selected", self.picked.notes.len())),
             )
             .child("Move, pin, duplicate or delete them together")
+    }
+}
+
+/// The rows of the note list, where a click below the last of them selects nothing.
+pub(super) fn with_room_below(
+    rows: impl IntoElement,
+    state: ListState,
+    count: usize,
+) -> impl IntoElement {
+    div()
+        .id("note-rows")
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(rows)
+        .on_click(move |event, window, cx| {
+            let last = count
+                .checked_sub(1)
+                .and_then(|at| state.bounds_for_item(at));
+            if last.is_some_and(|last| event.position().y > last.bottom()) {
+                deselect(event, window, cx);
+            }
+        })
+}
+
+/// The room under a list that is not a long one.
+pub(super) fn room_below() -> impl IntoElement {
+    div().id("room-below").flex_1().on_click(deselect)
+}
+
+fn deselect(event: &ClickEvent, window: &mut Window, cx: &mut gpui_kit::App) {
+    let held = event.modifiers();
+    if !held.platform && !held.shift {
+        window.dispatch_action(Box::new(DeselectNote), cx);
     }
 }
 

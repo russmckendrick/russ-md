@@ -363,6 +363,12 @@ In the note list, `⌘`-click notes to add them to the selection or take them ou
 
 The sheet then says how many are selected. Dragging any of them, right-clicking any of them, `⌘⌫` and **File → Pin Note** act on all of them. `esc` goes back to one note. Search results and the Trash are gone through one at a time.
 
+## Selecting no note
+
+To put a note away, press `esc` in the note list or `⇧⌘A` from anywhere. You can also click the space below the last note, or right-click the note and choose **Deselect**. What you have typed is saved first.
+
+You are then back at the place you were in: the calendar under **Today**, the page under **Todo**, **Links** and **Explore**, and an empty sheet everywhere else.
+
 ## Undoing a change to notes
 
 `⌘Z` takes back the last move, rename, duplicate or move to the Trash, of a note, several notes or a folder. `⇧⌘Z` does it again. The **Edit** menu says what it would take back, such as **Undo Move**.

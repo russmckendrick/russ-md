@@ -14,6 +14,7 @@
 
 mod alone;
 mod asked;
+mod backdrop;
 mod cloud;
 mod columns;
 mod customise;
@@ -88,10 +89,10 @@ use russmd_core::watch::{self, FolderWatcher};
 
 use self::keyboard::Focused;
 use crate::actions::{
-    CancelName, ExploreOpenNote, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewFolder,
-    NewTableRow, NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes,
-    SetNoteMode, SetSidebarColour, ShowAllNotes, ShowFolder, ShowInbox, ShowLinks, ShowTag,
-    ShowToday, ShowTodo, ToggleFolder, ToggleFoldersSection, ToggleNoteSelected,
+    CancelName, DeselectNote, ExploreOpenNote, ExtendSelection, FindInNote, MoveFolder, MoveNotes,
+    NewFolder, NewTableRow, NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell,
+    SearchNotes, SetNoteMode, SetSidebarColour, ShowAllNotes, ShowFolder, ShowInbox, ShowLinks,
+    ShowTag, ShowToday, ShowTodo, ToggleFolder, ToggleFoldersSection, ToggleNoteSelected,
     ToggleSearchesSection, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
@@ -480,6 +481,7 @@ pub struct Workspace {
     days: days::Days,
     /// The Explore page: the map of the notes, and where each is drawn.
     explorer: explore::Explorer,
+    backdrop: backdrop::Backdrop,
     saved: saved::Saved,
     /// Takes Copied off a code block's button when its moment is over.
     copied: Option<gpui_kit::Task<()>>,
@@ -795,6 +797,7 @@ impl Workspace {
             todos: todos::Todos::new(window, cx),
             days: days::Days::default(),
             explorer: explore::Explorer::new(cx),
+            backdrop: backdrop::Backdrop::default(),
             saved: saved::Saved::new(cx),
             copied: None,
             read: None,
@@ -2055,7 +2058,7 @@ impl Workspace {
                 .children(self.scanned.then_some("No notes"))
                 .into_any_element()
         } else {
-            list(
+            let rows = list(
                 self.list.clone(),
                 cx.processor({
                     let palette = palette.clone();
@@ -2068,8 +2071,8 @@ impl Workspace {
                 }),
             )
             .flex_1()
-            .min_h_0()
-            .into_any_element()
+            .min_h_0();
+            picking::with_room_below(rows, self.list.clone(), self.rows.len()).into_any_element()
         };
 
         let header = self.render_list_header(palette, window, cx);
@@ -2294,7 +2297,14 @@ impl Workspace {
                 let note = note.rel.clone();
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     let notes = this.selected_with(&note);
-                    menus::show(this.note_menu(&notes, cx), event.position, window, cx);
+                    let mut entries = this.note_menu(&notes, cx);
+                    if this.selected_notes() == notes {
+                        // Before Move to Trash, which stays the last.
+                        let at = entries.len().saturating_sub(2);
+                        let deselect = Entry::item("Deselect", DeselectNote);
+                        entries.splice(at..at, [Entry::Separator, deselect]);
+                    }
+                    menus::show(entries, event.position, window, cx);
                 })
             })
             .on_click(move |event, window, cx| {
@@ -2908,6 +2918,7 @@ impl Workspace {
             .bg(palette.bg)
             .relative()
             .text_color(palette.fg)
+            .children(self.render_backdrop(palette))
             .child(self.render_note_header(frame, palette, window, cx))
             .children(self.render_callouts(palette))
             .child(
@@ -3274,6 +3285,7 @@ impl Render for Workspace {
         self.settle_read_scroll(window, cx);
         self.advance_tick(window, cx);
         self.refresh_past(window, cx);
+        self.advance_backdrop(window, cx);
         self.todos
             .advance(matches!(self.sheet, SheetState::Todo), window);
         let mut context = KeyContext::default();
@@ -3301,6 +3313,11 @@ impl Render for Workspace {
         let root = match redo {
             Some(_) => root.on_action(cx.listener(Self::redo_filing)),
             None => root,
+        };
+        let root = if self.has_note_selected() {
+            root.on_action(cx.listener(Self::deselect_note))
+        } else {
+            root
         };
         #[cfg(feature = "driver")]
         let root = root

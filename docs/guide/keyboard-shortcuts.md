@@ -59,6 +59,7 @@ These are the keys you start with. You can change any of them in **Settings → 
 | `⌘G` | Next match | **Edit → Find Next** |
 | `⇧⌘G` | Previous match | **Edit → Find Previous** |
 | `⌥↩` | Follow the link at the caret. `⌘`-click on a link does the same | **Go → Follow Link** |
+| `⇧⌘A` | Put the open note away and select none | **Edit → Deselect Note** |
 | `⌘T` | Go to today's note | **Go → Today** |
 | `⌥⌘←` | Go to the day before | **Go → Previous Day** |
 | `⌥⌘→` | Go to the day after | **Go → Next Day** |
@@ -82,7 +83,7 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | Letters | Go to the row whose name begins with what you type |
 | `⇧↓` and `⇧↑` | In the note list, select the next or previous note as well |
 | `⌘A` | In the note list, select every note |
-| `esc` | Go back to one selected note |
+| `esc` | Go back to one selected note, and press again to select none |
 | `⌘⌫` | Move the open or selected notes to the Trash |
 | `⌘Z` | Undo the last move, rename, duplicate or move to the Trash |
 | `⇧⌘Z` | Redo it |

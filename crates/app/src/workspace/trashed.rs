@@ -684,6 +684,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .children(rows)
+                .child(super::picking::room_below())
                 .into_any_element()
         };
 

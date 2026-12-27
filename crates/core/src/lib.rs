@@ -58,6 +58,7 @@ pub mod colour;
 pub mod command;
 pub mod compare;
 pub mod compared;
+pub mod contours;
 pub mod daily;
 pub mod dates;
 pub mod day;

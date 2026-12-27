@@ -328,8 +328,11 @@ actions!(
         ExtendSelectionDown,
         /// Select the note above as well: `⇧↑`.
         ExtendSelectionUp,
-        /// Go back to one selected note.
+        /// Go back to one selected note, and from one to none: `esc` in the note list. It is
+        /// not `DeselectNote`, for the reason given at `BackToDays`.
         SelectOneNote,
+        /// Select no note, which leaves the sheet to the view there is without one.
+        DeselectNote,
         /// List what is in the Trash.
         ShowTrash,
         /// Show every checkbox item in the notes on one page, the Todo view (the plan,
@@ -2417,6 +2420,7 @@ pub fn register(cx: &mut App) {
         ),
         KeyBinding::new("cmd-a", SelectAll, Some(workspace::COLUMN_CONTEXT)),
         KeyBinding::new("escape", SelectOneNote, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("cmd-shift-a", DeselectNote, Some(workspace::KEY_CONTEXT)),
         // In a text field or the editor these are its own, and about its text.
         KeyBinding::new("cmd-z", Undo, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-z", Redo, Some(workspace::KEY_CONTEXT)),
@@ -2529,6 +2533,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Use My Version", Box::new(UseMyVersion)),
         ("Clear This Note’s History…", Box::new(ClearNoteHistory)),
         ("Clear the History of Every Note…", Box::new(ClearHistory)),
+        ("Deselect Note", Box::new(DeselectNote)),
         ("Go to Sidebar", Box::new(FocusSidebar)),
         ("Go to Note List", Box::new(FocusNoteList)),
         ("Go to Note", Box::new(FocusNote)),

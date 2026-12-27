@@ -5,6 +5,8 @@ What has changed on `main` since the last release. A change that a user of the a
 ## New
 
 - The icons at the top of the sidebar can have colours of your choosing. Right-click **Today**, **All notes**, **Inbox**, **Todo**, **Links** or **Explore** and pick from **Icon Colour**, or use **Sidebar icons** in Settings → Appearance. The terminal version uses the same colours.
+- You can select no note. Press `esc` in the note list or `⇧⌘A` from anywhere, click below the last note, or right-click the note and choose **Deselect**. Under Today that takes you to the calendar, and in Todo, Links and Explore to their page.
+- With no note selected, the sheet has the lines from the top of russ.md behind it, faint and moving slowly. They stay still with Reduce Motion on, and are left out with Increase Contrast on.
 
 ## Changed
 

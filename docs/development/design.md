@@ -418,6 +418,8 @@ The screen values above describe the Pro window. Printed pages and exported file
 
 **Several notes selected.** Each has the selected-note tint. Rows that touch are one shape: the corners between them are square and the hairline stays. The keyboard's ring is on one row only, the last the selection was taken to. The sheet says "3 notes selected" at 20 points in the serif, in the secondary colour, over a line in `muted`, and the header above it is empty. The chip under a drag says "3 notes".
 
+**No note selected.** `esc` in the list, `⇧⌘A`, **Deselect** in the note's menu and a click below the last row. No row is tinted, and the sheet has what its place has without a note (section 7.9).
+
 **Renaming.** A field takes the place of the title in the row: the title's own type, the sheet colour behind it, radius 5, the ring of section 8, drawn 5 past the text on each side so that the text does not move.
 
 **The pinned group.** Drawn for milestone 8 of the plan, which asked for it to be drawn before it was built. The drawing was made by the session that built it and had not been shown to the user when it was built; it is a proposal until they have seen it.
@@ -551,8 +553,14 @@ These are not in the mockup. They follow the same rules and are drawn when their
 | Image address bar | Not in the first list. Built in milestone 6 as the find bar's twin; see below |
 | Settings | Built in milestone 1 and specified in section 7.10 |
 | Conflicts and failures | Callouts, specified in section 7.11. Until 19 December 2026 this was a strip across the sheet in the accent wash with plain text and text buttons |
-| Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. The first was built in milestone 4, for a day with no note: "No note for Sunday 20 December 2026" and, 14 to its right, "↩ Start it", all in 13-point `muted`. "↩ Start it" is a button as well as a key, and turns to the secondary text colour under the pointer |
+| Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut, over the contour lines of russ.md (see below). No other illustrations. The first was built in milestone 4, for a day with no note: "No note for Sunday 20 December 2026" and, 14 to its right, "↩ Start it", all in 13-point `muted`. "↩ Start it" is a button as well as a key, and turns to the secondary text colour under the pointer |
 | Context menus and menus | Native macOS menus |
+
+**The lines behind an empty sheet.** Asked for by the user on 27 December 2026: "the banners from the website with subtle movement etc etc keep it faint too". They are behind "No note selected" and its like, a day with no note, and "3 notes selected". A message that something went wrong has none.
+
+- Forty lines a point wide, from the website's two curves, over the whole sheet with the header on top. The ink is 26% on a light sheet and 30% on a dark one at the edges and 42% of that in the middle, where the words are. The website's two glows come in from the left and the right at 17% and 22%.
+- The colours are the website's three sets, and a place always has the same one: Inbox has the green, the Trash the violet, All notes the blue, and a folder or a tag one that goes by its name. They are fixed, as the map's are (section 5.7), and do not follow the accent. `Palette::backdrop` gives them.
+- They sway as the website's do (section 9). With Increase Contrast on they are left out, because words are all that should be on the sheet then.
 
 As built in milestone 5:
 
@@ -1007,7 +1015,7 @@ Added on 25 December 2026 (the plan, decision 67 and section 3.7). A heading tha
 
 ## 9. Motion
 
-Movement indicates what changed. The one exception is the ground of the Explore page, whose lines sway slowly while the window is in front (section 7.22), as the user asked. Reduce Motion keeps it still.
+Movement indicates what changed. There are two exceptions, both asked for by the user: the ground of the Explore page (section 7.22) and the lines behind an empty sheet (section 7.9) sway slowly while the window is in front. Reduce Motion keeps both still.
 
 | Change | Motion |
 |--------|--------|
@@ -1023,6 +1031,7 @@ Movement indicates what changed. The one exception is the ground of the Explore 
 | Explore, choosing a note | The map eases in over about half a second as the other notes fade. The lines are traced in the direction of the links for 540 ms, and the halo swells once in 580 ms. With Reduce Motion it is all in place at once |
 | Explore, zooming | Eases to where it is going. A pinch or a drag moves the map with the hand. With Reduce Motion both, and the notes, are in place at once |
 | Explore, the ground | A new ground fades in over 220 ms. Its lines sway (section 7.22) |
+| An empty sheet | The lines fade in over 600 ms and begin to sway from rest over three seconds: a tilt and a lift over 16 seconds, and a wave along them over 13. No line goes more than 12 points in a second |
 | Going to a place from the overlay | The note glides there in 340 ms |
 | An image that plays | As the file has it, while its window is in use. With Reduce Motion it is a still picture |
 
