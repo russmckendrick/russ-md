@@ -25,6 +25,7 @@ mod first_run;
 mod folder_choice;
 mod folders;
 mod folds;
+mod headless;
 mod hotkeys;
 mod import_window;
 #[cfg(feature = "driver")]
@@ -33,6 +34,7 @@ mod keeping;
 mod layout;
 mod login_item;
 mod main_window;
+mod making;
 mod menu_bar;
 mod menus;
 mod motion;
@@ -89,6 +91,8 @@ Options for development and testing. None of them is saved.
   --no-hotkeys           Leave the system-wide shortcuts alone
   --clients-home <folder>  Look for AI clients' configuration under this folder, in
                          place of your home folder
+  --export               Make the export that standard input asks for, and stop. The
+                         terminal version uses it
   --help                 Show this text
 ";
 
@@ -155,6 +159,10 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
 }
 
 fn main() -> ExitCode {
+    // Before anything of the app's own is read or written.
+    if std::env::args().nth(1).as_deref() == Some(russmd_core::exporting::FLAG) {
+        return headless::export();
+    }
     let launch = match parse_arguments(std::env::args().skip(1)) {
         Ok(launch) if launch.help => {
             print!("{USAGE}");

@@ -74,6 +74,7 @@ pub mod emoji;
 pub mod error;
 pub mod explore;
 pub mod export;
+pub mod exporting;
 pub mod fetch;
 pub mod file_text;
 pub mod filing;

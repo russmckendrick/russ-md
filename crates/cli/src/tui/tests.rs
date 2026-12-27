@@ -7,6 +7,7 @@ mod calendar;
 mod cards;
 mod drawing;
 mod dressing;
+mod exporting;
 mod files;
 mod filing;
 mod finding;

@@ -93,13 +93,13 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `←` and `→`, or `h` and `l` | Go to another column. In the sidebar, `→` opens a folder or tag that has others in it and `←` closes it |
 | `↑` and `↓`, or `j` and `k` | Move, or scroll the note |
 | `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
-| `tab` and `⇧tab` | In a note, go to the next link, box or heading, or the one before. After the last, and in the other columns, go to the next column, or into note info if it is open |
+| `tab` and `⇧tab` | In a note, go to the next link, box, heading, block of code, diagram or image, or the one before. After the last, and in the other columns, go to the next column, or into note info if it is open |
 | `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
 | `⌃F` | [Find in the note](#finding-in-a-note) you are reading or writing in, and replace what you find |
 | `a`, `t`, `n` | Add an entry, a todo or a note. The note goes in the folder you are in, or the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
 | `N` | Make a note [from a template](writing-notes.md#templates), yours or a ready-made one, in the folder you are in or the Inbox. **New Template** and **Save as Template**, for the note you are on, are at the foot of the box |
-| `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like |
-| `↩` | Go to the note. In the note, follow the link you have gone to |
+| `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like. On a link or a card in a note, its address is there already |
+| `↩` | Go to the note. In the note, follow the link you have gone to, copy the code, or [save the diagram or image](#exporting) |
 | `esc` | Go back: to the note you followed a link from, then to the list. From a daily note, go to the [calendar](#the-calendars) first. In the list, choose nothing: the note goes, and any key that moves brings it back |
 | `space` | Tick a todo, in the list or in a note, or [fold the heading](#folding-headings) you have gone to. Otherwise read on in the note, or open a folder in the sidebar |
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
@@ -185,9 +185,17 @@ In the **History** tab, press `↩` on a change to see the lines it added and to
 
 If a note has a [conflict copy](how-notes-are-kept.md#when-something-else-changes-a-note), press `.` on the copy and choose **Compare with Original**. `n` keeps the note as it is and `m` puts your version in it. The copy goes to the Trash either way.
 
+### Exporting
+
+Press `.` on a note and choose **Export as Web Page…** or **Export as PDF…**. The foot shows where the file will go, in Downloads to begin with. Change the folder or the name if you like, and press `↩`. If a file of that name is there already, you are asked before it is replaced.
+
+The file is the same as one [exported from the app](reading-and-exporting.md#exporting), which makes it for you in the background. The foot says where it is and what could not be included, and **Show Last Export in Finder**, under `:`, finds it. With **Export in the current theme** on, it is in the theme of the terminal version.
+
+Press `tab` in a note to go to a block of code, a diagram or an image. `↩` copies the code, or saves the diagram or the image as a file.
+
 ### Renaming, moving and deleting
 
-Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
+Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions**, **Export as Web Page…**, **Export as PDF…** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
 
 - **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
 - **Move To** lists your folders. Type a few letters to find one.

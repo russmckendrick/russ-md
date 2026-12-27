@@ -43,7 +43,7 @@ const LINE: f32 = 18.;
 /// The most of a picture that goes in one escape code.
 const CHUNK: usize = 4096;
 /// The font diagrams are labelled in, as in the app.
-const FONT: &str = "Helvetica Neue";
+const FONT: &str = crate::look::DIAGRAM_FONT;
 /// The largest file that is read as an SVG.
 const LARGEST_SVG: u64 = 10 * 1024 * 1024;
 

@@ -1304,6 +1304,14 @@ Decision 52. `russmd` is a command that adds to the notes and reads them, and wi
   - The app follows the file for the shortcuts, the text of PDFs and images and the menu bar icon too, which it took from its own window only.
   - Another notes folder opens the whole of the terminal version again, in that folder and still in Settings.
   - A run with `--data-dir`, and any debug build, has the configuration of the assistants in its data folder or under `--clients-home`, as the app has, so that a look at sample notes never touches the real one.
+- **Exporting** (decision 90). The app's own program makes the file, so that a page is the same whichever of the two is asked. A web page needs the app's grammars and its previews, and a PDF needs WebKit, which the `russmd` command would otherwise load each time it starts.
+  - `russmd --export`, for the terminal version only, reads an `Order` as JSON on standard input (`core::exporting`: the note, its text, the theme in use, and where the file goes) and answers on standard output with what was left out or why it failed. It opens no window and has no icon in the Dock.
+  - `making` in the app is what both ways share: the page, the print and the move into place. The window's commands ask with the save panel and `headless` does as it was told.
+  - The program is looked for beside `russmd-cli`, where it is in the bundle and in `target/debug`, following the link that installs the command. When it is not there the foot says so, and nothing is made.
+  - It runs on a thread of its own in the terminal version, so that what is written in the notes does not wait for it. One PDF is made at a time, as in the app.
+  - "Export in the current theme" is the terminal's theme when the terminal version asks.
+  - A diagram is drawn as SVG by the terminal version itself and an image is copied. Neither needs the app.
+  - A file that is there is replaced only after a question. It is looked for again by the program that writes the file, in case one came in between.
 
 **AI access.** The command acts as the user, as `cat` and a text editor do, and so the access level and the private folders of section 3.10 do not apply to it. An assistant that can run commands on the Mac could use it, as it could already read the files. Settings → AI access and the guide say so. The limits hold for what they were made for: an assistant that reaches the notes through `russmd-mcp`.
 
@@ -1790,6 +1798,7 @@ russ-md/
 │   │   ├── fetch          fetching one image from its address, with the system's loader (built)
 │   │   ├── file_text      what the PDFs and pictures in the notes say: which to read, having macOS read them, keeping it in the caches (built; not used yet, section 3.34)
 │   │   ├── export         a note as one self-contained web page, which is also what a PDF is printed from (built)
+│   │   ├── exporting      what an export is called, what was left out of it, and how the terminal version asks the app for one (built)
 │   │   ├── paper          a printed PDF given the theme's paper colour on every page, with its links kept (built)
 │   │   ├── access         what an assistant may reach: the three levels, the notes-folder boundary, private folders (built)
 │   │   ├── passage        a note's text as an assistant works on it: its version, lines, sections, tasks, adding and exact replacement (built)
@@ -1890,6 +1899,8 @@ russ-md/
 │       │   ├── images     pasting, dropping and adding an image by its address, and the address bar (built)
 │       │   ├── updating   the update row at the foot of the sidebar (built)
 │       │   └── exporting  the two export commands: the save panel, making the file, saying where it is; Copy on drawn code, and Save on a diagram and an image (built)
+│       ├── making         making an exported file, for the window and for the terminal version (built)
+│       ├── headless       `russmd --export`: an export with no window, which the terminal version asks for (built)
 │       ├── callout        the card that says a save failed or a note changed underneath (built)
 │       ├── notices        what is not about the open note: macOS notifications and the system's alert (built)
 │       ├── updates        looking for, downloading and installing an update, off the main thread (built)
@@ -2040,7 +2051,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 22 | **Text in PDFs and pictures** (planned 25 December 2026, asked for by the user that day; parts 22a, 22b and 22c built, the last not; decision 71; section 3.34; its parts are below the table) | M | A note found by the words in the PDFs and pictures it shows, read by macOS on this Mac, in the app, `russmd search` and `search_notes`. |
 | 23 | **Mac interface refresh** ([parts 23a to 23k](pro.md), decision 75) | L | Built through 23k. See the linked verification record for outstanding checks. |
 | 24 | **Tidying, notes and care** (asked for by the user on 27 December 2026; decisions 82 to 88) | L | Colours for the sidebar's icons, selecting no note, lines behind an empty sheet, templates by sight, Highlight in a saved page, a bar over selected text, a list after a slash and the assistants' changes as a calendar, in the app and the terminal version, with [a guide to the interface](ux.md) that both were made to follow. |
-| 25 | **The terminal version, level with the app** (agreed with the user on 27 December 2026; decision 90) | L | In twelve parts, each of which runs. Built: 25a, notes and the Trash, with the menu of a note and the list of commands; 25b, tags; 25c, folders and collections; 25d, the order of a list, several notes at once and kept searches; 25e, writing: what is offered while something is typed, finding and replacing, spelling, tables, images and files, and folding; 25f, note info, with earlier versions and the two sides of a conflict; 25g, saved links, with their details, dead link checks, reading and highlights; 25h, the calendars of the daily notes and of Todo; and 25i, Settings. To come: 25j export, 25k Explore, and 25l importing, files outside the notes folder and the diagram editor. What is missing is listed in [the guide](ux.md#what-it-does-not-have-yet). |
+| 25 | **The terminal version, level with the app** (agreed with the user on 27 December 2026; decision 90) | L | In twelve parts, each of which runs. Built: 25a, notes and the Trash, with the menu of a note and the list of commands; 25b, tags; 25c, folders and collections; 25d, the order of a list, several notes at once and kept searches; 25e, writing: what is offered while something is typed, finding and replacing, spelling, tables, images and files, and folding; 25f, note info, with earlier versions and the two sides of a conflict; 25g, saved links, with their details, dead link checks, reading and highlights; 25h, the calendars of the daily notes and of Todo; 25i, Settings; and 25j, exporting a note as a web page or a PDF, with Copy on code and Save on diagrams and images. To come: 25k Explore, and 25l importing, files outside the notes folder and the diagram editor. What is missing is listed in [the guide](ux.md#what-it-does-not-have-yet). |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 

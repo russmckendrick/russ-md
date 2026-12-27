@@ -5,12 +5,17 @@
 //! a background they know nothing of, and so use the terminal's own named colours. With
 //! no colour, bold, underline and reverse carry the meaning.
 
+use std::path::Path;
+
 use ratatui::style::{Color, Modifier, Style};
 use russmd_core::callout::Callout;
 use russmd_core::colour::{Rgb, Rgba};
 use russmd_core::markdown::colour::Colour;
 use russmd_core::settings::{Settings, SidebarRow};
 use russmd_core::theme::{self, Accent, Appearance, Highlight, ThemeTokens, Themes};
+
+/// What the words of a diagram are in, as in the app.
+pub const DIAGRAM_FONT: &str = "Helvetica Neue";
 
 /// How much of a callout's colour is behind it.
 const CARD: f32 = 0.09;
@@ -26,6 +31,32 @@ pub enum Depth {
     /// The 256 of the xterm palette.
     Indexed,
     Full,
+}
+
+/// The name of the theme that the terminal version is in.
+pub fn theme_in_use(settings: &Settings, data_dir: &Path) -> String {
+    in_use(
+        settings,
+        &Themes::with_folder(&theme::themes_folder(data_dir)),
+    )
+}
+
+fn in_use(settings: &Settings, themes: &Themes) -> String {
+    let system = if settings.terminal_follows_app && settings.follow_system {
+        system_appearance()
+    } else {
+        Appearance::Light
+    };
+    settings.terminal_theme_in_use(themes, system).id.clone()
+}
+
+/// Its colours, with those that are chosen besides.
+pub fn tokens_in_use(settings: &Settings, data_dir: &Path) -> ThemeTokens {
+    let themes = Themes::with_folder(&theme::themes_folder(data_dir));
+    themes
+        .tokens(&in_use(settings, &themes), settings.accent)
+        .unwrap_or_else(|| ThemeTokens::pro_light(settings.accent))
+        .with_highlight(settings.highlight)
 }
 
 #[derive(Clone, Debug)]
@@ -158,25 +189,12 @@ fn system_appearance() -> Appearance {
 
 impl Look {
     /// The theme chosen for the terminal in Settings.
-    pub fn of_settings(settings: &Settings, data_dir: &std::path::Path) -> Look {
+    pub fn of_settings(settings: &Settings, data_dir: &Path) -> Look {
         let depth = Depth::of_terminal();
         if depth == Depth::None {
             return Look::plain();
         }
-        let themes = Themes::with_folder(&theme::themes_folder(data_dir));
-        let system = if settings.terminal_follows_app && settings.follow_system {
-            system_appearance()
-        } else {
-            Appearance::Light
-        };
-        let id = &settings.terminal_theme_in_use(&themes, system).id;
-        match themes.tokens(id, settings.accent) {
-            Some(tokens) => {
-                let tokens = tokens.with_highlight(settings.highlight);
-                Look::theme(&tokens, depth).with_rows(settings)
-            }
-            None => Look::plain(),
-        }
+        Look::theme(&tokens_in_use(settings, data_dir), depth).with_rows(settings)
     }
 
     pub fn theme(tokens: &ThemeTokens, depth: Depth) -> Look {

@@ -1,12 +1,8 @@
 //! Exporting the open note as a web page or a PDF (the plan, section 3.7; the design
 //! document, section 11).
 //!
-//! Both start the same way. The note as it stands in the editor, saved or not, is
-//! written as one web page that stands alone by `core::export`, off the main thread: its
-//! images are read into it and its diagrams drawn into it. The web page export saves
-//! that page. The PDF export hands it to the system's web view to print to a file
-//! (`crate::pdf`), in the app's cache, gives each page the theme's paper colour
-//! (`core::paper`), and moves the finished file to where it was asked for.
+//! `crate::making` makes the file, from the note as it stands in the editor, saved or not.
+//! What is here asks where it is to go and says what became of it.
 //!
 //! The export is in Pro Light unless the setting says to use the theme in use. The
 //! app asks where to save with the system's save panel. A driver build with
@@ -18,15 +14,14 @@ use std::time::Duration;
 
 use gpui_kit::{AppContext, ClipboardItem, Context, Window};
 use russmd_core::colour::Rgb;
-use russmd_core::dates::{self, Date};
 use russmd_core::embed::Embeds;
-use russmd_core::export::{self, Highlighter, Options, Page};
+use russmd_core::exporting::{Kind, LeftOut, stem};
 use russmd_core::theme::ThemeTokens;
-use russmd_core::{Error, emoji, fs, lang, locations, note, paper};
+use russmd_core::{Error, fs, lang, locations, note};
 
 use super::{SheetState, Workspace};
 use crate::actions::{CopyCode, ExportHtml, ExportPdf, PrintNote, SaveDiagram, SaveImage};
-use crate::code_tokens::KitHighlighter;
+use crate::making::{Made, Making, ToPrint, page_of};
 use crate::notices::{self, Level};
 use crate::pdf::{self, Progress};
 use crate::reader::{COPIED_FOR, Copied, Diagrams};
@@ -34,30 +29,6 @@ use crate::session::Session;
 
 /// How often a PDF being printed is asked how it is getting on.
 const PRINT_POLL: Duration = Duration::from_millis(100);
-
-/// What a note is exported as.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Html,
-    Pdf,
-}
-
-impl Kind {
-    fn extension(self) -> &'static str {
-        match self {
-            Kind::Html => "html",
-            Kind::Pdf => "pdf",
-        }
-    }
-
-    /// As in "exported as a ...".
-    fn noun(self) -> &'static str {
-        match self {
-            Kind::Html => lang::exporting::web_page(),
-            Kind::Pdf => lang::common::pdf(),
-        }
-    }
-}
 
 /// One export, from the moment it is asked for.
 struct Export {
@@ -70,85 +41,6 @@ struct Export {
     /// Its text, as the editor has it.
     text: String,
     title: String,
-}
-
-/// `path` with the extension of `kind`, and whether that is the name as it was given. A
-/// name typed without the extension is given it; one that already has it is left alone.
-fn with_extension(path: PathBuf, kind: Kind) -> (PathBuf, bool) {
-    let has_it = path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case(kind.extension()));
-    if has_it {
-        return (path, true);
-    }
-    let mut name = path.clone().into_os_string();
-    name.push(".");
-    name.push(kind.extension());
-    (PathBuf::from(name), false)
-}
-
-/// What an export could not carry, as the parts of a callout's sentence. Empty when
-/// everything went in.
-fn left_out(page: &Page) -> Vec<String> {
-    let mut parts = Vec::new();
-    if !page.missing_images.is_empty() {
-        parts.push(lang::exporting::images_could_not_be_read_and(
-            page.missing_images.len(),
-        ));
-    }
-    if !page.remote_images.is_empty() {
-        parts.push(lang::exporting::images_on_the_web_were_not(
-            page.remote_images.len(),
-        ));
-    }
-    if page.failed_diagrams > 0 {
-        parts.push(lang::exporting::diagrams_could_not_be_drawn_and(
-            page.failed_diagrams,
-        ));
-    }
-    if page.failed_maths > 0 {
-        parts.push(lang::exporting::formulas_could_not_be_read_and(
-            page.failed_maths,
-        ));
-    }
-    parts
-}
-
-/// The day the note's file was last changed.
-fn changed_on(path: &Path) -> Option<Date> {
-    let changed = std::fs::metadata(path).ok()?.modified().ok()?;
-    dates::local(changed).map(|time| time.date)
-}
-
-/// The note as a web page that stands alone, or the page a PDF or a printer is given.
-fn page_of(
-    text: &str,
-    embeds: Embeds,
-    tokens: &ThemeTokens,
-    root: &Path,
-    rel: &Path,
-    title: &str,
-    on_paper: bool,
-) -> Page {
-    let kit = KitHighlighter::new();
-    let highlighter: &dyn Highlighter = match &kit {
-        Some(kit) => kit,
-        None => &export::Plain,
-    };
-    export::html(
-        text,
-        &Options {
-            tokens,
-            root,
-            rel,
-            title,
-            changed: changed_on(&root.join(rel)),
-            highlighter,
-            embeds,
-            previews: &crate::preview::System,
-            on_paper,
-        },
-    )
 }
 
 impl Workspace {
@@ -450,19 +342,14 @@ impl Workspace {
             return;
         };
         let text = self.editor.read(cx).value().to_string();
-        let stem = rel
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_else(|| lang::common::note_label().to_owned());
+        let name = kind.file_name(&rel);
         let export = Export {
             kind,
-            title: note::title(&text).unwrap_or_else(|| stem.clone()),
+            title: note::title(&text).unwrap_or_else(|| stem(&rel)),
             root,
             rel,
             text,
         };
-        let name = format!("{stem}.{}", kind.extension());
-
         #[cfg(feature = "driver")]
         if let Some(folder) = std::env::var_os("RUSSMD_DRIVER_EXPORT_DIR") {
             self.export_to(export, PathBuf::from(folder).join(name), true, window, cx);
@@ -479,7 +366,7 @@ impl Workspace {
             let answer = asked.await;
             let _ = this.update_in(cx, |this, window, cx| match answer {
                 Ok(Ok(Some(path))) => {
-                    let (path, as_given) = with_extension(path, kind);
+                    let (path, as_given) = kind.named(path);
                     this.export_to(export, path, as_given, window, cx);
                 }
                 // The panel was cancelled.
@@ -514,80 +401,37 @@ impl Workspace {
         let session = Session::global(cx);
         let tokens = session.export_tokens(cx.window_appearance());
         let cache = session.cache_dir.join("exports");
-        // The colours of a PDF's pages and of what is at their foot.
-        let paper = (tokens.bg, tokens.muted);
         self.export_folder = path.parent().map(Path::to_path_buf);
-        let Export {
+        let (kind, title) = (export.kind, export.title.clone());
+        let making = Making {
             kind,
-            root,
-            rel,
-            text,
-            title,
-        } = export;
-        let embeds = Embeds::new(self.index.clone(), &rel);
-        let destination = path.clone();
-        let page_title = title.clone();
+            root: export.root,
+            rel: export.rel,
+            text: export.text,
+            title: export.title,
+            to: path.clone(),
+            replaces: as_given,
+            tokens,
+            index: self.index.clone(),
+            cache,
+        };
         self.run_alone(
             window,
             cx,
-            move || {
-                if !as_given && destination.exists() {
-                    return Err(Error::Io {
-                        action: lang::exporting::export_to(),
-                        path: destination,
-                        source: std::io::Error::new(
-                            std::io::ErrorKind::AlreadyExists,
-                            lang::exporting::a_file_with_that_name_is(),
-                        ),
-                    });
-                }
-                let mut page = page_of(
-                    &text,
-                    embeds,
-                    &tokens,
-                    &root,
-                    &rel,
-                    &page_title,
-                    kind == Kind::Pdf,
-                );
-                match kind {
-                    Kind::Html => {
-                        fs::write_atomic(&destination, page.html.as_bytes())?;
-                        page.html.clear();
-                        Ok((page, None))
-                    }
-                    Kind::Pdf => {
-                        // The system writes the PDF a page at a time. It does that in
-                        // the cache, and the finished file is moved to the destination.
-                        std::fs::create_dir_all(&cache).map_err(|source| Error::Io {
-                            action: "create",
-                            path: cache.clone(),
-                            source,
-                        })?;
-                        let cache = std::fs::canonicalize(&cache).unwrap_or(cache);
-                        let being_made = cache.join(format!("{}.pdf", std::process::id()));
-                        let _ = std::fs::remove_file(&being_made);
-                        Ok((page, Some(being_made)))
-                    }
-                }
-            },
-            move |this, (page, being_made), window, cx| match being_made {
-                None => this.exported(kind, &path, &title, &page, cx),
-                Some(being_made) => this.print(page, being_made, path, title, paper, window, cx),
+            move || making.begin(),
+            move |this, made, window, cx| match made {
+                Made::Done(left_out) => this.exported(kind, &path, &title, &left_out, cx),
+                Made::ToPrint(to_print) => this.print(to_print, path, title, window, cx),
             },
         );
     }
 
-    /// Prints the page to a PDF at `being_made`, gives its pages the paper colour, and
-    /// moves the result to `path`.
-    #[allow(clippy::too_many_arguments)]
+    /// Has the system print the page to a PDF, and puts that at `path`.
     fn print(
         &mut self,
-        mut page: Page,
-        being_made: PathBuf,
+        mut to_print: ToPrint,
         path: PathBuf,
         title: String,
-        (paper, ink): (Rgb, Rgb),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -602,14 +446,13 @@ impl Workspace {
             );
             return;
         }
-        let mut job = match pdf::Job::start(&page.html, &being_made) {
+        let mut job = match to_print.start() {
             Ok(job) => job,
             Err(reason) => {
                 self.could_not_print(&title, &reason, cx);
                 return;
             }
         };
-        page.html.clear();
         self.printing = true;
         cx.spawn_in(window, async move |this, cx| {
             let outcome = loop {
@@ -621,37 +464,27 @@ impl Workspace {
             };
             // The web view goes before anything else is done with its file.
             drop(job);
-            let painted = being_made.with_extension("paper.pdf");
-            let finished = match outcome {
-                Progress::Failed(reason) => Err(reason),
-                _ => {
-                    let (printed, painted, to) =
-                        (being_made.clone(), painted.clone(), path.clone());
-                    let title = title.clone();
-                    cx.background_spawn(async move {
-                        paper::paint(&printed, &painted, paper, ink, &emoji::shown(&title))?;
-                        fs::move_into_place(&painted, &to)
-                    })
-                    .await
-                    .map_err(|error| {
-                        eprintln!("russmd: {error}");
-                        crate::document::sentence(&error).to_string()
-                    })
-                }
-            };
+            let left_out = to_print.left_out;
+            let finished = cx
+                .background_spawn(async move {
+                    let finished = match outcome {
+                        Progress::Failed(reason) => Err(reason),
+                        _ => to_print.finish().map_err(|error| {
+                            eprintln!("russmd: {error}");
+                            crate::document::sentence(&error).to_string()
+                        }),
+                    };
+                    to_print.tidy();
+                    finished
+                })
+                .await;
             let _ = this.update_in(cx, |this, _, cx| {
                 this.printing = false;
                 match finished {
-                    Ok(()) => this.exported(Kind::Pdf, &path, &title, &page, cx),
+                    Ok(()) => this.exported(Kind::Pdf, &path, &title, &left_out, cx),
                     Err(reason) => this.could_not_print(&title, &reason, cx),
                 }
             });
-            // What the export made on the way.
-            cx.background_spawn(async move {
-                let _ = std::fs::remove_file(&being_made);
-                let _ = std::fs::remove_file(&painted);
-            })
-            .detach();
         })
         .detach();
     }
@@ -675,82 +508,17 @@ impl Workspace {
         kind: Kind,
         path: &Path,
         title: &str,
-        page: &Page,
+        left_out: &LeftOut,
         cx: &mut Context<Self>,
     ) {
         let place = locations::display_path(path, &Session::global(cx).home);
-        let left_out = left_out(page);
-        let (warning, text) = if left_out.is_empty() {
-            (false, lang::exporting::it_is_at(&place))
-        } else {
-            (
-                true,
-                lang::exporting::it_is_at_label(&place, sentence_of(&left_out)),
-            )
-        };
+        let (warning, text) = (left_out.sentence().is_some(), left_out.told(&place));
         notices::saved(
             lang::exporting::exported_as_a(kind.noun(), title),
             text,
             path,
             warning,
             cx,
-        );
-    }
-}
-
-/// The parts joined into one sentence, without its full stop, with a capital first.
-fn sentence_of(parts: &[String]) -> String {
-    let joined = parts.join("; ");
-    let mut characters = joined.chars();
-    match characters.next() {
-        Some(first) => format!("{}{}", first.to_uppercase(), characters.as_str()),
-        None => joined,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_typed_without_its_extension_is_given_it() {
-        let html = |name: &str| with_extension(PathBuf::from(name), Kind::Html);
-        assert_eq!(html("/x/Note.html"), (PathBuf::from("/x/Note.html"), true));
-        assert_eq!(html("/x/Note.HTML"), (PathBuf::from("/x/Note.HTML"), true));
-        assert_eq!(html("/x/Note"), (PathBuf::from("/x/Note.html"), false));
-        // A full stop in the name is not an extension to be replaced.
-        assert_eq!(
-            html("/x/Plan v1.2"),
-            (PathBuf::from("/x/Plan v1.2.html"), false)
-        );
-        assert_eq!(
-            with_extension(PathBuf::from("/x/Note.html"), Kind::Pdf),
-            (PathBuf::from("/x/Note.html.pdf"), false)
-        );
-    }
-
-    #[test]
-    fn what_was_left_out_is_said_in_one_sentence() {
-        let mut page = Page {
-            html: String::new(),
-            diagrams: 2,
-            failed_diagrams: 0,
-            failed_maths: 0,
-            images: 1,
-            missing_images: Vec::new(),
-            remote_images: Vec::new(),
-        };
-        assert!(left_out(&page).is_empty());
-        page.missing_images.push("a.png".into());
-        page.remote_images = vec![
-            "https://example.com/a.png".into(),
-            "https://example.com/b.png".into(),
-        ];
-        page.failed_diagrams = 1;
-        assert_eq!(
-            sentence_of(&left_out(&page)),
-            "1 image could not be read and shows its description; 2 images on the web were \
-             not fetched and are links; 1 diagram could not be drawn and shows its source"
         );
     }
 }

@@ -296,7 +296,10 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Note info, at the bottom right of the sheet (`⇧⌘I`) | The same four tabs in the same place, from `i`. It is whole while the keyboard is in it and is its map alone when that is somewhere else, as the app's is with the pointer. `→` or `tab` from the note goes in, `tab` goes back to the note |
 | The map beside the headings, and the picture of the links | Braille dots, four rows of the map to a cell, and lines joined as a table's are |
 | A comparison on the sheet | In the place of the note, with note info out of the way of it until it is closed |
-| Callout, an alert that only tells | A line at the foot for four seconds |
+| Callout, an alert that only tells, a notification | At the foot for four seconds, or longer when it takes longer to read, in as many lines as it needs |
+| Copy on a block of code, Save on a diagram and an image | Copy and Save at the right of the bar over the code or the diagram's text. `tab` goes to them as it does to a link, and to a drawn diagram or an image itself. The foot says which it is and `↩` does it |
+| Save to Links on the card of a page | `u` on a link or a card, which begins the line for a page to save with its address |
+| The save panel | A line at the foot with the place and the name it begins with, which can be changed. A box asks before a file is replaced |
 | An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
 | The calendar of the daily notes, on the sheet with no day chosen | The same place, the third column, with the list of the days beside it. `D` opens it from anywhere, and `esc` from a day's note goes to it |
 | Todo as a calendar, and the two buttons for it | The page, in the place of the list and the note, and `D` on Todo for the one or the other. The todo that is gone to has the page until `esc` |
@@ -317,6 +320,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **What is done to a note** has the app's keys as near as a terminal has them: `r` Rename, `⌫` Move to Trash, `⌃Z` and `⌃Y` undo and redo. `⌫` deletes only from the list. In a note it goes back, as it did before, and there the menu deletes.
 - **`#` is the tags of a note,** in a box that ticks those it has. Choosing one puts it on or takes it off and closes the box, as a menu does.
 - **A name is changed at the foot,** with the old one there to be changed. `↩` keeps it and `esc` does not.
+- **What is saved outside the notes begins in Downloads,** and after that in the folder of the last one in the same run, as in the app. A folder is as good as a name in it. Show Last Export in Finder, behind `:`, is the button of the app's notification.
 - **A folder is named before it is made,** at the foot, as a note is. It is then the one that is chosen, with those it is in open.
 - **A menu of a folder is about that folder,** wherever the page is: New Note there makes one in it.
 - **Selected notes stay selected while the arrows move,** which they do not in the app, because `x` has no pointer to choose the next one with. The tint is on each that is selected and `▌` is on the one the keys are at. `esc` goes back to one. A command for one note says that it is.
@@ -325,7 +329,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **Highlighting goes on until `esc`,** so that one passage can follow another. What `↩` will do is at the foot: "highlight", or "remove the highlight" when the words are in one. The menu's first item is the same command.
 - **How far a check of the links is stands in the place of the count,** as in the app, and so does what it found until another list is shown. Stop Checking Links is in the menu under the list's name and behind `:`.
 - **What changes in many notes at once is seen first,** in a box with the lines before and after, as the app's sheet has them. The arrows scroll the lines and `↩` does it, with its words at the foot of the box: "Rename in 4 Notes". `r` on a tag in the sidebar opens it, because what the sidebar has chosen is what `r` is about there.
-- **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight. The next note in the list is chosen.
+- **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight, and what is saved outside the notes says where it is. The next note in the list is chosen.
 - **In a menu,** the arrows pass over the lines and what cannot be used, `home` and `end` go to the first and the last, and a letter goes to the next thing that begins with it. `.` closes it again.
 - A new command goes in `Command` (`tui/app/commands.rs`), so that its key, the menu and the list behind `:` have the same one.
 - A click outside a box closes it, unless a new name has been typed in it, which would be lost. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
@@ -365,7 +369,6 @@ These are gaps and not decisions. Take a line out when it is built, and do not a
 
 - The Explore page, with the button in note info's Links that opens it.
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
-- Exporting a note as HTML or PDF.
 - Importing notes from Bear and links from a file, with the row for that in Settings → Links, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet

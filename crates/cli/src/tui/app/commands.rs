@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ratatui::layout::Rect;
 use russmd_core::callout::Callout;
+use russmd_core::exporting::Kind;
 use russmd_core::formatting::{Block, Emphasis};
 use russmd_core::layout::InfoTab;
 use russmd_core::library::{self, INBOX_FOLDER, SortBy};
@@ -101,6 +102,9 @@ pub enum Command {
     CheckLinks,
     StopChecking,
     ShowInFinder,
+    /// Save the note as a web page or a PDF, and show what was last saved so.
+    Export(Kind),
+    ShowSaved,
     MoveToTrash,
     PutBack,
     DeleteNow,
@@ -170,6 +174,7 @@ impl Command {
                 | Do::Rename
                 | Do::CopyLink
                 | Do::ShowInFinder
+                | Do::Export(_)
                 | Do::LinksHere
                 | Do::NoteInfo
                 | Do::ShowHistory
@@ -423,7 +428,12 @@ impl App {
             Command::AddTodo => self.begin_line(To::Todo),
             Command::AddLink => {
                 let folder = self.a_folder(on.as_deref());
+                let page = self.chosen_page().map(str::to_owned);
                 self.begin_line_in(To::Link, folder);
+                // The page of a link or a card in the note is the one that is meant.
+                if let (Some(page), Some((_, input))) = (page, &mut self.typing) {
+                    input.insert(&page);
+                }
             }
             Command::NewFolder(parent, link) => self.begin_folder(parent, link),
             Command::Customise(folder) => self.customise(folder),
@@ -486,6 +496,8 @@ impl App {
             Command::CheckLinks => return self.check_links(),
             Command::StopChecking => return self.is_checking().then_some(Ask::StopChecking),
             Command::ShowInFinder => return on.map(Ask::Reveal),
+            Command::Export(kind) => self.export(kind),
+            Command::ShowSaved => return self.saved_last.clone().map(Ask::ShowFile),
             Command::MoveToTrash => {
                 if let Some(folder) = self.a_folder(on.as_deref()) {
                     return self.file(Wanted::Job(Job::TrashFolder { folder }));
@@ -902,6 +914,8 @@ impl App {
                 "",
                 Do::FoldAll(false),
             ),
+            (about, Kind::Html.label(), "", Do::Export(Kind::Html)),
+            (about, Kind::Pdf.label(), "", Do::Export(Kind::Pdf)),
             (true, lang::common::quick_capture(), "a", Do::QuickCapture),
             (true, lang::commands::show_todo(), "2", Do::Go(Place::Todo)),
             (
@@ -1002,6 +1016,12 @@ impl App {
             ),
         ];
         let own = [
+            (
+                self.saved_last.is_some(),
+                lang::terminal::show_last_export_in_finder(),
+                "",
+                Do::ShowSaved,
+            ),
             (
                 link.is_some_and(|link| !link.cloud),
                 lang::terminal::details_of_this_link(),
@@ -1444,6 +1464,9 @@ impl App {
             menu.push(item(info, "i", Do::NoteInfo));
             let versions = lang::common::show_earlier_versions();
             menu.push(item(versions, "", Do::ShowHistory));
+            menu.push(Offer::rule());
+            let export = |kind: Kind| item(kind.label(), "", Do::Export(kind));
+            menu.extend([export(Kind::Html), export(Kind::Pdf)]);
         }
         menu.extend([rule, trash]);
         menu

@@ -402,6 +402,42 @@ fn rule(frame: &mut Frame<'_>, area: Rect, look: &Look) {
     put(frame, area, Line::styled(line, look.rule));
 }
 
+/// The most lines that something is said in.
+const SAID_LINES: usize = 4;
+
+/// Says something at the foot, whole. What is longer than a line takes more of them, over
+/// the end of the page.
+fn tell(frame: &mut Frame<'_>, line: Rect, text: &str, style: Style, look: &Look) {
+    let mut lines = wrapped(&[(text.to_owned(), style)], usize::from(line.width));
+    lines.truncate(SAID_LINES.min(usize::from(line.y)));
+    let more = u16::try_from(lines.len().saturating_sub(1)).unwrap_or(0);
+    let over = Rect {
+        y: line.y - more,
+        height: more + 1,
+        ..line
+    };
+    if more > 0 {
+        let across = frame.area();
+        let whole = Rect {
+            x: across.x,
+            width: across.width,
+            ..over
+        };
+        frame.render_widget(Clear, whole);
+        frame.buffer_mut().set_style(whole, look.text);
+        frame.buffer_mut().set_style(whole, look.sidebar);
+        if !look.toned {
+            let edge = Rect {
+                y: whole.y - 1,
+                height: 1,
+                ..whole
+            };
+            rule(frame, edge, look);
+        }
+    }
+    frame.render_widget(Paragraph::new(lines), over);
+}
+
 fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
     let line = Rect {
         x: foot.x + 2,
@@ -415,6 +451,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
             To::Name => lang::terminal::rename_foot(),
             To::Folder { .. } => lang::terminal::make_foot(),
             To::Search { .. } => lang::terminal::keep_foot(),
+            To::File(_) => lang::terminal::save_foot(),
             _ => lang::terminal::foot_of_a_box(),
         };
         let width = usize::from(line.width);
@@ -437,7 +474,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
         } else {
             Style::new()
         };
-        put(frame, line, Line::styled(clean(&said.text), style));
+        tell(frame, line, &clean(&said.text), style, look);
         return;
     }
     let (keys, always) = keys_of(app);
@@ -851,6 +888,35 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[
                     ("space", lang::terminal::fold_or_open()),
                     ("tab", lang::terminal::next()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::Note, _) if matches!(on, Some(Goes::Code(_))) => {
+            const {
+                &[
+                    ("↩", lang::terminal::copy()),
+                    ("tab", lang::terminal::next()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::Note, _) if matches!(on, Some(Goes::Diagram(_) | Goes::Image(_))) => {
+            const {
+                &[
+                    ("↩", lang::terminal::save()),
+                    ("tab", lang::terminal::next()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::Note, _) if app.chosen_page().is_some() => {
+            const {
+                &[
+                    ("↩", lang::terminal::follow()),
+                    ("u", lang::terminal::save_in_links()),
+                    ("tab", lang::terminal::next()),
+                    ("L", lang::terminal::links_here()),
                     ("esc", lang::terminal::back()),
                 ]
             }
@@ -1685,6 +1751,13 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
                     let place = cells(row(page, at), &mark.cells);
                     if chosen == Some(mark.nth) {
                         // A box is chosen with what it is the box of.
+                        // A picture is known by the colour of its cells, which stays.
+                        let is_picture = matches!(mark.goes, Goes::Diagram(_) | Goes::Image(_));
+                        let style = if is_picture {
+                            Style::new().bg(look.chosen.bg.unwrap_or_default())
+                        } else {
+                            look.chosen
+                        };
                         let whole = match mark.goes {
                             Goes::Box(_) => {
                                 cells(row(page, at), &(mark.cells.start..drawn.line.width()))
@@ -1692,9 +1765,12 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
                             Goes::Wiki(_)
                             | Goes::Address(_)
                             | Goes::Heading(_)
-                            | Goes::Passage(_) => place,
+                            | Goes::Passage(_)
+                            | Goes::Code(_)
+                            | Goes::Diagram(_)
+                            | Goes::Image(_) => place,
                         };
-                        frame.buffer_mut().set_style(whole, look.chosen);
+                        frame.buffer_mut().set_style(whole, style);
                         if !barred {
                             let edge = Rect {
                                 x: page.x - 2,

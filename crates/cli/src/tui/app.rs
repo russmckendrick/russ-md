@@ -8,6 +8,7 @@
 
 mod calendar;
 mod commands;
+mod exporting;
 mod filing;
 mod finding;
 mod folding;
@@ -64,6 +65,7 @@ use self::calendar::Calendars;
 pub use self::calendar::{At, Entry as OnDay, Page, Under, Which};
 pub use self::commands::Command as Do;
 use self::commands::Command;
+pub use self::exporting::{Outcome, Saving};
 use self::filing::{Doing, Wanted};
 pub use self::finding::Finding;
 pub use self::form::{Field, Form, Holds, Tint};
@@ -90,6 +92,10 @@ use crate::render::{self, Drawn, Gallery};
 
 /// How long what was said stays at the foot.
 const SAID_FOR: Duration = Duration::from_secs(4);
+
+/// How many letters are read in that time, and how much longer each one more has it stay.
+const READ_IN_THAT: usize = 80;
+const READ_A_LETTER: Duration = Duration::from_millis(50);
 
 /// A row of the sidebar that can be chosen: whose notes the list has.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -162,6 +168,8 @@ pub enum To {
     Search {
         words: String,
     },
+    /// Where this is to be saved, outside the notes.
+    File(Box<Saving>),
 }
 
 impl To {
@@ -171,7 +179,7 @@ impl To {
             To::Todo => To::Note,
             To::Note => To::Link,
             To::Link | To::Template => To::Entry,
-            To::Name | To::Folder { .. } | To::Search { .. } => self,
+            To::Name | To::Folder { .. } | To::Search { .. } | To::File(_) => self,
         }
     }
 }
@@ -179,6 +187,14 @@ impl To {
 /// Something to be done outside the app's state.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    /// Save this outside the notes.
+    SaveOutside {
+        saving: Box<Saving>,
+        to: PathBuf,
+        replaces: bool,
+    },
+    /// Show a file that was saved there in the Finder.
+    ShowFile(PathBuf),
     Add(To, String),
     Tick {
         rel: PathBuf,
@@ -378,6 +394,8 @@ impl Ask {
                 | Ask::DeleteNow(_)
                 | Ask::EmptyTrash
                 | Ask::Reveal(_)
+                | Ask::SaveOutside { .. }
+                | Ask::ShowFile(_)
                 | Ask::ReadTagged { .. }
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
@@ -401,6 +419,12 @@ impl Ask {
 
 /// What came of it.
 pub enum Told {
+    /// Something was to be saved outside the notes, and what became of it.
+    SavedOutside {
+        saving: Box<Saving>,
+        to: PathBuf,
+        outcome: Outcome,
+    },
     Scanned(Box<Found>),
     /// What the PDFs and pictures in the notes say, as far as the app has read them.
     FileTexts(Texts),
@@ -815,6 +839,11 @@ pub struct App {
     /// Settings, while it is open, and how many changes of a setting are being kept.
     pub panes: Option<Panes>,
     pub keeping: usize,
+    /// A PDF is being made. One is made at a time.
+    saving_pdf: bool,
+    /// The folder that something was last saved in, outside the notes, and what that was.
+    saved_in: Option<PathBuf>,
+    saved_last: Option<PathBuf>,
     /// Which links are dead, the check that is being done, and how the last one went.
     checks: Checks,
     checking: Option<Checking>,
@@ -942,6 +971,9 @@ impl App {
             form: None,
             panes: None,
             keeping: 0,
+            saving_pdf: false,
+            saved_in: None,
+            saved_last: None,
             checks: Checks::default(),
             checking: None,
             checked: None,
@@ -1429,6 +1461,11 @@ impl App {
 
     pub fn told(&mut self, told: Told) {
         match told {
+            Told::SavedOutside {
+                saving,
+                to,
+                outcome,
+            } => self.saved_outside(*saving, to, outcome),
             Told::Scanned(found) => {
                 self.found = Some(found);
                 self.scan += 1;
@@ -1591,14 +1628,16 @@ impl App {
     pub fn say(&mut self, text: String, trouble: bool) {
         // A problem is worded to follow the program's name, as a command says it.
         let mut letters = text.chars();
-        let text = letters
+        let text: String = letters
             .next()
             .map(|first| first.to_uppercase().chain(letters).collect())
             .unwrap_or_default();
+        let more = text.chars().count().saturating_sub(READ_IN_THAT);
+        let more = READ_A_LETTER * u32::try_from(more).unwrap_or(0);
         self.said = Some(Said {
             text,
             trouble,
-            until: Instant::now() + SAID_FOR,
+            until: Instant::now() + SAID_FOR + more,
         });
     }
 
@@ -2325,6 +2364,7 @@ impl App {
             To::Folder { .. } => self.new_folder_label(),
             To::Name => lang::common::rename().to_owned(),
             To::Search { .. } => lang::search::name_of_the_search().to_owned(),
+            To::File(saving) => saving.label().to_owned(),
         }
     }
 
@@ -2346,6 +2386,7 @@ impl App {
                 }
                 return Some(match to {
                     To::Name => return self.named(&text),
+                    To::File(saving) => return self.save_at(*saving, &text),
                     To::Note => Ask::AddNote {
                         folder: self.folder_for_line(),
                         text,

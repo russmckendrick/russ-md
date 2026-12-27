@@ -125,6 +125,18 @@ impl App {
             .map(|(_, mark)| mark)
     }
 
+    /// The address of the web page that the chosen link or card goes to.
+    pub fn chosen_page(&self) -> Option<&str> {
+        match &self
+            .chosen_mark()
+            .filter(|_| self.column == Column::Note)?
+            .goes
+        {
+            Goes::Address(address) => link::address(address).is_ok().then_some(address),
+            _ => None,
+        }
+    }
+
     /// Chooses the next link or box, or the one before, beginning with those in view.
     /// `false` when there are no more that way.
     pub(super) fn next_mark(&mut self, on: bool) -> bool {
@@ -166,6 +178,19 @@ impl App {
             Goes::Wiki(inner) => self.follow_wiki(inner),
             Goes::Address(address) => self.follow_address(address),
             Goes::Heading(at) => self.toggle_fold(*at),
+            Goes::Code(code) => {
+                self.copied = Some(code.clone());
+                self.say(lang::common::copied().to_owned(), false);
+                None
+            }
+            Goes::Diagram(source) => {
+                self.save_diagram(source);
+                None
+            }
+            Goes::Image(address) => {
+                self.save_image(address);
+                None
+            }
             Goes::Passage(words) => {
                 self.go_to_passage(words);
                 None

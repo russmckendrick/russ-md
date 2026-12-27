@@ -5,6 +5,7 @@
 //! capture and todos use, and is kept in the history as the user's own change.
 
 mod adding;
+mod exporting;
 mod filing;
 mod past;
 mod preferences;
@@ -48,6 +49,8 @@ pub struct Notes {
     /// for the server that they start.
     clients: clients::Places,
     given: Vec<String>,
+    /// The app's own program, which makes the exports, if it is beside this one.
+    pub app: Option<PathBuf>,
 }
 
 /// What a scan of the folder found, and the text of every note.
@@ -127,6 +130,9 @@ impl Notes {
             clock,
             clients,
             given,
+            app: std::env::current_exe()
+                .ok()
+                .and_then(|own| russmd_core::exporting::app_beside(&own)),
         })
     }
 

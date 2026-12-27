@@ -32,7 +32,7 @@ const NOT_SAID: [(&str, &str); 35] = [
     // Names of files and folders, of fonts, of programs, of services and of keys.
     ("app/src/reader.rs", "Helvetica Neue"),
     ("cli/src/tui/draw.rs", "g G, pg up, pg dn"),
-    ("cli/src/tui/pictures.rs", "Helvetica Neue"),
+    ("cli/src/look.rs", "Helvetica Neue"),
     ("core/src/clients.rs", "Application Support"),
     ("core/src/connecting.rs", "Claude "),
     ("core/src/export.rs", "Helvetica Neue"),

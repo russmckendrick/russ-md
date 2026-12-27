@@ -63,7 +63,7 @@ Press `⌘P`, or choose **File → Print…**. The macOS print panel shows the p
 
 ## Exporting
 
-Choose **File → Export as Web Page…** or **File → Export as PDF…**. Neither has a key. Both are also in the command palette, which `⌘K` opens.
+Choose **File → Export as Web Page…** or **File → Export as PDF…**. Neither has a key. Both are also in the command palette, which `⌘K` opens, and in [the terminal version](from-a-terminal.md#exporting).
 
 The open note is exported as it stands in the editor, saved or not. The macOS save panel asks where to put it. The first time it starts in Downloads, and after that in the folder you last exported to while the app stays open. The file is named after the note's file.
 

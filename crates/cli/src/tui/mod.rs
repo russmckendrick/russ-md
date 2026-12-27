@@ -44,7 +44,7 @@ use russmd_core::settings::{self, Settings};
 use russmd_core::speller;
 use russmd_core::watch;
 
-use self::app::{App, Ask, Card, Pane, To, Told};
+use self::app::{App, Ask, Card, Outcome, Pane, Saving, To, Told};
 use self::pictures::Pictures;
 pub use self::pictures::row_of;
 use crate::args::Places;
@@ -430,7 +430,7 @@ impl Pages {
 fn main_loop(
     app: &mut App,
     terminal: &mut DefaultTerminal,
-    notes: &Notes,
+    notes: &Arc<Notes>,
     jobs: &Sender<Job>,
     wants: &Sender<pictures::Want>,
     (tell, told): (&Sender<Told>, &Receiver<Told>),
@@ -507,6 +507,11 @@ fn main_loop(
                     }
                 }
                 Some(Ask::StopChecking) => pages.stop_checking(),
+                Some(Ask::SaveOutside {
+                    saving,
+                    to,
+                    replaces,
+                }) => save_outside(notes, tell, saving, to, replaces),
                 Some(ask) => {
                     let _ = jobs.send(Job::Do(ask));
                 }
@@ -580,6 +585,40 @@ fn same_theme(one: &Settings, other: &Settings) -> bool {
         (chosen.map(String::clone), how, settings.accent)
     };
     theme(one) == theme(other)
+}
+
+/// Saves something outside the notes, on a thread of its own: a long note takes seconds to be
+/// laid out as pages, and nothing that is written in the notes waits for it.
+fn save_outside(
+    notes: &Arc<Notes>,
+    tell: &Sender<Told>,
+    saving: Box<Saving>,
+    to: PathBuf,
+    replaces: bool,
+) {
+    let (notes, tell) = (notes.clone(), tell.clone());
+    std::thread::spawn(move || {
+        let _ = tell.send(save_there(&notes, saving, to, replaces));
+    });
+}
+
+fn save_there(notes: &Notes, saving: Box<Saving>, to: PathBuf, replaces: bool) -> Told {
+    let made = match &*saving {
+        _ if !replaces && to.exists() => None,
+        Saving::Note { kind, rel, .. } => Some(notes.export(*kind, rel, &to, replaces)),
+        Saving::Diagram { source, .. } => Some(notes.save_diagram(source, &to)),
+        Saving::Image(rel) => Some(notes.copy_image(rel, &to)),
+    };
+    let outcome = match made {
+        None => Outcome::InTheWay,
+        Some(Ok(left_out)) => Outcome::Saved(left_out),
+        Some(Err(why)) => Outcome::Failed(why),
+    };
+    Told::SavedOutside {
+        saving,
+        to,
+        outcome,
+    }
 }
 
 /// Asks macOS which words are misspelt. It answers on a thread of its own.
@@ -808,9 +847,12 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 To::Template => return made(notes.add_template(&text)),
                 // The others have a folder or a note with them, and are asked for in ways of
                 // their own.
-                To::Note | To::Link | To::Name | To::Folder { .. } | To::Search { .. } => {
-                    (lang::terminal::made(), notes.add_note(&text, ""))
-                }
+                To::Note
+                | To::Link
+                | To::Name
+                | To::Folder { .. }
+                | To::Search { .. }
+                | To::File(_) => (lang::terminal::made(), notes.add_note(&text, "")),
             };
             match added {
                 Ok(Some(rel)) => {
@@ -1035,6 +1077,7 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Err(problem) => Err(problem),
         },
         Ask::Reveal(rel) => show_in_finder(&notes.root.join(rel)).map(|()| None),
+        Ask::ShowFile(file) => show_in_finder(&file).map(|()| None),
         Ask::Fold { note, folded } => notes.fold(&note, &folded).map(|()| None),
         Ask::SaveImage {
             rel,
@@ -1063,6 +1106,7 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         | Ask::FetchText { .. }
         | Ask::CheckLinks(_)
         | Ask::StopChecking
+        | Ask::SaveOutside { .. }
         | Ask::Spell(_)
         | Ask::Quit => Ok(None),
     };

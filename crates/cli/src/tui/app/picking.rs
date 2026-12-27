@@ -626,7 +626,10 @@ impl App {
             (For::Commands { on, .. } | For::Menu { on, .. }, Choice::Do(command)) => {
                 self.run_on(command, on)
             }
-            (For::Sure { ask, .. }, Choice::Yes) => Some(ask),
+            (For::Sure { ask, .. }, Choice::Yes) => {
+                self.is_asked(&ask);
+                Some(ask)
+            }
             _ => None,
         }
     }

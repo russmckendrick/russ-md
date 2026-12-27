@@ -27,6 +27,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Saved links can be changed in the terminal version. `i` opens a link's details, `e` goes to the page's text and fetches it if it is not saved, and `=` highlights words in it. **Check for Dead Links** is there too, and what either version finds shows in both.
 - The terminal version has the calendar of your daily notes and the one of your todos, by the week or the month. Press `D`. On the Todo calendar `↩` on a day adds a todo due then, and you can drag a todo to another day.
 - The terminal version has Settings. Press `,` for the same panes as in the app. What you change there applies in the app at once, and the other way round. Themes, colours, folder names, shortcuts, private folders and connecting an assistant are all there.
+- The terminal version exports. **Export as Web Page…** and **Export as PDF…** are in the menu of a note, and the files are the same as the app's. `tab` in a note goes to code, to copy it with `↩`, and to diagrams and images, to save them. On a link to a web page, `u` saves it in Links.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 - Choose the colour of highlighted words: yellow, orange, pink, purple, blue or green. It is under **Highlight** in Settings → Appearance and in **Format → Highlight Colour**, and behind `:` in the terminal version.
@@ -51,6 +52,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - A click outside **Add Tag** or **Keep This Search** no longer throws away what you have typed.
 - Pinned notes come first in the terminal version too, and what you pin, delete, keep or colour in one shows in the other at once.
 - When you change a note's title in the terminal version, its file is renamed to match once you close the note, as in the app. It used to keep its old name.
+- What the terminal version says at the foot is shown whole, and longer messages stay longer. The end of a long one used to be cut off.
 - In the terminal version `esc` in a search goes back to where you were. It used to leave you in All notes.
 
 ## Fixed

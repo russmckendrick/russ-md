@@ -40,7 +40,7 @@ impl Run {
     }
 
     /// Does what was asked for, and nothing more.
-    fn tell(&mut self, ask: Option<Ask>) {
+    pub(super) fn tell(&mut self, ask: Option<Ask>) {
         let told = perform(&self.notes, &self.index(), ask.unwrap());
         self.app.told(told);
     }

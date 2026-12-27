@@ -125,6 +125,12 @@ pub enum Goes {
     Heading(usize),
     /// To these words, which are marked in the text of a saved page.
     Passage(String),
+    /// It is this code, which can be copied.
+    Code(String),
+    /// It is the diagram that this draws, which can be saved.
+    Diagram(String),
+    /// It is the image at this address, which can be saved.
+    Image(String),
 }
 
 /// A run of text in one style, and where it is in the note.
@@ -486,7 +492,7 @@ pub fn render_with<'a>(
                 *at = whole.to_note(*at);
                 !shown
             }
-            Goes::Wiki(_) | Goes::Address(_) | Goes::Heading(_) | Goes::Passage(_) => true,
+            _ => true,
         });
         // What is in the other note is not in this one.
         for (_, at) in &mut line.seams {
@@ -956,7 +962,8 @@ impl Renderer<'_> {
                 self.linked = self.linked.saturating_sub(1);
                 self.styles.pop();
                 if let Some((address, from)) = self.images.pop()
-                    && !self.hang(&address, from)
+                    && let goes = self.saves(&address)
+                    && !self.hang(&address, from, goes)
                 {
                     let at = self.line.last().map_or(0, |piece| piece.at);
                     // Its description, and the file's name: that is all a terminal shows.
@@ -969,10 +976,25 @@ impl Renderer<'_> {
                         (false, true) => "image]".to_owned(),
                     };
                     self.push(&end, self.look.muted, at);
+                    let name = self.line.iter_mut().skip(from);
+                    name.for_each(|piece| piece.link = piece.link.or(goes));
                 }
             }
             _ => {}
         }
+    }
+
+    /// The image that has just been read as something to go to, if it is one that can be
+    /// saved: a file, and not in a link, which is what it is there for, or in a table.
+    fn saves(&mut self, address: &str) -> Option<usize> {
+        let is_file = !address.contains("://") && !address.starts_with("data:");
+        (is_file && self.linked == 0 && self.link.is_none() && self.table.is_none())
+            .then(|| self.goes_to(Goes::Image(address.to_owned())))
+    }
+
+    fn goes_to(&mut self, goes: Goes) -> usize {
+        self.goes.push(goes);
+        self.goes.len() - 1
     }
 
     // ----- Text ------------------------------------------------------------------------------
@@ -1175,7 +1197,7 @@ impl Renderer<'_> {
 
     /// Draws the image whose name is the line's from `from` on, in its place. `false` if it
     /// is not here to be drawn, and in a table, where a line is one of text.
-    fn hang(&mut self, address: &str, from: usize) -> bool {
+    fn hang(&mut self, address: &str, from: usize, goes: Option<usize>) -> bool {
         let width = self.inner();
         if self.table.is_some() {
             return false;
@@ -1190,7 +1212,7 @@ impl Renderer<'_> {
             self.line.clear();
         }
         self.flush();
-        self.picture(placed, at);
+        self.picture(placed, at, self.link.or(goes));
         // The card of a page says which page it is. The first piece is the bracket.
         if self.link.is_some() && name.len() > 1 {
             self.line = name.split_off(1);
@@ -1199,9 +1221,8 @@ impl Renderer<'_> {
         true
     }
 
-    fn picture(&mut self, placed: Placed, at: usize) {
-        let links: Vec<Linked> = self
-            .link
+    fn picture(&mut self, placed: Placed, at: usize, link: Option<usize>) {
+        let links: Vec<Linked> = link
             .map(|link| (link, 0..placed.columns))
             .into_iter()
             .collect();
@@ -1216,11 +1237,20 @@ impl Renderer<'_> {
         };
         let width = self.inner();
         let mut label = visible(&self.language);
+        let mut written: String = code.iter().map(|(text, _)| text.as_str()).collect();
+        let is_diagram = self.diagram.is_some();
+        // What a block has in its corner in the app. A command prints it and has no keys.
+        let goes = self.look.filled.then(|| {
+            if is_diagram {
+                return self.goes_to(Goes::Diagram(written.clone()));
+            }
+            written.truncate(written.trim_end_matches(['\n', '\r']).len());
+            self.goes_to(Goes::Code(written.clone()))
+        });
         if let Some(at) = self.diagram.take() {
-            let source: String = code.iter().map(|(text, _)| text.as_str()).collect();
             let pictures = self.pictures.as_mut();
-            if let Some(placed) = pictures.and_then(|from| from.diagram(&source, width)) {
-                self.picture(placed, at);
+            if let Some(placed) = pictures.and_then(|from| from.diagram(&written, width)) {
+                self.picture(placed, at, goes);
                 self.gap = true;
                 return;
             }
@@ -1234,16 +1264,29 @@ impl Renderer<'_> {
             }
         }
         let room = width.saturating_sub(2).max(1);
-        // The bar over the code, which says what it is in.
-        if self.look.filled && !label.is_empty() {
+        // The bar over the code, which says what it is in and has its button.
+        if let Some(goes) = goes {
             let at = code.first().map_or_else(
                 || self.out.last().map_or(0, |drawn| drawn.at),
                 |(_, at)| *at,
             );
-            let label = cut(&label, room).swap_remove(0);
-            let fill = " ".repeat(room.saturating_sub(label.width()) + 1);
+            let button = if is_diagram {
+                lang::common::save()
+            } else {
+                lang::common::copy()
+            };
+            let left = room.saturating_sub(button.width() + 1);
+            let label = cut(&label, left.max(1)).swap_remove(0);
+            let fill = " ".repeat(left.saturating_sub(label.width()) + 1);
             let style = self.look.block.patch(self.look.muted);
-            self.draw(vec![Span::styled(format!(" {label}{fill}"), style)], at);
+            let from = 1 + label.width() + fill.width();
+            let bar = vec![
+                Span::styled(format!(" {label}{fill}"), style),
+                Span::styled(button, self.look.block.patch(self.look.secondary)),
+                Span::styled(" ", style),
+            ];
+            let cells = from..from + button.width();
+            self.draw_linked(bar, at, &[(goes, cells)], Vec::new());
         }
         // The block as it will be shown, so that the colours are of what is drawn.
         let mut shown = String::new();
@@ -1781,9 +1824,10 @@ mod tests {
                 "",
                 "",
                 "Two",
-                " rust",
+                " rust          Copy",
                 " fn a() {}",
                 "",
+                "               Copy",
                 " plain"
             ]
         );
