@@ -1,6 +1,6 @@
 # Writing notes
 
-A note is a markdown file. You type, and it is saved. This page covers making notes, how they get their names, formatting, tasks, tags, images, folders and the Trash.
+A note is a markdown file. You type, and it is saved. This page covers making notes, how they get their names, formatting, todos, tags, images, folders and the Trash.
 
 ## Making a note
 
@@ -49,7 +49,7 @@ To rename, duplicate or delete a template, right-click it in the panel or in the
 | `{{time}}` | The time, such as 14:32 |
 | `{{yesterday}}` and `{{tomorrow}}` | Those dates. `[[{{yesterday}}]]` links to the daily note before |
 
-A template is an ordinary note otherwise, so it is in **All notes** and in search. Its tasks are left out of **Todo**, and renaming it changes its file and not its heading. The folder's name can be changed in **Settings → Templates**.
+A template is an ordinary note otherwise, so it is in **All notes** and in search. Its todos are left out of **Todo**, and renaming it changes its file and not its heading. The folder's name can be changed in **Settings → Templates**.
 
 ### A layout for daily notes
 
@@ -101,7 +101,14 @@ Choose **View → Use Full Width** to use the space between the page margins in 
 
 Inline and Read keep single line breaks in prose. One blank line between blocks shows as a small gap, and any more show as empty lines. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
 
-Select some text in Source or Inline and a bar comes up above it, with bold, italic, strikethrough, highlight, code, link and task. Press one again to take the format off. `esc` hides the bar and keeps the text selected.
+Select some text in Source or Inline and a bar comes up above it, with bold, italic, strikethrough, highlight, code, link and todo. Press one again to take the format off. `esc` hides the bar and keeps the text selected.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/formatting-dark.png">
+    <img src="../images/formatting-light.png" alt="A word selected in Inline, with the formatting bar above it">
+  </picture>
+</p>
 
 In the inline style:
 
@@ -115,7 +122,7 @@ The keys for writing work the same in both styles.
 
 In **Source**, look beside the line numbers. A down arrow is visible even before you move the pointer over a section. Click it to hide the section. The arrow now points right. Click again to reopen it. You can also fold fenced code and front matter.
 
-In this example the Todo heading stays on line 2. The next visible line is 6 because the three tasks are folded. The file is unchanged.
+In this example the Todo heading stays on line 2. The next visible line is 6 because the three todos are folded. The file is unchanged.
 
 <p align="center">
   <picture>
@@ -146,7 +153,7 @@ You format by typing markdown, or with keys.
 | `⌘B` | Bold: puts `**` round the selection, or takes it off |
 | `⌘I` | Italic: puts `*` round the selection, or takes it off |
 | `⇧⌘H` | Highlight: puts `==` round the selection, or takes it off |
-| `⌘L` | Makes the line a task, ticks it, or opens it again |
+| `⌘L` | Makes the line a todo, ticks it, or opens it again |
 
 **Format** also has **Strikethrough**, **Code** and **Link**, with no key. **Strikethrough** puts `~~` round the selection and **Code** puts backticks round it. **Link** makes the selected words a link's text, `[words]()`, with the caret where the address goes. If you select an address, it makes that the link's address instead.
 
@@ -154,15 +161,22 @@ With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the
 
 ### Adding things with a slash
 
-On an empty line in Source or Inline, type `/`. A list comes up with headings, lists, a task, a table, an image or a file, a link to a note, a callout, a diagram, a code block, a formula, a divider, and today's date and the time. Type a few letters to narrow it: `/tab` finds the table and `/warn` the warning callout. Press `↩` or click to put it in. Beside each is how it is written in markdown.
+On an empty line in Source or Inline, type `/`. A list comes up with headings, lists, a todo, a table, an image or a file, a link to a note, a callout, a diagram, a code block, a formula, a divider, and today's date and the time. Type a few letters to narrow it: `/tab` finds the table and `/warn` the warning callout. Press `↩` or click to put it in. Beside each is how it is written in markdown.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/slash-dark.png">
+    <img src="../images/slash-light.png" alt="The list that a slash brings up, under the line it was typed on">
+  </picture>
+</p>
 
 Press `esc` if you wanted the slash. A line such as `/usr/bin` is left alone.
 
-### Tasks
+### Todos
 
-A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened. A task can have [a day it is due](daily-notes-and-capture.md#due-dates), and can [repeat](daily-notes-and-capture.md#repeating-todos).
+A todo is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a todo makes it an open one. On an open todo it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not todos are made todos first. When all are todos they are all ticked, and when all are ticked they are all opened. A todo can have [a day it is due](daily-notes-and-capture.md#due-dates), and can [repeat](daily-notes-and-capture.md#repeating-todos).
 
-In Inline and Read, click a task’s box to complete it. The task stays in the note with its text struck through. Click again to reopen it and the tick draws backwards.
+In Inline and Read, click a todo’s box to complete it. The todo stays in the note with its text struck through. Click again to reopen it and the tick draws backwards.
 
 ### Tables
 

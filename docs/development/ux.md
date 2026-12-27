@@ -204,7 +204,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 - A press anywhere clears selected text before the click is heard. A button that acts on it must be marked with GPUI Kit's `.keep_text_selection("…")`, or do its work on the press, as Inline's bar does. Without that, Highlight in a saved page did nothing until 27 December 2026.
 - The same text is still selected afterwards, so that a second format can follow.
-- An action has one name, key and icon in the Format menu, the bar and the palette. A bar has them in this order: Bold, Italic, Strikethrough, Highlight, Code, then Link and Task.
+- An action has one name, key and icon in the Format menu, the bar and the palette. A bar has them in this order: Bold, Italic, Strikethrough, Highlight, Code, then Link and Todo.
 - What applies only to selected text appears with the selection and goes with it. It never takes the keyboard.
 - **The formatting bar** is one bar, `workspace/format_bar`, in Source and in Inline. It comes when the selection is finished and not during the drag, sits above it, and goes on typing or with `esc`, which leaves the text selected. It is not there when nothing in the selection can be formatted.
 - In a saved page the one thing to do is Highlight, and its button is in the header.
@@ -221,7 +221,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 | Say | For | Not |
 |-----|-----|-----|
-| Todo | A task in a note, and the page of them | To-do. Toggle Task is for any box in a note |
+| Todo | A line with a box in a note, and the page of them: Toggle Todo, Todos done | Task, To-do. The assistants' tools `list_tasks` and `set_task` keep their names, because connections that are set up use them |
 | Completed, Mark as Done | A todo that is ticked, and ticking it | |
 | Link, saved page | A web page kept in Links; the text of one, read here | Bookmark, which is the browser's |
 | Move to Trash, Delete Now… | Deleting what can come back, deleting for good | Delete |
@@ -278,7 +278,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - `↩` opens or follows, `space` ticks or reads on, `tab` goes to the next link or box and then the next column, and the arrows or `h j k l` move.
 - A click outside a box closes it. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
 - `esc` in the list chooses nothing, as in the app, and in the sidebar it does nothing.
-- A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `-` a task. The bar over the selection has them, and so does the foot.
+- A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `-` a todo. The bar over the selection has them, and so does the foot.
 - A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
 - When something cannot be done there, the foot says so and where it can be: "A saved page is changed in Russ.MD".
 

@@ -5,7 +5,7 @@ Russ.MD can open your notes to AI assistants such as Claude Desktop and Claude C
 AI access is off until you turn it on. Russ.MD does not call an AI model itself and needs no API key. It makes your notes available to the assistants you already use.
 
 > [!NOTE]
-> AI access has been tried with the installed app through the **Claude Desktop** and **Claude Code** connections. At **Read and add** an assistant in the Claude app read, searched and added to the notes, and was refused every path outside the notes folder. At **Full editing** one replaced text and ticked a task. The **Read only** level has so far been tried only with scripted clients that speak to it as an assistant would. The Connect buttons show you every change before they make it.
+> AI access has been tried with the installed app through the **Claude Desktop** and **Claude Code** connections. At **Read and add** an assistant in the Claude app read, searched and added to the notes, and was refused every path outside the notes folder. At **Full editing** one replaced text and ticked a todo. The **Read only** level has so far been tried only with scripted clients that speak to it as an assistant would. The Connect buttons show you every change before they make it.
 
 ## How it works
 
@@ -30,11 +30,11 @@ The other groups in the pane take effect at once. Nothing needs the app to be re
 |-------|---------------------------|
 | **Read only** | Search, list and read notes |
 | **Read and add** | Also create notes, add todos, save links and add to the end of existing notes. Nothing already written can be changed |
-| **Full editing** | Also replace text, tick tasks, and move or rename notes |
+| **Full editing** | Also replace text, tick todos, and move or rename notes |
 
 **Read and add** is the level you start at once access is on.
 
-In plain terms, at **Read only** an assistant can search the text of your notes, read a note or part of one, list your notes and folders, with any descriptions you have given the folders, read a day's daily note, see which notes link to a note, list your tasks, when they are due and how often they repeat, and list your tags. A search that starts a word with `#`, such as `#work`, finds only the notes with that tag, as the app's own search does. It can find and read the pages you have saved to [Links](saving-links.md) as well. At **Read and add** it can also add an entry or a todo to today's note, save a web page to Links, make a new note, and add text to the end of a note or of one heading's section. At **Full editing** it can also replace one passage of text with another, tick or untick a task, and move a note or give it a new title.
+In plain terms, at **Read only** an assistant can search the text of your notes, read a note or part of one, list your notes and folders, with any descriptions you have given the folders, read a day's daily note, see which notes link to a note, list your todos, when they are due and how often they repeat, and list your tags. A search that starts a word with `#`, such as `#work`, finds only the notes with that tag, as the app's own search does. It can find and read the pages you have saved to [Links](saving-links.md) as well. At **Read and add** it can also add an entry or a todo to today's note, save a web page to Links, make a new note, and add text to the end of a note or of one heading's section. At **Full editing** it can also replace one passage of text with another, tick or untick a todo, and move a note or give it a new title.
 
 **No level lets an assistant delete a note.** Russ.MD also keeps what a note said before each change an assistant makes, so you can see what it changed and put it back. See [Earlier versions of a note](finding-and-linking.md#earlier-versions-of-a-note). An assistant cannot see or change these earlier versions.
 
@@ -98,7 +98,7 @@ For any other assistant, **Another assistant** has a **Copy** button that copies
 
 **Changes made by assistants**, near the top of the pane, is a month with the number of changes made on each day. Click a day to list its changes under the calendar, newest first. The arrows go to other months, and **Today** comes back to this one. A long day shows its latest 12 and a button for the rest. The app keeps about the last 10,000 changes.
 
-Each change has the time, the assistant's name, what it did and the note. What it did reads as **Added an entry to**, **Created**, **Added to**, **Changed text in**, **Ticked or unticked a task in** or **Moved**. Click the note's name to open it in the main window. A change made while the pane is open appears within a few seconds. Until there is one, the pane says **No assistant has changed anything yet**.
+Each change has the time, the assistant's name, what it did and the note. What it did reads as **Added an entry to**, **Created**, **Added to**, **Changed text in**, **Ticked or unticked a todo in** or **Moved**. Click the note's name to open it in the main window. A change made while the pane is open appears within a few seconds. Until there is one, the pane says **No assistant has changed anything yet**.
 
 The changes made to one note are also in its [note info](finding-and-linking.md#note-info), under **History**.
 

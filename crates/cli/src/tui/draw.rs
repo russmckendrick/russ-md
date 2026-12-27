@@ -73,7 +73,7 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             ("tab, ⇧ tab", "Move an item of a list in or out"),
             ("/", "On an empty line, what can go there"),
             ("* _ ~ = `", "Format what is selected"),
-            ("[ -", "Make it a link, or a task"),
+            ("[ -", "Make it a link, or a todo"),
         ],
     ),
     ("Sidebar", &[("space", "Open or close a folder or a tag")]),
@@ -441,7 +441,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     ("=", "highlight"),
                     ("`", "code"),
                     ("[", "link"),
-                    ("-", "task"),
+                    ("-", "todo"),
                 ],
                 &[],
             )

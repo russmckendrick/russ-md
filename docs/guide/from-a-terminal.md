@@ -136,7 +136,7 @@ Press `e` to write in the note you are reading. Its markdown is shown as it is t
 |------|--------------|
 | `*`, `_`, `~` | Bold, italic, strikethrough |
 | `=`, `` ` `` | Highlight, code |
-| `[`, `-` | Make it a link, or its lines a task |
+| `[`, `-` | Make it a link, or its lines a todo |
 
 **To put something in the note,** type `/` on an empty line. A list comes up with headings, lists, a table, callouts, diagrams, today's date and more. Type a few letters to narrow it, and press `↩`. **Link to Note…** lets you find the note. An image or a file is added in the app. `esc` puts the list away and leaves the slash.
 

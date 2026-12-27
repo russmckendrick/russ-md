@@ -104,7 +104,7 @@ pub(super) fn bar(palette: &Palette) -> AnyElement {
         )
         .child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(palette.hairline))
         .child(button("format-link", "Link", Box::new(MakeLink)).child("Link"))
-        .child(button("format-task", "Toggle Task", Box::new(ToggleTaskAtCaret)).child("Task"))
+        .child(button("format-task", "Toggle Todo", Box::new(ToggleTaskAtCaret)).child("Todo"))
         .with_animation(
             "format-appear",
             Animation::new(motion::moving(100)),

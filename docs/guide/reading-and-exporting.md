@@ -17,7 +17,7 @@ Choose **Source**, **Inline** or **Read** at the top of the note. Press `⌘E` o
 
 - Headings, lists, block quotes, tables, links, footnotes and images.
 - Code in fenced blocks, with syntax highlighting. Each block has a title bar with the name of its language, **Copy** and **Edit**. **Copy** puts the code on the clipboard, and then reads **Copied**. **Edit** goes to the block in the edit view, with the caret at the start of its code.
-- Tasks, with boxes you can click to tick or clear. The click rewrites `[ ]` to `[x]` in the note.
+- Todos, with boxes you can click to tick or clear. The click rewrites `[ ]` to `[x]` in the note.
 - Formulas between dollar signs. See [Maths](writing-notes.md#maths).
 - Diagrams, drawn from Mermaid code. See below.
 - Tags, each drawn as a small rounded label, a chip. A click on a chip lists the notes that have that tag.

@@ -2643,7 +2643,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Strikethrough", Box::new(ToggleStrikethrough)),
         ("Code", Box::new(ToggleCode)),
         ("Link", Box::new(MakeLink)),
-        ("Toggle Task", Box::new(ToggleTaskAtCaret)),
+        ("Toggle Todo", Box::new(ToggleTaskAtCaret)),
         ("Insert Table", Box::new(InsertTable)),
         ("Convert to Table", Box::new(ConvertToTable)),
         ("Insert Flowchart", insert_diagram(Family::Flowchart)),

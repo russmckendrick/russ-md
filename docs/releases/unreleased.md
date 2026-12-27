@@ -10,8 +10,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - Templates are chosen by sight. Press `⌥⌘N` to see each one as a small page, with the ready-made ones beside your own, and click one to start a note. A new note with nothing in it offers a few too.
 - **Save as Template**, in a note's menu, makes a template of a note you already have.
 - A template you are editing has a bar at the top. **Insert** adds the date, the time or the title's place, so there are no words to remember. **Use For** makes daily notes or a folder's new notes start from it.
-- Select some text in Source and a bar comes up over it with bold, italic, strikethrough, highlight, code, link and task, as it does in Inline. `esc` puts it away.
-- Type `/` on an empty line, in Source or Inline, for a list of what you can put there: a table, an image, a callout, a diagram, a task, today's date and more. Type a few letters to narrow it and press `↩`.
+- Select some text in Source and a bar comes up over it with bold, italic, strikethrough, highlight, code, link and todo, as it does in Inline. `esc` puts it away.
+- Type `/` on an empty line, in Source or Inline, for a list of what you can put there: a table, an image, a callout, a diagram, a todo, today's date and more. Type a few letters to narrow it and press `↩`.
 - **Add Image or File…** in **Edit** lets you pick a file to put in the note.
 - The terminal version has these too. `esc` in its list chooses nothing. `N` has the ready-made templates, **New Template** and **Save as Template**. While you write, a bar comes up over selected text, where `*` makes it bold, `_` italic and `=` highlighted, and `/` on an empty line lists what you can put there.
 
@@ -21,9 +21,10 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Changes made by assistants**, in Settings → AI access, is a calendar with the number of changes on each day. Click a day to see what was changed. It has moved up to just under the switch, and the app keeps about the last 10,000 changes, where it kept 1,000.
 - In the terminal version `n` makes the note in the folder you are in, from the folder's template if it has one, and shows it. It always went to the Inbox before.
 - The same thing now has the same name everywhere. **Reveal in Finder** is **Show in Finder**, **New Capture** in the menu bar icon's menu is **Quick Capture**, **Save a Link…** is **Add a Link…**, and a collection's **Icon and Description…** is **Customise Collection…**. **Delete Now…** and **Empty Trash…** have an ellipsis, because they ask first.
+- A todo is called a todo everywhere. **Toggle Todo**, the bar over selected text, the list after a slash, note info and AI access said task.
 - Click a todo's words, in the list or the calendar, to go to its line in its note. Its right-click menu is the same in both, and one that is done has it too.
 - **Go** has **All Notes**, **Inbox** and **Trash**, so that every place in the sidebar is there. A collection has **Move To** in its menu, as a folder does.
-- **Explore** opens the same way from the sidebar and from the menus: with the note that was open picked out.
+- **Explore** opens the same way from the sidebar and from the menus: with the note that was open picked out, if it is on the map.
 - `esc` on the whole map in Explore does nothing. It used to go back to the last note, and round again. `⌫` still goes back.
 - The cross on an earlier version closes the panel. The arrow beside it goes back to the list.
 - A click outside **Add Tag** or **Keep This Search** no longer throws away what you have typed.

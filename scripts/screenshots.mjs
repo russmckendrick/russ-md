@@ -38,6 +38,9 @@ writeNotes(kept);
 writeLinks(kept);
 const plans = run + '/plans';
 writePlans(plans);
+// Typed in, so it has notes of its own for each of its runs.
+const typed = run + '/typed';
+for (const mode of ['light', 'dark']) writePlans(typed + mode);
 const diary = run + '/diary';
 writeDays(diary);
 
@@ -92,17 +95,23 @@ const sets = [
     days: ['wait 1200', ...open('Show Daily Notes as a Calendar'), 'wait 600'],
     'days-week': [...open('Show Daily Notes by Week'), 'wait 600'],
   } },
+  { notes: typed, last: 'Work/Budget 2027.md', shots: {
+    templates: ['wait 1200', ...open('Budget 2027'), 'key secondary-alt-n', 'wait 900'],
+    // In Inline: Source draws a selection only in the window in front.
+    formatting: ['key escape', 'wait 400', ...open('Edit Inline'), 'click 640 176 count=2', 'wait 500'],
+    slash: ['key escape', 'wait 200', ...open('Edit as Source'), 'click 700 780', 'wait 200', 'key secondary-down', 'key enter', 'key enter', 'type /', 'wait 600'],
+  } },
   // Settings, at the size it has in the app.
   { notes: plans, last: 'Daily/' + day + '.md', size: '720x620', settings: {daily_template: 'Day.md'}, shots: {
     appearance: ['wait 1200', 'key secondary-,', 'wait 900', 'target Settings', 'click label:Appearance', 'wait 900'],
-    templates: ['click label:Templates', 'wait 900'],
     todos: ['click label:Todos', 'wait 600'],
   } },
 ];
 
 // The runs share nothing but the notes, which none of them changes, so they go side by side.
 async function capture(mode, set) {
-  const {notes, last, shots, size = '1260x860', settings} = sets[set];
+  const {last, shots, size = '1260x860', settings} = sets[set];
+  const notes = sets[set].notes === typed ? typed + mode : sets[set].notes;
   const data = run + '/' + mode + set;
   mkdirSync(data + '/clients', {recursive:true});
   if (set === 0) writeFileSync(data + '/settings.json', JSON.stringify({editor_style: 'inline'}));
@@ -110,7 +119,7 @@ async function capture(mode, set) {
   if (set > 0) {
     writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders: {...folders, ...(notes === kept && collections)}}}}));
     writeHistory(data, resolve(notes));
-    if (notes === plans) writeFileSync(data + '/folds.json', JSON.stringify({folders: {[resolve(notes)]: folds}}));
+    if (notes === plans || notes.startsWith(typed)) writeFileSync(data + '/folds.json', JSON.stringify({folders: {[resolve(notes)]: folds}}));
   }
   const commands = Object.entries(shots).flatMap(([name, steps]) =>
     [...steps, 'frame 3', 'screenshot ' + data + '/' + name + '.png']);
@@ -138,7 +147,11 @@ async function capture(mode, set) {
   });
 }
 // Limit concurrent GPUI windows so one busy run cannot starve another.
-const jobs = sets.flatMap((_, set) => ['light', 'dark'].map(mode => () => capture(mode, set)));
+// With names, such as `slash`, only the runs that have those pictures are made again.
+const wanted = process.argv.slice(2);
+const chosen = [...sets.keys()].filter(set =>
+  wanted.length === 0 || wanted.some(name => name in sets[set].shots));
+const jobs = chosen.flatMap(set => ['light', 'dark'].map(mode => () => capture(mode, set)));
 const pictures = [];
 for (let i = 0; i < jobs.length; i += 4) {
   pictures.push(...(await Promise.all(jobs.slice(i, i + 4).map(job => job()))).flat());

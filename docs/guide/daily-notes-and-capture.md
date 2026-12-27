@@ -78,7 +78,7 @@ In **Settings → General**:
 
 ## Todos
 
-A todo is a task in any of your notes, a line that begins `- [ ]`. Click **Todo** in the sidebar to see all of them. The box at the top adds one to today's note, and so does `⌃⌥A` from any app.
+A todo is a line in any of your notes that begins `- [ ]`. Click **Todo** in the sidebar to see all of them. The box at the top adds one to today's note, and so does `⌃⌥A` from any app.
 
 <p align="center">
   <picture>
@@ -133,14 +133,14 @@ Use the buttons at the top right of **Todo** to switch from the list to the cale
   </picture>
 </p>
 
-In **Month**, today's date is highlighted and weekends are shaded. If a title is cut short in a day cell, scroll below the grid to see the full task with its time and source note.
+In **Month**, today's date is highlighted and weekends are shaded. If a title is cut short in a day cell, scroll below the grid to see the full todo with its time and source note.
 
-**Week** gives each day a row, including days with nothing due. A busy day grows to show all its tasks.
+**Week** gives each day a row, including days with nothing due. A busy day grows to show all its todos.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/week-dark.png">
-    <img src="../images/week-light.png" alt="Week showing the seven days, times, source notes and unscheduled tasks">
+    <img src="../images/week-light.png" alt="Week showing the seven days, times, source notes and unscheduled todos">
   </picture>
 </p>
 

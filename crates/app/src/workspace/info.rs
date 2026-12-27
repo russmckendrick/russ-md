@@ -1587,7 +1587,7 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
                     .pb(px(7.))
                     .text_size(px(12.))
                     .text_color(secondary)
-                    .child("Tasks done")
+                    .child("Todos done")
                     .child(format!(
                         "{} of {}",
                         grouped(figures.done),

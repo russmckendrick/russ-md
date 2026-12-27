@@ -119,11 +119,13 @@ There are 29 screens in each appearance. Open the [Pro reference](mockups/pro.ht
 | `folding` | Spring, Autumn and Winter folded with an arrow, and Summer open |
 | `search` | Three kept searches in the sidebar, the second open, with its notes in the list |
 | `todos` | Settings → Todos: the reminders and what can be written |
-| `templates` | Settings → Templates: three templates drawn as small pages, the first marked For daily notes |
+| `templates` | The panel of `⌥⌘N`: the user's templates and the ready-made ones as small pages |
+| `formatting` | A word selected in Inline, with the bar above it |
+| `slash` | The list that a slash brings up, under the line it was typed on |
 
 The daily note, window and diagram examples use `scripts/sample-notes.sh`. The other runs use `scripts/screenshot-notes.mjs`. Up to four isolated driver windows run at once. Use the same daily note at the default width for both gutter captures. The click on the Todo arrow depends on that geometry.
 
-Check all of them in `target/screenshots/`. After checking, refresh the copies used on GitHub before committing and pushing the change.
+With names, as in `node scripts/screenshots.mjs slash`, it makes only the runs that have those pictures. Check all of them in `target/screenshots/`. After checking, refresh the copies used on GitHub before committing and pushing the change.
 
 ```sh
 cp target/screenshots/*.png docs/images/

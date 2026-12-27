@@ -93,7 +93,7 @@ The sliders beside the window controls open [Settings](themes-and-settings.md). 
 - **Today** shows today's note, with the daily notes in the list. The arrow at the end of the row opens the [daily calendar](daily-notes-and-capture.md#the-daily-calendar). See [Daily notes and capture](daily-notes-and-capture.md).
 - **All notes** lists every note except the daily ones, which are under **Today**. It shows how many there are. To list the daily notes there too, click the name at the top of the list and choose **Show Daily Notes**.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
-- **Todo** gathers tasks from all your notes. See them in a [list or calendar](daily-notes-and-capture.md#todos).
+- **Todo** gathers todos from all your notes. See them in a [list or calendar](daily-notes-and-capture.md#todos).
 - **Links** holds [saved web pages](saving-links.md) and their highlights.
 - **Explore** shows [connections between notes](finding-and-linking.md#explore). Start here to see what links to your open note.
 - **Folders** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
@@ -155,7 +155,7 @@ These windows are not opened again when you next start the app.
 | **Russ.MD** | **About Russ.MD**, **Settings…**, **Services**, **Hide Russ.MD**, **Hide Others**, **Show All**, **Quit Russ.MD** |
 | **File** | **New Note**, **New from Template**, **New Folder**, **Quick Capture**, **Open Note in New Window**, **Close Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Print…**, **Import from Bear…**, **Import Links…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Add Tag…**, **Move to Trash**, **Empty Trash…** |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image or File…**, **Add Image from Address…**, **Find in Note…**, **Find and Replace…**, **Find Next**, **Find Previous**, **Search All Notes…** |
-| **Format** | **Bold**, **Italic**, **Highlight**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
+| **Format** | **Bold**, **Italic**, **Highlight**, **Strikethrough**, **Code**, **Link**, **Toggle Todo** |
 | **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the note info, earlier versions and full screen items |
 | **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Daily Calendar**, **All Notes**, **Inbox**, **Todo**, **Links**, **Explore**, **Trash**, **Previous Day**, **Next Day** |
 | **Window** | **Minimise**, **Zoom**, and **Russ.MD** to open the window again after it has been closed |

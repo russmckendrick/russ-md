@@ -49,7 +49,7 @@ impl Change {
             Change::Created => "Created",
             Change::Appended => "Added to",
             Change::Replaced => "Changed text in",
-            Change::TaskSet => "Ticked or unticked a task in",
+            Change::TaskSet => "Ticked or unticked a todo in",
             Change::Moved => "Moved",
         }
     }
@@ -61,7 +61,7 @@ impl Change {
             Change::Created => "created this note",
             Change::Appended => "added to this note",
             Change::Replaced => "changed some text",
-            Change::TaskSet => "ticked or unticked a task",
+            Change::TaskSet => "ticked or unticked a todo",
             Change::Moved => "moved this note",
         }
     }

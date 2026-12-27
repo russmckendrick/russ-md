@@ -31,7 +31,7 @@ pub enum AccessLevel {
     /// written can be changed or removed. The level access starts at when it is turned on.
     #[default]
     Add,
-    /// The above, and replace text, tick tasks, and move or rename notes.
+    /// The above, and replace text, tick todos, and move or rename notes.
     Full,
 }
 
@@ -60,7 +60,7 @@ impl AccessLevel {
                 "Also create notes and add to the end of existing ones. \
                  Nothing already written can be changed"
             }
-            AccessLevel::Full => "Also replace text, tick tasks, and move or rename notes",
+            AccessLevel::Full => "Also replace text, tick todos, and move or rename notes",
         }
     }
 }

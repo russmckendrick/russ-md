@@ -5,7 +5,7 @@ Russ.MD is a notes app for the Mac. Each note is an ordinary markdown file in a 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/today-dark.png">
-    <img src="../images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the daily note with day controls, tasks and a code block">
+    <img src="../images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the daily note with day controls, todos and a code block">
   </picture>
 </p>
 
@@ -29,7 +29,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 | Page | What it covers |
 |------|----------------|
 | [Getting started](getting-started.md) | What you need, installing, choosing your notes folder, and the parts of the window |
-| [Writing notes](writing-notes.md) | New notes, templates, titles and file names, formatting, tasks, images, folders, pinning and the Trash |
+| [Writing notes](writing-notes.md) | New notes, templates, titles and file names, formatting, todos, images, folders, pinning and the Trash |
 | [Reading and exporting](reading-and-exporting.md) | The read view, diagrams, sharing, printing, and exporting a web page or a PDF |
 | [Daily notes and capture](daily-notes-and-capture.md) | Today's note, todos, due dates and reminders, the capture panel and the menu bar quick entry box |
 | [Finding and linking](finding-and-linking.md) | The command palette, search, find in a note, tags and wiki links |

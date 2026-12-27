@@ -10,7 +10,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.png">
-    <img src="docs/images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the daily note with day controls, tasks and a code block">
+    <img src="docs/images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the daily note with day controls, todos and a code block">
   </picture>
 </p>
 
@@ -27,7 +27,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 - Notes are saved as you type, as plain `.md` files. Nothing is kept in a database.
 - Choose **Source** for Markdown with syntax colours and line numbers, **Inline** to edit formatted text, or **Read** to see the finished page. The views keep the same section in sight.
-- `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
+- `⌘B`, `⌘I` and `⌘L` make text bold, italic or a todo. Misspelt words are underlined by the macOS spelling checker.
 - An image or any other file pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note. A PDF is shown as a card with its first page.
 - In the Inline view, flowcharts, sequence, state, class and entity relationship diagrams and mind maps are edited where they are drawn, and kept in the note as Mermaid text.
 - Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`. A formula goes between dollar signs, in LaTeX's notation, and is drawn.
@@ -37,7 +37,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 **Reading**
 
-- `⌘E` shows the note rendered: headings, tables, highlighted code with a Copy button, task boxes you can tick, images, and [Mermaid](https://mermaid.js.org/) diagrams drawn in the theme's colours.
+- `⌘E` shows the note rendered: headings, tables, highlighted code with a Copy button, todo boxes you can tick, images, and [Mermaid](https://mermaid.js.org/) diagrams drawn in the theme's colours.
 - A note can be exported as a single web page or as a PDF.
 
 **Through the day**
@@ -46,7 +46,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌃⌥Space` in any app opens a small capture panel. What you type is added to today's note under the time, or saved as a new note in `Inbox`.
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
-- Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. Week gives each day room for its tasks. Month shows a calendar with the full agenda below.
+- Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. Week gives each day room for its todos. Month shows a calendar with the full agenda below.
 
 <p align="center">
   <picture>
@@ -147,7 +147,7 @@ On first launch the app asks where your notes should live. It offers the iCloud 
 | `⌥⌘←` `⌥⌘→` | The day before, the day after |
 | `⌘E` | Switch between writing and reading |
 | `⌘B` `⌘I` | Bold, italic |
-| `⌘L` | Make a task, or tick it |
+| `⌘L` | Make a todo, or tick it |
 | `⌥↩` | Follow the link at the caret (or `⌘`-click it) |
 | `⌘K` | Go to a note or run a command |
 | `⇧⌘F` | Search every note |

@@ -375,7 +375,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Code", ToggleCode),
                 MenuItem::action("Link", MakeLink),
                 MenuItem::separator(),
-                MenuItem::action("Toggle Task", ToggleTaskAtCaret),
+                MenuItem::action("Toggle Todo", ToggleTaskAtCaret),
                 MenuItem::separator(),
                 MenuItem::action("Insert Table", InsertTable),
                 MenuItem::submenu(table_menu()),

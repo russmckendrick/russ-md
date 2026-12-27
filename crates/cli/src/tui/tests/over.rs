@@ -89,7 +89,7 @@ fn the_mark_of_a_format_puts_it_round_what_is_selected() {
     run.select(5);
     let screen = run.screen();
     assert!(
-        screen.contains("* B  _ I  ~ S  = H  ` <>  [ Link  - Task"),
+        screen.contains("* B  _ I  ~ S  = H  ` <>  [ Link  - Todo"),
         "{screen}"
     );
     assert!(screen.contains("esc close the bar"), "{screen}");

@@ -834,8 +834,11 @@ impl Workspace {
     // ----- Actions ---------------------------------------------------------------------
 
     pub fn show_explore(&mut self, _: &ShowExplore, window: &mut Window, cx: &mut Context<Self>) {
-        // The note that was open is picked out on the map.
-        let note = self.open.clone();
+        // The note that was open is picked out on the map. The days are not drawn there.
+        let note = self
+            .open
+            .clone()
+            .filter(|note| self.daily_date(note).is_none());
         self.show_explore_page(window, cx);
         if let Some(note) = note {
             self.pick_out(&note, false, cx);

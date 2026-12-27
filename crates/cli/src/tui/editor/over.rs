@@ -61,7 +61,7 @@ impl Face {
             Face::Highlight => "H",
             Face::Code => "<>",
             Face::Link => "Link",
-            Face::Task => "Task",
+            Face::Task => "Todo",
         }
     }
 }

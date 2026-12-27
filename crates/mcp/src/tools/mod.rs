@@ -166,7 +166,7 @@ pub fn all() -> &'static [Spec] {
         },
         Spec {
             name: "list_tasks",
-            title: "List tasks",
+            title: "List todos",
             level: AccessLevel::Read,
             description: "List checkbox items (\"- [ ]\" and \"- [x]\"): open ones, done ones or \
                           both, in one note, in one folder or everywhere. An item written \
@@ -245,7 +245,7 @@ pub fn all() -> &'static [Spec] {
         },
         Spec {
             name: "set_task",
-            title: "Tick or untick a task",
+            title: "Tick or untick a todo",
             level: AccessLevel::Full,
             description: "Tick or untick one checkbox item in a note. Name the item by its text, \
                           as list_tasks gives it.",

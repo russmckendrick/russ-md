@@ -104,7 +104,7 @@ What you type goes in exactly as it is, while the search takes no notice of case
 Press `⇧⌘I`, or click the button with three dots above the note and choose **Show Note Info**, to open a panel in the bottom right corner of the window. The same key hides it, and so does **Hide Note Info** in the menu. It has four tabs:
 
 - **Contents** lists the headings. Click one to go to it. Beside them is a map of the note, with a frame round the part you can see. Click the map to go to a place, or drag to move through the note.
-- **Stats** has the number of words, characters, sections and links, how long the note takes to read, and how many of its tasks are done.
+- **Stats** has the number of words, characters, sections and links, how long the note takes to read, and how many of its todos are done.
 - **Links** shows this note as a dot, with the notes that link to it on the left and the notes it links to on the right. Click one to open it. If there are more than fit, the last row says how many, and opens them in [Explore](#explore). **Explore** at the bottom does the same.
 - **History** lists the changes made to the note, by you, by AI assistants and by other apps, and when it was made. See [Earlier versions of a note](#earlier-versions-of-a-note).
 
