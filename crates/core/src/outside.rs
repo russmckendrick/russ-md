@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use crate::{Error, Result, lang};
+use crate::{Error, Result, lang, library, reading, recent, vault};
 
 /// The folder, in the app's own, for text that could not be saved to its file.
 const UNSAVED: &str = "unsaved";
@@ -133,6 +133,129 @@ fn put_in_place(temporary: &Path, target: &Path) -> std::io::Result<()> {
 fn put_in_place(temporary: &Path, target: &Path) -> std::io::Result<()> {
     fs::set_permissions(temporary, fs::metadata(target)?.permissions())?;
     fs::rename(temporary, target)
+}
+
+/// Why nothing is saved until the user has said what to keep.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Clash {
+    /// The file holds this now, and there is typing that is not saved.
+    Changed(String),
+    /// There was typing from before that could not be saved. The file holds this.
+    Unsaved(String),
+    /// The file has been moved or deleted.
+    Gone,
+}
+
+impl Clash {
+    pub fn title(&self) -> &'static str {
+        match self {
+            Clash::Changed(_) => lang::opening::this_file_was_changed_by_something(),
+            Clash::Unsaved(_) => lang::opening::your_last_changes_to_this_file(),
+            Clash::Gone => lang::opening::this_file_has_been_moved_or(),
+        }
+    }
+
+    /// What there is to choose, for a window with a file in it.
+    pub fn about(&self) -> &'static str {
+        match self {
+            Clash::Changed(_) => lang::opening::you_have_changes_that_are_not(),
+            Clash::Unsaved(_) => lang::opening::they_are_shown_here_keep_them(),
+            Clash::Gone => lang::opening::save_it_again_where_it_was(),
+        }
+    }
+
+    /// What puts the text that is here in the file.
+    pub fn keep(&self) -> &'static str {
+        match self {
+            Clash::Changed(_) | Clash::Unsaved(_) => lang::opening::keep_mine(),
+            Clash::Gone => lang::opening::save_it_again(),
+        }
+    }
+
+    /// What the file holds, if it is there.
+    pub fn theirs(&self) -> Option<&str> {
+        match self {
+            Clash::Changed(theirs) | Clash::Unsaved(theirs) => Some(theirs),
+            Clash::Gone => None,
+        }
+    }
+}
+
+/// What a path that was chosen, dropped or typed leads to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// A note, by its path in the notes folder.
+    Note(PathBuf),
+    /// A markdown file from elsewhere, by its full path with no links in it, so that one file
+    /// is known by one path.
+    File(PathBuf),
+    /// It is not a markdown file.
+    NotANote,
+    /// There is no file there. It may be on a drive that is not connected.
+    Missing { away: bool },
+}
+
+/// Looks for the file at `path`. `root` is the notes folder.
+pub fn find(root: &Path, path: &Path) -> Found {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    if !extension.is_some_and(reading::is_markdown) {
+        return Found::NotANote;
+    }
+    if let Some(rel) = vault::inside(root, path) {
+        return Found::Note(rel);
+    }
+    match fs::canonicalize(path) {
+        Ok(path) if path.is_file() => Found::File(path),
+        _ => Found::Missing {
+            away: recent::is_away(path),
+        },
+    }
+}
+
+impl Found {
+    /// Why it cannot be opened, for the file called `name`.
+    pub fn problem(&self, name: &str) -> Option<(String, &'static str)> {
+        match self {
+            Found::Note(_) | Found::File(_) => None,
+            Found::NotANote => Some((
+                lang::opening::is_not_a_note(name),
+                lang::opening::russ_md_opens_markdown_files_whose(),
+            )),
+            Found::Missing { away } => Some((
+                lang::opening::cannot_be_opened(name),
+                if *away {
+                    lang::opening::the_drive_it_is_on_is()
+                } else {
+                    lang::opening::there_is_no_file_there()
+                },
+            )),
+        }
+    }
+}
+
+/// A file as it is when it is opened.
+#[derive(Debug)]
+pub struct Opened {
+    pub contents: String,
+    /// What was typed the last time and could not be saved, if the file does not hold it.
+    pub kept: Option<String>,
+    pub writable: bool,
+}
+
+/// Reads the file at `path`, with what was kept for it in the app's own folder.
+pub fn open(data_dir: &Path, path: &Path) -> Result<Opened> {
+    let contents = library::read_note(path)?;
+    let kept = unsaved(data_dir, path);
+    if kept.as_ref() == Some(&contents)
+        && let Err(error) = forget_unsaved(data_dir, path)
+    {
+        eprintln!("russmd: {error}");
+    }
+    Ok(Opened {
+        kept: kept.filter(|kept| *kept != contents),
+        writable: fs::File::options().write(true).open(path).is_ok(),
+        contents,
+    })
 }
 
 /// The folder a file's images and relative links are looked for in: the repository it is
@@ -342,6 +465,62 @@ mod tests {
         assert_eq!(base(&docs.join("a.md")), docs);
         fs::create_dir(dir.path().join("project/.git"))?;
         assert_eq!(base(&docs.join("a.md")), dir.path().join("project"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_leads_to_a_note_a_file_or_a_reason() -> Test {
+        let dir = tempfile::tempdir()?;
+        let notes = dir.path().join("Notes");
+        fs::create_dir_all(notes.join("Work"))?;
+        let note = file(&notes, "Work/Plan.md", "# Plan\n")?;
+        let readme = file(dir.path(), "README.md", "# Read me\n")?;
+        let picture = file(dir.path(), "dot.png", "")?;
+        assert_eq!(find(&notes, &note), Found::Note("Work/Plan.md".into()));
+        assert_eq!(
+            find(&notes, &readme),
+            Found::File(fs::canonicalize(&readme)?)
+        );
+        assert_eq!(find(&notes, &picture), Found::NotANote);
+        let gone = find(&notes, &dir.path().join("gone.md"));
+        assert_eq!(gone, Found::Missing { away: false });
+        let (title, why) = gone.problem("gone.md").ok_or("no reason")?;
+        assert_eq!(title, "“gone.md” cannot be opened");
+        assert_eq!(why, "There is no file there.");
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_is_opened_with_what_could_not_be_saved_before() -> Test {
+        let (dir, data) = (tempfile::tempdir()?, tempfile::tempdir()?);
+        let path = file(dir.path(), "a.md", "theirs\n")?;
+        keep_unsaved(data.path(), &path, "mine\n")?;
+        let opened = open(data.path(), &path)?;
+        assert_eq!(opened.contents, "theirs\n");
+        assert_eq!(opened.kept.as_deref(), Some("mine\n"));
+        assert!(opened.writable);
+        // Once the file says the same there is nothing to ask.
+        fs::write(&path, "mine\n")?;
+        assert_eq!(open(data.path(), &path)?.kept, None);
+        assert_eq!(unsaved(data.path(), &path), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_library_of_one_file_has_nothing_else_in_it() -> Test {
+        let dir = tempfile::tempdir()?;
+        fs::create_dir_all(dir.path().join("Daily"))?;
+        file(
+            dir.path(),
+            "Daily/2026-12-24.md",
+            "# A changelog\n\nWords.\n",
+        )?;
+        file(dir.path(), "other.md", "# Other\n")?;
+        let library = library::of_file(dir.path(), Path::new("Daily/2026-12-24.md"))?;
+        assert_eq!(library.notes.len(), 1);
+        assert_eq!(library.notes[0].title, "A changelog");
+        assert_eq!(library.notes[0].daily, None);
+        assert!(library.folders.is_empty());
         Ok(())
     }
 }

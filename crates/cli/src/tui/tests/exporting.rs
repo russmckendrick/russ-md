@@ -27,7 +27,7 @@ fn notes() -> Run {
     let program = run.beside("russmd");
     fs::write(&program, STAND_IN).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-    run.notes.app = Some(program);
+    Arc::get_mut(&mut run.notes).unwrap().app = Some(program);
     run.keys("3");
     run.choose("Plan");
     run
@@ -169,7 +169,7 @@ fn what_is_exported_is_what_is_in_the_file_by_then() {
 #[test]
 fn without_the_app_it_is_said_what_makes_them() {
     let mut run = notes();
-    run.notes.app = None;
+    Arc::get_mut(&mut run.notes).unwrap().app = None;
     run.command_named("web page");
     let ask = run.save_as(&run.beside("Out"));
     run.save(ask);

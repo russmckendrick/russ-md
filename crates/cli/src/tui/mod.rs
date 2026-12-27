@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::DefaultTerminal;
@@ -36,22 +37,25 @@ use russmd_core::filing::stem_of;
 use russmd_core::folders::Folders;
 use russmd_core::folds::Folds;
 use russmd_core::history::By;
+use russmd_core::importing::{Choices, Found as Importable, Kind as ImportKind};
 use russmd_core::index::Index;
+use russmd_core::outside::Opened;
 use russmd_core::pins::Pins;
 use russmd_core::reach::{self, Checks};
+use russmd_core::recent::Recent;
 use russmd_core::retagging;
 use russmd_core::settings::{self, Settings};
 #[cfg(target_os = "macos")]
 use russmd_core::speller;
-use russmd_core::watch;
+use russmd_core::watch::{self, FolderWatcher};
 
-use self::app::{App, Ask, Card, Outcome, Pane, Saving, To, Told};
+use self::app::{App, Ask, Card, Errand, Outcome, Pane, Saving, To, Told};
 use self::pictures::Pictures;
 pub use self::pictures::row_of;
 use crate::args::Places;
-use crate::commands::{open_in_app, show_in_finder};
+use crate::commands::{open_file_in_app, open_in_app, show_in_finder};
 use crate::look::Look;
-use crate::notes::{Found, Notes, shown};
+use crate::notes::{Found, Led, Notes, shown};
 
 /// How long the loop waits for a key before it looks at anything else.
 const WAIT: Duration = Duration::from_millis(60);
@@ -99,6 +103,8 @@ enum Job {
     Do(Ask),
     /// A saved page has answered.
     Fill(Answer),
+    /// Bring in what was read from an export.
+    Import(Box<Importable>, Choices),
 }
 
 /// How it ended.
@@ -106,13 +112,15 @@ enum Ended {
     Quit,
     /// Another notes folder was chosen, and it is to open again in that.
     Elsewhere,
+    /// The page of a file was left, to do this with the notes.
+    Back(Option<Errand>),
 }
 
 pub fn run(mut places: Places) -> Result<(), String> {
     let mut pane = None;
     loop {
         match run_in(Notes::open(places.clone())?, pane)? {
-            Ended::Quit => return Ok(()),
+            Ended::Quit | Ended::Back(_) => return Ok(()),
             // Choosing a folder is a decision for this run too, and is made in Settings,
             // which is still open.
             Ended::Elsewhere => (places.notes, pane) = (None, Some(Pane::NotesFolder)),
@@ -121,87 +129,174 @@ pub fn run(mut places: Places) -> Result<(), String> {
 }
 
 fn run_in(notes: Notes, pane: Option<Pane>) -> Result<Ended, String> {
-    let notes = Arc::new(notes);
-    let settings = notes.settings();
-    let look = Look::of_settings(&settings, &notes.data_dir);
-    let mut app = App::new(look, Settings::clone(&settings), notes.clock.today());
-    app.root.clone_from(&notes.root);
-    app.folders = notes.folders();
-    app.pins = notes.pins();
-    app.folds_are(notes.folds());
-    app.checks_are(notes.checks());
-    #[cfg(target_os = "macos")]
+    let mut page = Page::open(Arc::new(notes));
+    let _ = page.jobs.send(Job::Do(Ask::ReadTrash));
+    if let Some(ask) = pane.and_then(|pane| page.app.open_settings(pane)) {
+        let _ = page.jobs.send(Job::Do(ask));
+    }
     {
-        app.guesses = speller::guesses;
-    }
-    app.clock = notes.clock;
-    app.backdrop.still = backdrop::reduce_motion();
-    let (jobs, todo) = mpsc::channel();
-    let (tell, told) = mpsc::channel();
-    let (tell_pictures, tell_words) = (tell.clone(), tell.clone());
-    let look_has_colour = app.look.tokens.is_some();
-    // Without a watcher the notes are still read when something is written from here.
-    let changed = jobs.clone();
-    let watcher = watch::watch(&notes.root, move || {
-        let _ = changed.send(Job::Scan);
-    });
-    if watcher.is_err() {
-        app.say(
-            lang::terminal::changes_made_elsewhere_will_not_show().to_owned(),
-            true,
-        );
-    }
-    let _ = jobs.send(Job::Scan);
-    let _ = jobs.send(Job::Do(Ask::ReadTrash));
-    if let Some(ask) = pane.and_then(|pane| app.open_settings(pane)) {
-        let _ = jobs.send(Job::Do(ask));
-    }
-    let worker = {
-        let notes = notes.clone();
-        std::thread::spawn(move || work(&notes, &todo, &tell))
-    };
-
-    {
-        let (notes, tell) = (notes.clone(), tell_pictures.clone());
+        let (notes, tell) = (page.notes.clone(), page.tell.clone());
         // Not waited for at the end, as with the pictures: it only reads.
         std::thread::spawn(move || follow_file_texts(&notes, &tell));
     }
-
-    let (wants, wanted) = mpsc::channel();
-    if look_has_colour && pictures::can_draw() {
-        app.pictures = Some(Pictures::new(app.look.tokens.clone()));
-        let (root, tell) = (notes.root.clone(), tell_pictures);
-        // Not waited for at the end: it only reads.
-        std::thread::spawn(move || pictures::draw_all(&root, &wanted, &tell));
-    }
-
-    let mut terminal = start(app.mouse_on).map_err(|problem| terminal_problem(&problem))?;
-    let mut pages = Pages::new(settings.links_keep_text);
-    let ended = main_loop(
-        &mut app,
-        &mut terminal,
-        &notes,
-        &jobs,
-        &wants,
-        (&tell_words, &told),
-        &mut pages,
-    );
-    stop(&mut app);
-    // As when the terminal has gone from under a note that was being written in.
-    for ask in app.last() {
-        let _ = jobs.send(Job::Do(ask));
-    }
-    pages.wait(&jobs);
-    // What was asked for before the last key is written before the program ends.
-    drop(watcher);
-    drop(jobs);
-    let finished = worker.join();
-    let trouble = last_trouble(&told);
+    let mut terminal = start(page.app.mouse_on).map_err(|problem| terminal_problem(&problem))?;
+    let ended = main_loop(&mut page, &mut terminal);
+    stop(&mut page.app);
+    let parting = page.app.parting.take();
+    let trouble = page.close();
     let ended = ended.map_err(|problem| terminal_problem(&problem))?;
-    if finished.is_err() {
-        return Err(lang::terminal::something_went_wrong_while_the_notes().to_owned());
+    trouble?;
+    // What became of a file that was open over the notes.
+    parting.map_or(Ok(ended), Err)
+}
+
+/// A page, with what reads and writes for it: that of the notes, or over it one of a file
+/// from outside them.
+struct Page {
+    app: App,
+    notes: Arc<Notes>,
+    jobs: Sender<Job>,
+    wants: Sender<pictures::Want>,
+    tell: Sender<Told>,
+    told: Receiver<Told>,
+    pages: Pages,
+    worker: JoinHandle<()>,
+    _watcher: Option<FolderWatcher>,
+}
+
+impl Page {
+    fn open(notes: Arc<Notes>) -> Page {
+        let settings = notes.settings();
+        let look = Look::of_settings(&settings, &notes.data_dir);
+        let look_has_colour = look.tokens.is_some();
+        let mut app = App::new(look, Settings::clone(&settings), notes.clock.today());
+        app.root.clone_from(&notes.root);
+        app.folders = notes.folders();
+        app.pins = notes.pins();
+        app.folds_are(notes.folds());
+        app.checks_are(notes.checks());
+        app.recent = notes.recent_files();
+        #[cfg(target_os = "macos")]
+        {
+            app.guesses = speller::guesses;
+        }
+        app.clock = notes.clock;
+        app.backdrop.still = backdrop::reduce_motion();
+        let (jobs, todo) = mpsc::channel();
+        let (tell, told) = mpsc::channel();
+        // Without a watcher the notes are still read when something is written from here.
+        let changed = jobs.clone();
+        let on_change = move || {
+            let _ = changed.send(Job::Scan);
+        };
+        let watcher = match notes.one_file() {
+            Some(rel) => watch::watch_file(&notes.root.join(rel), on_change),
+            None => watch::watch(&notes.root, on_change),
+        };
+        if watcher.is_err() {
+            app.say(
+                lang::terminal::changes_made_elsewhere_will_not_show().to_owned(),
+                true,
+            );
+        }
+        let _ = jobs.send(Job::Scan);
+        let worker = {
+            let (notes, tell) = (notes.clone(), tell.clone());
+            std::thread::spawn(move || work(&notes, &todo, &tell))
+        };
+        let (wants, wanted) = mpsc::channel();
+        if look_has_colour && pictures::can_draw() {
+            app.pictures = Some(Pictures::new(app.look.tokens.clone()));
+            let (root, tell) = (notes.root.clone(), tell.clone());
+            // Not waited for at the end: it only reads.
+            std::thread::spawn(move || pictures::draw_all(&root, &wanted, &tell));
+        }
+        Page {
+            app,
+            jobs,
+            wants,
+            tell,
+            told,
+            pages: Pages::new(settings.links_keep_text),
+            worker,
+            _watcher: watcher.ok(),
+            notes,
+        }
     }
-    trouble.map_or(Ok(ended), Err)
+
+    /// Writes what is still to be written, and waits for it. Gives back what went wrong after
+    /// the page was last drawn, which nobody saw.
+    fn close(mut self) -> Result<(), String> {
+        // As when the terminal has gone from under a note that was being written in.
+        for ask in self.app.last() {
+            let _ = self.jobs.send(Job::Do(ask));
+        }
+        self.pages.wait(&self.jobs);
+        // What was asked for before the last key is written before the program ends.
+        drop(self._watcher);
+        drop(self.jobs);
+        if self.worker.join().is_err() {
+            return Err(lang::terminal::something_went_wrong_while_the_notes().to_owned());
+        }
+        last_trouble(&self.app, &self.told).map_or(Ok(()), Err)
+    }
+}
+
+/// Has a file from outside the notes on a page of its own, over that of `under`, until it is
+/// left. Gives back how the page under it ends, if it does with that.
+fn over(
+    under: &mut Page,
+    terminal: &mut DefaultTerminal,
+    file: Arc<Notes>,
+    opened: Opened,
+) -> io::Result<Option<Ended>> {
+    let Some(saves) = under.app.may_leave() else {
+        return Ok(None);
+    };
+    for save in saves {
+        let _ = under.jobs.send(Job::Do(save));
+    }
+    let mut page = Page::open(file);
+    if let Some(rel) = page.notes.one_file().map(Path::to_path_buf) {
+        let notes = page.notes.notes_folder().to_path_buf();
+        page.app.show_file(rel, notes, opened);
+    }
+    page.app.as_in(&under.app);
+    if let Some(pictures) = &mut under.app.pictures {
+        write_codes(&pictures.let_go());
+    }
+    terminal.clear()?;
+    let ended = main_loop(&mut page, terminal);
+    if let Some(pictures) = &mut page.app.pictures {
+        write_codes(&pictures.let_go());
+    }
+    under.app.as_in(&page.app);
+    let parting = page.app.parting.take();
+    let trouble = page.close().err().or(parting);
+    terminal.clear()?;
+    under.app.cleared();
+    Ok(match ended? {
+        Ended::Back(errand) => {
+            if let Some(trouble) = trouble {
+                under.app.say(trouble, true);
+            }
+            match errand {
+                // It is for the page of the notes, which may be under another file.
+                Some(errand) if under.notes.one_file().is_some() => Some(Ended::Back(Some(errand))),
+                Some(errand) => {
+                    if let Some(ask) = under.app.run_errand(errand) {
+                        let _ = under.jobs.send(Job::Do(ask));
+                    }
+                    None
+                }
+                None => None,
+            }
+        }
+        ended => {
+            under.app.parting = trouble;
+            Some(ended)
+        }
+    })
 }
 
 fn terminal_problem(problem: &io::Error) -> String {
@@ -209,10 +304,13 @@ fn terminal_problem(problem: &io::Error) -> String {
 }
 
 /// Something that went wrong after the last time the page was drawn, which nobody saw.
-fn last_trouble(told: &Receiver<Told>) -> Option<String> {
+fn last_trouble(app: &App, told: &Receiver<Told>) -> Option<String> {
     told.try_iter()
         .filter_map(|told| match told {
-            Told::Failed(problem) | Told::NotStored(problem) => Some(problem),
+            Told::KeptUnsaved => app.kept_unsaved(),
+            Told::Failed(problem) | Told::NotStored(problem) | Told::Imported(Err(problem)) => {
+                Some(problem)
+            }
             _ => None,
         })
         .last()
@@ -428,19 +526,28 @@ impl Pages {
     }
 }
 
-fn main_loop(
-    app: &mut App,
-    terminal: &mut DefaultTerminal,
-    notes: &Arc<Notes>,
-    jobs: &Sender<Job>,
-    wants: &Sender<pictures::Want>,
-    (tell, told): (&Sender<Told>, &Receiver<Told>),
-    pages: &mut Pages,
-) -> io::Result<Ended> {
+fn main_loop(page: &mut Page, terminal: &mut DefaultTerminal) -> io::Result<Ended> {
     let mut stale = true;
-    let mut watch = SettingsWatch::new(notes);
-    let mut dressed = app.settings.clone();
+    let mut watch = SettingsWatch::new(&page.notes);
+    let mut dressed = page.app.settings.clone();
+    let mut led = None;
     loop {
+        if let Some((file, opened)) = led.take() {
+            if let Some(ended) = over(page, terminal, file, opened)? {
+                return Ok(ended);
+            }
+            stale = true;
+        }
+        let Page {
+            app,
+            notes,
+            jobs,
+            wants,
+            tell,
+            told,
+            pages,
+            ..
+        } = &mut *page;
         if stale {
             terminal.draw(|frame| {
                 draw::draw(app, frame);
@@ -488,6 +595,7 @@ fn main_loop(
             match ask {
                 None => {}
                 Some(Ask::Quit) => return Ok(Ended::Quit),
+                Some(Ask::LeaveFile(errand)) => return Ok(Ended::Back(errand)),
                 Some(Ask::Edit(rel)) => {
                     stop(app);
                     let said = edit(notes, &rel);
@@ -513,6 +621,12 @@ fn main_loop(
                     to,
                     replaces,
                 }) => save_outside(notes, tell, saving, to, replaces),
+                Some(Ask::ReadImport { kind, paths }) => read_import(notes, tell, kind, paths),
+                Some(Ask::Import) => {
+                    if let Some((found, choices)) = app.import_to_write() {
+                        let _ = jobs.send(Job::Import(found, choices));
+                    }
+                }
                 Some(ask) => {
                     let _ = jobs.send(Job::Do(ask));
                 }
@@ -531,6 +645,18 @@ fn main_loop(
             if matches!(told, Told::UsesFolder) {
                 return Ok(Ended::Elsewhere);
             }
+            let told = match told {
+                Told::Led(Led::File {
+                    file,
+                    opened,
+                    recent,
+                }) => {
+                    app.recent_are(recent);
+                    led = Some((file, opened));
+                    continue;
+                }
+                told => told,
+            };
             app.told(told);
             stale = true;
         }
@@ -546,6 +672,7 @@ fn main_loop(
         match app.due(Instant::now()) {
             Some(Ask::Preview { rel, links }) => pages.preview(rel, links),
             Some(Ask::Spell(lines)) => spell(lines, tell),
+            Some(Ask::LeaveFile(errand)) => return Ok(Ended::Back(errand)),
             Some(Ask::MakeMap(of)) => {
                 if let Some(found) = &app.found {
                     make_map(notes, tell, of, found, app.explore.on.map.clone());
@@ -571,8 +698,11 @@ fn main_loop(
             app.pins_are(notes.pins());
             app.folds_are(notes.folds());
             app.checks_are(notes.checks());
+            app.recent = notes.recent_files();
             // Something may have been put back or deleted in the app.
-            let _ = jobs.send(Job::Do(Ask::ReadTrash));
+            if notes.one_file().is_none() {
+                let _ = jobs.send(Job::Do(Ask::ReadTrash));
+            }
             stale = true;
         }
     }
@@ -644,6 +774,16 @@ fn make_map(notes: &Arc<Notes>, tell: &Sender<Told>, of: u64, found: &Found, bef
     });
 }
 
+/// Reads what is to be imported on a thread of its own: a backup can hold years of notes and
+/// their images. Nothing is written.
+fn read_import(notes: &Arc<Notes>, tell: &Sender<Told>, kind: ImportKind, paths: Vec<PathBuf>) {
+    let (notes, tell) = (notes.clone(), tell.clone());
+    std::thread::spawn(move || {
+        let (found, folder) = notes.read_import(kind, &paths);
+        let _ = tell.send(Told::ImportRead { found, folder });
+    });
+}
+
 /// Asks macOS which words are misspelt. It answers on a thread of its own.
 fn spell(lines: Vec<String>, tell: &Sender<Told>) {
     #[cfg(target_os = "macos")]
@@ -659,12 +799,13 @@ fn spell(lines: Vec<String>, tell: &Sender<Told>) {
 
 /// Watches for what the app keeps being saved: the settings, which have the theme and the
 /// searches that are kept, the folders' colours, the pinned notes, the folded headings and
-/// the dead links, which have a file of their own each, and the Trash.
+/// the dead links and the files that have been opened, which have a file of their own each,
+/// and the Trash.
 struct SettingsWatch {
     data_dir: PathBuf,
-    kept: [PathBuf; 6],
+    kept: [PathBuf; 7],
     looked: Instant,
-    saved: [Option<SystemTime>; 6],
+    saved: [Option<SystemTime>; 7],
 }
 
 impl SettingsWatch {
@@ -675,6 +816,7 @@ impl SettingsWatch {
             Pins::file(&notes.data_dir),
             Folds::file(&notes.data_dir),
             Checks::file(&notes.data_dir),
+            Recent::file(&notes.data_dir),
             notes.trash_folder(),
         ];
         SettingsWatch {
@@ -768,10 +910,15 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
         loop {
             stale |= !matches!(&job, Job::Do(ask) if ask.leaves_notes());
             let quiet = match job {
-                Job::Do(_) | Job::Fill(_) => {
+                Job::Do(_) | Job::Fill(_) | Job::Import(..) => {
                     let done = match job {
                         Job::Do(ask) => perform(notes, &index, ask),
                         Job::Fill(answer) => fill(notes, &answer),
+                        Job::Import(found, choices) => {
+                            Told::Imported(notes.import(*found, choices, &|written| {
+                                let _ = tell.send(Told::ImportWritten(written));
+                            }))
+                        }
                         Job::Scan => Told::Did(None),
                     };
                     match done {
@@ -843,6 +990,29 @@ fn fill(notes: &Notes, answer: &Answer) -> Told {
 /// Does what was asked for. `index` is of the notes as they were last read.
 fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
     let done = match ask {
+        Ask::OpenFile(path) => return Told::Led(notes.look_for(&path)),
+        Ask::OpenInApp(path) => open_file_in_app(&path).map(|()| None),
+        Ask::BringIn(path) => match notes.bring_in(&path) {
+            Ok(brought) => return Told::Brought(brought),
+            Err(problem) => Err(problem),
+        },
+        Ask::MakeFileAgain(contents) => {
+            return Told::FileSaved(notes.save_file(&contents, None));
+        }
+        Ask::ForgetUnsaved => notes.forget_unsaved().map(|()| None),
+        Ask::PutAwayFile {
+            contents,
+            expected,
+            asked,
+        } => match notes.put_away_file(&contents, &expected, asked) {
+            Ok(true) => return Told::KeptUnsaved,
+            Ok(false) => Ok(None),
+            Err(problem) => Err(problem),
+        },
+        Ask::ClearRecent => match notes.change_recent(Recent::clear) {
+            Ok(recent) => return Told::Recent(recent),
+            Err(problem) => Err(problem),
+        },
         Ask::SavePage { folder, text } => match notes.save_page(&text, folder.as_deref()) {
             Ok(page) if page.already => Ok(Some(lang::terminal::that_page_is_saved_already(
                 shown(&page.rel),
@@ -875,7 +1045,8 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 | To::Name
                 | To::Folder { .. }
                 | To::Search { .. }
-                | To::File(_) => (lang::terminal::made(), notes.add_note(&text, "")),
+                | To::File(_)
+                | To::Path => (lang::terminal::made(), notes.add_note(&text, "")),
             };
             match added {
                 Ok(Some(rel)) => {
@@ -912,6 +1083,9 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Ok(contents) => return Told::Opened { rel, contents },
             Err(problem) => Err(problem),
         },
+        Ask::Save(save) if notes.one_file().is_some() => {
+            return Told::FileSaved(notes.save_file(&save.contents, Some(&save.expected)));
+        }
         Ask::Save(save) => {
             let apart = save.apart.as_ref();
             return match notes.save_apart(&save.rel, &save.contents, &save.expected, apart) {
@@ -1123,6 +1297,7 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         Ask::Learn(_) => Ok(None),
         // These are the loop's to do.
         Ask::Edit(_)
+        | Ask::LeaveFile(_)
         | Ask::Preview { .. }
         | Ask::FetchImage { .. }
         | Ask::FetchPage { .. }
@@ -1131,6 +1306,8 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         | Ask::StopChecking
         | Ask::SaveOutside { .. }
         | Ask::MakeMap(_)
+        | Ask::ReadImport { .. }
+        | Ask::Import
         | Ask::Spell(_)
         | Ask::Quit => Ok(None),
     };

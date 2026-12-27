@@ -212,6 +212,20 @@ The file is the same as one [exported from the app](reading-and-exporting.md#exp
 
 Press `tab` in a note to go to a block of code, a diagram or an image. `↩` copies the code, or saves the diagram or the image as a file.
 
+### Importing
+
+**Import from Bear…** and **Import Links…** are behind `:`, and the second is in **Settings → Links** too. Type the path of the file, or drop it on the terminal, and press `↩`. The box says what is in it and what will be left out. `space` changes what you can choose, `↩` imports and `esc` leaves everything as it was. [Importing from Bear](importing-from-bear.md) and [saving links](saving-links.md) say what is brought.
+
+### Files outside your notes
+
+**Open Markdown File…** behind `:` opens a markdown file from anywhere else on your Mac, such as a README. Type its path, or drop it on the terminal, and press `↩`. Dropped while you are not typing, it opens at once. A file that is in your notes folder opens as the note it is.
+
+It has the whole page, and stays where it is. You can read it, write in it with `e`, tick its todos, find, export and follow its links: one to another markdown file opens that, and `[[Note]]` or a tag goes back to your notes. `esc` goes back too. **Open Recent** lists the files that you have opened, here or in the app.
+
+**Add to Inbox**, at the top right or behind `.`, copies the file into your notes with the pictures it shows. Tags, pins, note info and the Trash are for notes, so a file has none, and images cannot be added to it.
+
+If something else changes the file while you have typing that is not saved, you are asked: **Keep Mine**, or **Use the File’s**. If the file is moved or deleted, you can save it again. Nothing is written until you answer, and if you leave without answering, what you typed is kept and offered the next time you open the file.
+
 ### Renaming, moving and deleting
 
 Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions**, **Export as Web Page…**, **Export as PDF…** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.

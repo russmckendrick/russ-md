@@ -166,8 +166,13 @@ impl Notes {
 
     /// Keeps which headings of a note are folded.
     pub fn fold(&self, note: &Path, folded: &BTreeSet<Folded>) -> Result<(), String> {
+        // A file from outside the notes is known by its whole path, as it is in the app.
+        let note = match self.one_file() {
+            Some(_) => self.root.join(note),
+            None => note.to_path_buf(),
+        };
         shared::change::<Folds>(&self.data_dir, |folds| {
-            folds.set(&self.root, note, folded.clone())
+            folds.set(self.notes_folder(), &note, folded.clone())
         })
         .map(|_| ())
         .map_err(|problem| problem.to_string())

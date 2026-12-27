@@ -29,7 +29,7 @@ fn notes() -> Run {
 
 impl Run {
     /// Opens Settings at a pane, with the keyboard in its rows.
-    fn settings(&mut self, pane: Pane) {
+    pub(super) fn settings(&mut self, pane: Pane) {
         let ask = self.press(KeyCode::Char(','));
         assert_eq!(ask, Some(Ask::ReadFacts));
         self.tell(ask);
@@ -46,7 +46,7 @@ impl Run {
     }
 
     /// Goes to the row with this name.
-    fn row(&mut self, name: &str) {
+    pub(super) fn row(&mut self, name: &str) {
         self.press(KeyCode::Home);
         for _ in 0..80 {
             if self.app.chosen_row().is_some_and(|row| row.name == name) {

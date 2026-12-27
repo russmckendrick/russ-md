@@ -1,6 +1,7 @@
 //! What the app keeps in its data folder beside the terminal version, which writes the same
 //! files (the plan, section 3.30): the pinned notes, what folders have been given, what is
-//! folded and which links are dead. The settings are [`Session`]'s, and are taken in here too.
+//! folded, which links are dead and which files have been opened from outside the notes. The
+//! settings are [`Session`]'s, and are taken in here too.
 //!
 //! The app draws from a copy in memory. A change is made in the copy at once and written a
 //! moment later, off the main thread, by `core::shared`, which puts in the file only what
@@ -16,12 +17,13 @@ use russmd_core::folders::Folders;
 use russmd_core::folds::Folds;
 use russmd_core::pins::Pins;
 use russmd_core::reach::Checks;
+use russmd_core::recent::Recent;
 use russmd_core::settings::{self, Settings};
 use russmd_core::shared::{self, Held, State};
 use russmd_core::watch;
 
-use crate::note_window;
 use crate::session::Session;
+use crate::{menu_bar, note_window};
 
 /// How long after the last change the file is written.
 const SAVE_DELAY: Duration = Duration::from_millis(200);
@@ -143,8 +145,9 @@ pub fn change<T: State + Send + 'static>(
 }
 
 /// Another program changed one of the files: the windows are drawn again, and the list,
-/// which has the pinned notes first, is put in order.
+/// which has the pinned notes first, is put in order. Open Recent is in the menu bar.
 fn show(cx: &mut App) {
+    menu_bar::refresh(cx);
     note_window::tell_main(cx, |main, _, cx| main.pins_changed(cx));
     cx.refresh_windows();
 }
@@ -156,6 +159,7 @@ struct Read {
     folders: Option<Folders>,
     folds: Option<Folds>,
     checks: Option<Checks>,
+    recent: Option<Recent>,
 }
 
 /// Takes in what another program writes to the files, for as long as the app runs.
@@ -172,6 +176,7 @@ pub fn watch(cx: &mut App) {
                     Folders::file(&watched),
                     Folds::file(&watched),
                     Checks::file(&watched),
+                    Recent::file(&watched),
                 ];
                 // A first launch has no folder yet.
                 let _ = std::fs::create_dir_all(&watched);
@@ -200,6 +205,7 @@ pub fn watch(cx: &mut App) {
                             folders: Folders::load(&from).ok(),
                             folds: Folds::load(&from).ok(),
                             checks: Checks::load(&from).ok(),
+                            recent: Recent::load(&from).ok(),
                         }
                     })
                     .await;
@@ -260,6 +266,7 @@ fn take_in(read: Read, cx: &mut App) -> bool {
         || is_writing::<Folders>(cx)
         || is_writing::<Folds>(cx)
         || is_writing::<Checks>(cx)
+        || is_writing::<Recent>(cx)
     {
         return false;
     }
@@ -271,6 +278,7 @@ fn take_in(read: Read, cx: &mut App) -> bool {
         found(read.folders, cx),
         found(read.folds, cx),
         found(read.checks, cx),
+        found(read.recent, cx),
     ];
     if new.contains(&true) {
         show(cx);

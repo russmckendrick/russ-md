@@ -381,16 +381,22 @@ pub(crate) fn entity(text: &str) -> Option<&str> {
     (written && !inside.is_empty()).then(|| &text[..=end])
 }
 
-/// The page as text. Nearly all are UTF-8; an older one may have a byte for each letter.
+/// The page as text, or nothing when it is not a page.
 pub(crate) fn decode(bytes: &[u8]) -> Option<String> {
+    decode_file(bytes).filter(|text| looks_like_a_page(text))
+}
+
+/// A file as text, whether or not it is a page. Nearly all are UTF-8; an older one may have
+/// a byte for each letter.
+pub(crate) fn decode_file(bytes: &[u8]) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        return Some(text.to_owned()).filter(|text| looks_like_a_page(text));
-    }
-    let as_letters: String = bytes.iter().map(|byte| char::from(*byte)).collect();
-    if !looks_like_a_page(&as_letters) {
+    if bytes.contains(&0) {
         return None;
     }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Some(text.to_owned());
+    }
+    let as_letters: String = bytes.iter().map(|byte| char::from(*byte)).collect();
     let head = as_letters.get(..4096).unwrap_or(&as_letters);
     let head = head.to_ascii_lowercase();
     let named = head.split_once("charset=").map(|(_, rest)| {

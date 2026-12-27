@@ -8,6 +8,7 @@ use russmd_core::callout::Callout;
 use russmd_core::exploring::View;
 use russmd_core::exporting::Kind;
 use russmd_core::formatting::{Block, Emphasis};
+use russmd_core::importing::Kind as ImportKind;
 use russmd_core::layout::InfoTab;
 use russmd_core::library::{self, INBOX_FOLDER, SortBy};
 use russmd_core::settings::SidebarRow;
@@ -109,6 +110,20 @@ pub enum Command {
     ExploreThis(PathBuf),
     /// On the map, show one folder's notes, or every folder's, and zoom.
     MapFolder(Option<PathBuf>),
+    /// Open a markdown file from outside the notes: ask for its path, or list those that have
+    /// been opened.
+    OpenPath,
+    OpenFile(PathBuf),
+    OpenRecent,
+    ClearRecent,
+    /// Copy that file into the Inbox, say what it is to hold when something else has changed
+    /// it, and leave it.
+    AddFileToInbox,
+    KeepMyText,
+    UseFileText,
+    CloseFile,
+    /// Import notes from Bear, or links from a browser or Raindrop.
+    Import(ImportKind),
     ZoomMap(bool),
     WholeMap,
     /// Go from the chosen note to every note, or back to it.
@@ -368,7 +383,19 @@ impl App {
         if !stays {
             self.panes = None;
         }
+        if self.file.is_some() && !command.is_for_a_file() {
+            self.say(lang::terminal::that_is_for_your_notes().to_owned(), false);
+            return None;
+        }
         match command {
+            Command::OpenPath => self.ask_for_file(),
+            Command::OpenFile(path) => return Some(Ask::OpenFile(path)),
+            Command::OpenRecent => self.offer_recent(),
+            Command::ClearRecent => return Some(Ask::ClearRecent),
+            Command::AddFileToInbox => return self.add_file_to_inbox(),
+            Command::KeepMyText => return self.keep_my_text(),
+            Command::UseFileText => return self.use_file_text(),
+            Command::CloseFile => return Some(Ask::LeaveFile(None)),
             Command::Settings(pane) => return self.open_settings(pane),
             Command::Settle(act) => return self.settle(act),
             Command::NewNote => {
@@ -512,6 +539,7 @@ impl App {
             Command::ShowInFinder => return on.map(Ask::Reveal),
             Command::Export(kind) => self.export(kind),
             Command::Explore => self.show_explore(),
+            Command::Import(kind) => self.begin_import(kind),
             Command::ExploreNote => {
                 let note = self.a_note(on)?;
                 self.explore_note(&note);
@@ -1042,6 +1070,25 @@ impl App {
                 "",
                 Do::EmptyTrash,
             ),
+            (true, lang::commands::open_markdown_file(), "", Do::OpenPath),
+            (
+                self.file.is_some(),
+                lang::opening::add_to_inbox(),
+                "",
+                Do::AddFileToInbox,
+            ),
+            (
+                true,
+                lang::common::import_from_bear(),
+                "",
+                Do::Import(ImportKind::Bear),
+            ),
+            (
+                true,
+                lang::common::import_links(),
+                "",
+                Do::Import(ImportKind::Links),
+            ),
             (
                 true,
                 lang::common::settings(),
@@ -1050,6 +1097,18 @@ impl App {
             ),
         ];
         let own = [
+            (
+                !self.recent.is_empty(),
+                lang::menus::open_recent(),
+                "",
+                Do::OpenRecent,
+            ),
+            (
+                self.file.is_some(),
+                lang::terminal::close_the_file(),
+                "esc",
+                Do::CloseFile,
+            ),
             (
                 self.saved_last.is_some(),
                 lang::terminal::show_last_export_in_finder(),
@@ -1133,7 +1192,9 @@ impl App {
         ];
         let usable = |all: Vec<(bool, &'static str, &'static str, Command)>| {
             all.into_iter()
-                .filter(|(usable, ..)| *usable)
+                .filter(|(usable, _, _, command)| {
+                    *usable && (self.file.is_none() || command.is_for_a_file())
+                })
                 .map(|(_, name, key, command)| (name.to_owned(), key, command))
         };
         let steps = [
@@ -1438,6 +1499,9 @@ impl App {
     fn file_menu(&self, rel: &Path) -> Vec<Offer> {
         use Command as Do;
         let item = |name: &str, key, command| Offer::new(name.to_owned(), key, Choice::Do(command));
+        if self.file.is_some() {
+            return App::outside_menu();
+        }
         if self.binned(rel).is_some() {
             return vec![
                 item(lang::trash::put_back(), "", Do::PutBack),

@@ -88,6 +88,7 @@ pub mod fs;
 pub mod history;
 mod html;
 pub mod images;
+pub mod importing;
 pub mod index;
 pub mod inline;
 pub mod lang;

@@ -2,7 +2,6 @@
 //! back again. A note that was gone to is on top of the one the list has chosen, which is
 //! under it for as long as the same row is.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use russmd_core::passage;
@@ -10,7 +9,7 @@ use russmd_core::reading::{self, LinkTarget};
 use russmd_core::todo::Item;
 use russmd_core::{lang, link, links};
 
-use super::{App, Ask, Column, Input, Place, Shown};
+use super::{App, Ask, Column, Errand, Input, Place, Shown};
 use crate::notes::clean;
 use crate::render::{Goes, Mark};
 
@@ -60,14 +59,8 @@ impl App {
     pub(super) fn visit(&mut self, rel: PathBuf, from: Option<usize>) {
         self.let_go_of_info();
         let was = self.shown.replace(Shown {
-            rel,
-            by: String::new(),
-            scroll: 0,
             from,
-            at_top: false,
-            file: None,
-            chosen: None,
-            lifted: BTreeSet::new(),
+            ..Shown::new(rel)
         });
         self.trail.push(was);
         self.column = Column::Note;
@@ -216,6 +209,10 @@ impl App {
             self.go_to_heading(heading?);
             return None;
         }
+        // It leads to the notes, which this file is not one of.
+        if self.file.is_some() {
+            return Some(Ask::LeaveFile(Some(Errand::Wiki(inner.to_owned()))));
+        }
         let names = self.found.as_ref()?.index.names();
         if let Some(rel) = names.resolve(&from, parts.target).map(Path::to_path_buf) {
             self.visit_at(rel, heading);
@@ -239,6 +236,20 @@ impl App {
         None
     }
 
+    /// Goes to the note that a wiki link in a file from elsewhere names.
+    pub(super) fn find_note_called(&mut self, inner: &str) {
+        let parts = links::parts(inner);
+        let found = self.found.as_ref().and_then(|found| {
+            let names = found.index.names();
+            let rel = names.resolve(Path::new(""), parts.target)?;
+            Some(rel.to_path_buf())
+        });
+        match found {
+            Some(rel) => self.visit_at(rel, parts.heading),
+            None => self.say(lang::terminal::that_note_is_not_there().to_owned(), true),
+        }
+    }
+
     fn follow_address(&mut self, address: &str) -> Option<Ask> {
         let from = self.shown.as_ref()?.rel.clone();
         match reading::link_target(&from, address) {
@@ -254,6 +265,13 @@ impl App {
             LinkTarget::Note(rel) if self.is_there(&rel) => {
                 let heading = address.split_once('#').map(|(_, heading)| heading);
                 self.visit_at(rel, heading);
+            }
+            LinkTarget::Note(rel) if self.file.is_some() => return self.follow_to_file(&rel),
+            LinkTarget::File(rel) if self.file.is_some() => {
+                return Some(Ask::ShowFile(self.root.join(rel)));
+            }
+            LinkTarget::Tag(tag) if self.file.is_some() => {
+                return Some(Ask::LeaveFile(Some(Errand::Tag(tag))));
             }
             LinkTarget::Note(_) => {
                 self.say(lang::terminal::that_note_is_not_there().to_owned(), true)

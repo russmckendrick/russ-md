@@ -7,6 +7,8 @@
 mod adding;
 mod exporting;
 mod filing;
+mod importing;
+mod outside;
 mod past;
 mod preferences;
 mod saved;
@@ -30,8 +32,9 @@ use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
 use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 
-pub use self::adding::file_typed;
+pub use self::adding::{file_typed, files_typed};
 pub use self::filing::{Binned, Filed, Job};
+pub use self::outside::Led;
 pub use self::past::{Apart, Pair};
 pub use self::preferences::Facts;
 pub use self::setting::Setting;
@@ -53,6 +56,8 @@ pub struct Notes {
     given: Vec<String>,
     /// The app's own program, which makes the exports, if it is beside this one.
     pub app: Option<PathBuf>,
+    /// The one file it is of, if `root` is not the notes folder.
+    file: Option<outside::OneFile>,
 }
 
 /// What a scan of the folder found, and the text of every note.
@@ -135,6 +140,7 @@ impl Notes {
             app: std::env::current_exe()
                 .ok()
                 .and_then(|own| russmd_core::exporting::app_beside(&own)),
+            file: None,
         })
     }
 
@@ -150,7 +156,9 @@ impl Notes {
 
     /// The earlier versions, which are kept while the settings say so.
     pub fn history(&self) -> History {
-        self.history.clone().keeping(self.settings().keep_history)
+        // A file that is not a note has none.
+        let keeps = self.settings().keep_history && self.file.is_none();
+        self.history.clone().keeping(keeps)
     }
 
     fn as_the_user<T>(&self, job: impl FnOnce() -> russmd_core::Result<T>) -> Result<T, String> {
@@ -223,7 +231,12 @@ impl Notes {
     /// the item is no longer there.
     pub fn tick(&self, rel: &Path, item: &Item, done: bool) -> Result<(), String> {
         self.change_todo(rel, |path| {
-            todo::set(path, &item.text, item.line, done, self.clock.today())
+            let set = if self.file.is_some() {
+                todo::set_outside
+            } else {
+                todo::set
+            };
+            set(path, &item.text, item.line, done, self.clock.today())
         })
     }
 
@@ -344,8 +357,11 @@ impl Notes {
     /// Reads the folder, and of the notes the ones that have changed since `before`.
     pub fn scan(&self, before: &Index) -> Result<Found, String> {
         let settings = self.settings();
-        let library =
-            library::scan(&self.root, settings.places()).map_err(|problem| problem.to_string())?;
+        let library = match &self.file {
+            Some(file) => outside::scan(self, &file.rel)?,
+            None => library::scan(&self.root, settings.places())
+                .map_err(|problem| problem.to_string())?,
+        };
         let index = Arc::new(before.updated(&library));
         Ok(Found { library, index })
     }
@@ -385,7 +401,8 @@ impl Notes {
     /// there.
     pub fn to_write_in(&self, rel: &Path) -> Result<String, String> {
         let days = self.days();
-        if let Some(day) = library::daily_date(&days.folder, rel)
+        if self.file.is_none()
+            && let Some(day) = library::daily_date(&days.folder, rel)
             && rel == daily::rel(&days.folder, day)
         {
             self.as_the_user(|| daily::ensure(&self.root, days, day))?;
@@ -436,14 +453,14 @@ impl Notes {
     /// note said before if that changed it.
     pub fn while_edited<T>(&self, rel: &Path, job: impl FnOnce(&Path) -> T) -> Result<T, String> {
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
-        if rel == self.today() {
+        if self.file.is_none() && rel == self.today() {
             daily::ensure(&self.root, self.days(), self.clock.today())
                 .map_err(|problem| problem.to_string())?;
         }
         let before = library::read_note(&path).map_err(|problem| problem.to_string())?;
         let done = job(&path);
         let changed = library::read_note(&path).is_ok_and(|after| after != before);
-        if changed {
+        if changed && self.file.is_none() {
             self.history()
                 .keep(rel, &before, Some(By::You))
                 .map_err(|problem| problem.to_string())?;
