@@ -1,6 +1,7 @@
 //! What reading every kind of diagram shares: its lines, the words on its parts, and
 //! changes to its text.
 
+use crate::lang;
 use std::ops::Range;
 
 /// One statement: a line, or part of one between two semicolons.
@@ -272,10 +273,10 @@ pub(super) fn first_word(statement: &str) -> (&str, usize) {
 /// The statement that says which way a diagram runs, for the kinds that say it in the
 /// body, and the choices there are.
 pub(super) const DIRECTIONS: &[super::Choice] = &[
-    super::choice("TB", "Down"),
-    super::choice("LR", "Right"),
-    super::choice("BT", "Up"),
-    super::choice("RL", "Left"),
+    super::choice("TB", lang::diagrams::down()),
+    super::choice("LR", lang::diagrams::right()),
+    super::choice("BT", lang::diagrams::up()),
+    super::choice("RL", lang::diagrams::left()),
 ];
 
 pub(super) fn direction_key(written: &str) -> Option<&'static str> {

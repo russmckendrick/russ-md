@@ -9,6 +9,7 @@
 //! design gives find-in-note matches (section 8): a wash of the accent, and the accent
 //! at 35% for the current match.
 
+use russmd_core::lang;
 use std::ops::Range;
 use std::path::PathBuf;
 
@@ -384,7 +385,7 @@ impl Workspace {
         };
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Find in note")
+                .placeholder(lang::find::find_in_note())
                 .default_value(selected)
         });
         input.update(cx, |input, cx| {
@@ -543,7 +544,8 @@ impl Workspace {
             return;
         };
         if find.replace.is_none() {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder("Replace with"));
+            let input =
+                cx.new(|cx| InputState::new(window, cx).placeholder(lang::find::replace_with()));
             let subscription =
                 cx.subscribe_in(&input, window, |_, _, event: &InputEvent, window, cx| {
                     if let InputEvent::PressEnter { shift: false, .. } = event {
@@ -676,12 +678,10 @@ impl Workspace {
         let find = self.find.as_ref()?;
         let typed = !find.input.read(cx).value().is_empty();
         let count = match (find.current, find.matches.len()) {
-            _ if find.replaced.is_some() => {
-                format!("{} replaced", find.replaced.unwrap_or_default())
-            }
-            (_, 0) if typed => "No matches".to_owned(),
+            _ if find.replaced.is_some() => lang::find::replaced(find.replaced.unwrap_or_default()),
+            (_, 0) if typed => lang::common::no_matches().to_owned(),
             (_, 0) => String::new(),
-            (Some(current), count) => format!("{} of {count}", current + 1),
+            (Some(current), count) => lang::common::number_of_count(count, current + 1),
             (None, count) => count.to_string(),
         };
         let replace = find
@@ -689,7 +689,13 @@ impl Workspace {
             .as_ref()
             .filter(|_| self.mode == Mode::Edit)
             .map(|replace| (&replace.input, !find.matches.is_empty()));
-        Some(bar(&find.input, "Find in note", count, replace, palette))
+        Some(bar(
+            &find.input,
+            lang::find::find_in_note(),
+            count,
+            replace,
+            palette,
+        ))
     }
 }
 
@@ -746,18 +752,22 @@ pub(super) fn bar(
                 .child(count),
         )
         .child(
-            button("find-previous", "Previous match", Icon::ChevronLeft)
-                .tooltip(tip::keyed("Previous match", FindPrevious))
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(FindPrevious), cx)),
+            button(
+                "find-previous",
+                lang::find::previous_match(),
+                Icon::ChevronLeft,
+            )
+            .tooltip(tip::keyed(lang::find::previous_match(), FindPrevious))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(FindPrevious), cx)),
         )
         .child(
-            button("find-next", "Next match", Icon::ChevronRight)
-                .tooltip(tip::keyed("Next match", FindNext))
+            button("find-next", lang::find::next_match(), Icon::ChevronRight)
+                .tooltip(tip::keyed(lang::find::next_match(), FindNext))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(FindNext), cx)),
         )
         .child(
-            button("find-close", "Close", Icon::Close)
-                .tooltip(tip::with_key("Close", "escape"))
+            button("find-close", lang::common::close(), Icon::Close)
+                .tooltip(tip::with_key(lang::common::close(), "escape"))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseFind), cx)),
         );
     let replace = replace.map(|(input, any)| {
@@ -775,9 +785,17 @@ pub(super) fn bar(
             .gap(px(4.))
             // In line with the field above it.
             .pl(px(18.))
-            .child(field(input, "Replace with"))
-            .child(act("replace-match", "Replace", Box::new(ReplaceMatch)))
-            .child(act("replace-all", "All", Box::new(ReplaceAllMatches)))
+            .child(field(input, lang::find::replace_with()))
+            .child(act(
+                "replace-match",
+                lang::find::replace(),
+                Box::new(ReplaceMatch),
+            ))
+            .child(act(
+                "replace-all",
+                lang::common::all(),
+                Box::new(ReplaceAllMatches),
+            ))
     });
     div()
         .id("find-bar")

@@ -26,7 +26,7 @@ use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::layout::InfoTab;
 use russmd_core::timeline::{self, Row, What};
-use russmd_core::{activity, dates, text, vault};
+use russmd_core::{activity, dates, lang, text, vault};
 
 use super::super::filing::Job;
 use super::super::reading::paint_tick;
@@ -977,10 +977,9 @@ impl Workspace {
             return;
         };
         self.confirm(
-            &format!("Clear the history of “{title}”?"),
-            "Every earlier version of this note is deleted. The note itself stays as it is. \
-             This can’t be undone.",
-            "Clear History",
+            &lang::history::clear_the_history_of(&title),
+            lang::history::every_earlier_version_of_this_note(),
+            lang::history::clear_history(),
             window,
             cx,
             move |this, window, cx| {
@@ -1071,14 +1070,14 @@ impl Workspace {
                             div()
                                 .id("clear-note-history")
                                 .role(Role::Button)
-                                .aria_label("Clear This Note’s History…")
+                                .aria_label(lang::common::clear_this_notes_history())
                                 .px(px(7.))
                                 .py(px(3.))
                                 .rounded(px(6.))
                                 .hover(move |style| style.bg(hover))
                                 .text_size(px(12.))
                                 .text_color(palette.secondary)
-                                .child("Clear This Note’s History…")
+                                .child(lang::common::clear_this_notes_history())
                                 .on_click(|_, window, cx| {
                                     window.dispatch_action(Box::new(ClearNoteHistory), cx)
                                 }),
@@ -1093,9 +1092,9 @@ impl Workspace {
                         .text_size(px(12.))
                         .text_color(palette.muted)
                         .child(if keeping {
-                            "Earlier versions are kept from the next change on"
+                            lang::history::earlier_versions_are_kept_from_the()
                         } else {
-                            "Keeping earlier versions is off in Settings"
+                            lang::history::keeping_earlier_versions_is_off_in()
                         }),
                 )
             })
@@ -1112,11 +1111,11 @@ impl Workspace {
         let time = time_of(row.at);
         let (said, under, spark) = match &row.what {
             What::Now => (
-                SharedString::from("Now"),
+                SharedString::from(lang::history::now()),
                 match row.at.and_then(dates::local) {
                     Some(when) => {
                         let day = in_a_sentence(dates::relative_day(when.date, self.today));
-                        format!("Last edited {day}, {time}")
+                        lang::history::last_edited(&day, &time)
                     }
                     None => String::new(),
                 },
@@ -1132,7 +1131,7 @@ impl Workspace {
                 time.clone(),
                 true,
             ),
-            What::Created => ("Created".into(), time.clone(), false),
+            What::Created => (lang::common::created().into(), time.clone(), false),
         };
         let mark = if spark {
             div()
@@ -1254,7 +1253,7 @@ impl Workspace {
                 div()
                     .id("back-to-versions")
                     .role(Role::Button)
-                    .aria_label("Back to the list")
+                    .aria_label(lang::history::back_to_the_list())
                     .min_w_0()
                     .flex()
                     .items_center()
@@ -1286,7 +1285,7 @@ impl Workspace {
                 div()
                     .id("version-close")
                     .role(Role::Button)
-                    .aria_label("Close")
+                    .aria_label(lang::common::close())
                     .size(px(24.))
                     .flex_none()
                     .flex()
@@ -1303,7 +1302,7 @@ impl Workspace {
         let note_type = NoteType::global(cx);
         let lines = match ready {
             Some(shown) if shown.pieces.is_empty() => {
-                nothing("No lines differ", palette).into_any_element()
+                nothing(lang::history::no_lines_differ(), palette).into_any_element()
             }
             Some(shown) => {
                 let palette = palette.clone();
@@ -1370,14 +1369,20 @@ impl Workspace {
                     .gap(px(6.))
                     .pt(px(9.))
                     .child(
-                        button("version-restore", "Restore", RestoreVersion, 24., palette)
-                            .tooltip(tip::words(later)),
+                        button(
+                            "version-restore",
+                            lang::common::restore(),
+                            RestoreVersion,
+                            24.,
+                            palette,
+                        )
+                        .tooltip(tip::words(later)),
                     )
                     .child(self.render_copy_button("version-copy", 24., palette))
                     .child(div().flex_1())
                     .child(button(
                         "version-compare",
-                        "Open Comparison",
+                        lang::history::open_comparison(),
                         OpenComparison,
                         24.,
                         palette,
@@ -1393,9 +1398,9 @@ impl Workspace {
         palette: &Palette,
     ) -> gpui_kit::Stateful<Div> {
         let label = if self.past.copied.is_some() {
-            "Copied"
+            lang::common::copied()
         } else {
-            "Copy"
+            lang::common::copy()
         };
         button(id, label, CopyVersion, height, palette)
     }
@@ -1410,11 +1415,11 @@ impl Workspace {
             .rounded(px(8.))
             .bg(palette.field)
             .child(
-                segment_shape("This change", !since, palette)
+                segment_shape(lang::history::this_change(), !since, palette)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowThisChange), cx)),
             )
             .child(
-                segment_shape("Since then", since, palette)
+                segment_shape(lang::history::since_then(), since, palette)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowSinceThen), cx)),
             )
     }
@@ -1444,14 +1449,14 @@ impl Workspace {
                 [
                     button(
                         "keep-this-note",
-                        "Keep This Note",
+                        lang::common::keep_this_note(),
                         KeepThisNote,
                         26.,
                         palette,
                     ),
                     button(
                         "use-my-version",
-                        "Use My Version",
+                        lang::common::use_my_version(),
                         UseMyVersion,
                         26.,
                         palette,
@@ -1462,7 +1467,7 @@ impl Workspace {
                     self.render_copy_button("comparison-copy", 26., palette),
                     button(
                         "comparison-restore",
-                        "Restore",
+                        lang::common::restore(),
                         RestoreVersion,
                         26.,
                         palette,
@@ -1473,7 +1478,7 @@ impl Workspace {
                 div()
                     .id("close-comparison")
                     .role(Role::Button)
-                    .aria_label("Close the comparison")
+                    .aria_label(lang::history::close_the_comparison())
                     .size(px(28.))
                     .flex_none()
                     .flex()
@@ -1482,7 +1487,7 @@ impl Workspace {
                     .rounded(px(7.))
                     .hover(move |style| style.bg(hover))
                     .child(icon(Icon::Close, 13., palette.secondary))
-                    .tooltip(tip::plain("Back to the note"))
+                    .tooltip(tip::plain(lang::history::back_to_the_note()))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(CloseComparison), cx)
                     }),
@@ -1499,14 +1504,17 @@ impl Workspace {
         let change = self.past.chosen_id().and_then(|id| self.past.change(id));
         let conflict = self.past.copy().is_some();
         let (title, detail) = match change {
-            _ if conflict => ("Two versions of this note".to_owned(), String::new()),
+            _ if conflict => (
+                lang::history::two_versions_of_this_note().to_owned(),
+                String::new(),
+            ),
             Some(change) => {
                 let when = change
                     .at
                     .and_then(dates::local)
                     .map_or_else(String::new, |at| {
                         let day = in_a_sentence(dates::relative_day(at.date, self.today));
-                        format!(", {day} at {}", time_of(change.at))
+                        lang::history::at(&day, time_of(change.at))
                     });
                 let counts = ready.as_ref().map_or_else(String::new, |shown| {
                     format!("{}. ", lines_told(shown.counts.0, shown.counts.1))
@@ -1639,8 +1647,16 @@ fn sides(palette: &Palette) -> impl IntoElement + use<> {
     div()
         .flex()
         .gap(px(14.))
-        .child(side("−", palette.removed(), "Only in this note"))
-        .child(side("+", palette.added(), "Only in your version"))
+        .child(side(
+            "−",
+            palette.removed(),
+            lang::history::only_in_this_note(),
+        ))
+        .child(side(
+            "+",
+            palette.added(),
+            lang::history::only_in_your_version(),
+        ))
 }
 
 /// Where a line is drawn: in the panel, at one small size, or on the sheet, as the read
@@ -1664,8 +1680,8 @@ pub(in crate::workspace) fn render_line(
     let sheet = size == Size::Sheet;
     let change = match line.kind {
         Kind::Same => None,
-        Kind::Added => Some((palette.added(), "+", "Added")),
-        Kind::Removed => Some((palette.removed(), "−", "Taken away")),
+        Kind::Added => Some((palette.added(), "+", lang::history::added())),
+        Kind::Removed => Some((palette.removed(), "−", lang::history::taken_away())),
     };
     if line.shape == Shape::Blank && !(blanks && change.is_some()) {
         return div()
@@ -1895,15 +1911,11 @@ fn figures((added, removed): (usize, usize), palette: &Palette) -> Div {
 }
 
 fn lines_told(added: usize, removed: usize) -> String {
-    let lines = if added == 1 { "line" } else { "lines" };
-    format!("{added} {lines} added, {removed} taken away")
+    lang::history::added_taken_away(added, removed)
 }
 
 fn unchanged(count: usize) -> String {
-    match count {
-        1 => "1 unchanged line".into(),
-        _ => format!("{count} unchanged lines"),
-    }
+    lang::history::unchanged_lines(count)
 }
 
 fn time_of(at: Option<SystemTime>) -> String {
@@ -1923,9 +1935,10 @@ fn when_of(at: Option<SystemTime>, today: dates::Date) -> String {
 
 /// "Today" and "Yesterday" as they are written after other words.
 fn in_a_sentence(day: String) -> String {
-    match day.as_str() {
-        "Today" | "Yesterday" => day.to_lowercase(),
-        _ => day,
+    if day == lang::common::today() || day == lang::common::yesterday() {
+        day.to_lowercase()
+    } else {
+        day
     }
 }
 

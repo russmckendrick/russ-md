@@ -123,7 +123,10 @@ impl Embeds {
             text.push_str(body.trim_end());
         }
         if is_cut {
-            text.push_str(&format!("\n\n[[{to}|The rest is in the note]]"));
+            text.push_str(&format!(
+                "\n\n[[{to}|{}]]",
+                crate::lang::reading::the_rest_is_in_the_note()
+            ));
         }
         Some(text)
     }

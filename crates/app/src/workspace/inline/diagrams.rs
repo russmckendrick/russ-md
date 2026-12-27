@@ -9,6 +9,7 @@
 //!
 //! Any diagram can also show its source, with the drawing under it as it is typed.
 
+use russmd_core::lang;
 use std::ops::Range;
 
 use gpui_kit::{
@@ -184,16 +185,16 @@ impl Board {
     /// What a reader of the screen is told is selected.
     fn described(&self) -> SharedString {
         let Some((sketch, _)) = &self.open else {
-            return "Diagram".into();
+            return lang::common::diagram().into();
         };
         let name = sketch.family().name();
         match self.selected.as_ref().and_then(|piece| sketch.item(piece)) {
             None => name.into(),
             Some(item) => match (&item.ends, item.label.replace('\n', " ")) {
                 (Some((from, to)), words) if words.is_empty() => {
-                    format!("{name}: line from {from} to {to}").into()
+                    lang::diagrams::line_from_to(from, name, to).into()
                 }
-                (Some((from, to)), words) => format!("{name}: {words}, from {from} to {to}").into(),
+                (Some((from, to)), words) => lang::diagrams::from_to(from, name, to, &words).into(),
                 (None, words) => format!("{name}: {words}").into(),
             },
         }
@@ -675,7 +676,7 @@ impl InlineEditor {
             .zip(painter.theme())
             .and_then(|((sketch, _), theme)| sketch.edited(edit, theme));
         let Some(made) = made else {
-            board.problem = Some("Mermaid cannot draw that");
+            board.problem = Some(lang::diagrams::mermaid_cannot_draw_that());
             cx.notify();
             return;
         };
@@ -812,7 +813,7 @@ impl InlineEditor {
             let piece = board.selected.as_ref();
             if let Some(item) = piece.and_then(|piece| sketch.item(piece)) {
                 if !item.label.is_empty() || item.ends.is_some() {
-                    entries.push(Entry::item("Edit Words", EditDiagramLabel));
+                    entries.push(Entry::item(lang::diagrams::edit_words(), EditDiagramLabel));
                 }
                 if sketch.details(&item.part).is_some() {
                     entries.push(Entry::item(
@@ -823,32 +824,38 @@ impl InlineEditor {
             }
             let additions = additions(sketch, piece);
             if !additions.is_empty() {
-                entries.push(Entry::submenu("Add", additions));
+                entries.push(Entry::submenu(lang::common::add(), additions));
             }
             for (title, _, options) in choices(sketch, piece) {
                 entries.push(Entry::submenu(title, options));
             }
             if let Some(piece) = piece {
                 if sketch.can_reverse(piece) {
-                    entries.push(Entry::item("Reverse", ReverseDiagramLine));
+                    entries.push(Entry::item(lang::diagrams::reverse(), ReverseDiagramLine));
                 }
                 if sketch.can_move(piece) {
-                    entries.push(Entry::item("Move Up", MoveDiagramPartUp));
-                    entries.push(Entry::item("Move Down", MoveDiagramPartDown));
+                    entries.push(Entry::item(lang::diagrams::move_up(), MoveDiagramPartUp));
+                    entries.push(Entry::item(
+                        lang::diagrams::move_down(),
+                        MoveDiagramPartDown,
+                    ));
                 }
-                entries.push(Entry::item("Remove", RemoveDiagramPart));
+                entries.push(Entry::item(lang::common::remove(), RemoveDiagramPart));
             }
             entries.push(Entry::Separator);
         }
         entries.push(Entry::item(
-            "Show Larger",
+            lang::diagrams::show_larger(),
             EnlargeDiagram {
                 source: board.source.clone(),
             },
         ));
-        entries.push(Entry::item("Edit Source", EditDiagramSource));
         entries.push(Entry::item(
-            "Save Diagram…",
+            lang::diagrams::edit_source(),
+            EditDiagramSource,
+        ));
+        entries.push(Entry::item(
+            lang::diagrams::save_diagram(),
             SaveDiagram {
                 source: board.source.clone(),
             },
@@ -930,10 +937,10 @@ impl InlineEditor {
         if let Some((sketch, _)) = &board.open {
             if !additions(sketch, piece).is_empty() {
                 bar = bar.child(
-                    button("inline-diagram-add".into(), "Add".into())
+                    button("inline-diagram-add".into(), lang::common::add().into())
                         .on_mouse_down(MouseButton::Left, open(Menu::Add))
                         .child(icon(Icon::Plus, 12., palette.secondary))
-                        .child("Add")
+                        .child(lang::common::add())
                         .child(chevron()),
                 );
             }
@@ -949,10 +956,16 @@ impl InlineEditor {
             if let Some(item) = piece.and_then(|piece| sketch.item(piece)) {
                 if !item.label.is_empty() || item.ends.is_some() {
                     bar = bar.child(
-                        button("inline-diagram-words".into(), "Edit words".into())
-                            .tooltip(tip::with_key("Edit the words on it", "enter"))
-                            .on_mouse_down(MouseButton::Left, act(Box::new(EditDiagramLabel)))
-                            .child("Words"),
+                        button(
+                            "inline-diagram-words".into(),
+                            lang::diagrams::edit_words_label().into(),
+                        )
+                        .tooltip(tip::with_key(
+                            lang::diagrams::edit_the_words_on_it(),
+                            "enter",
+                        ))
+                        .on_mouse_down(MouseButton::Left, act(Box::new(EditDiagramLabel)))
+                        .child(lang::diagrams::words()),
                     );
                 }
                 if sketch.details(&item.part).is_some() {
@@ -965,27 +978,33 @@ impl InlineEditor {
                 }
                 if sketch.can_reverse(&item.part) {
                     bar = bar.child(
-                        button("inline-diagram-reverse".into(), "Reverse".into())
-                            .on_mouse_down(MouseButton::Left, act(Box::new(ReverseDiagramLine)))
-                            .child("Reverse"),
+                        button(
+                            "inline-diagram-reverse".into(),
+                            lang::diagrams::reverse().into(),
+                        )
+                        .on_mouse_down(MouseButton::Left, act(Box::new(ReverseDiagramLine)))
+                        .child(lang::diagrams::reverse()),
                     );
                 }
                 if sketch.can_move(&item.part) {
                     bar = bar
                         .child(
-                            button("inline-diagram-up".into(), "Move up".into())
-                                .tooltip(tip::plain("Move before the one above"))
-                                .on_mouse_down(MouseButton::Left, act(Box::new(MoveDiagramPartUp)))
-                                .child("↑"),
+                            button(
+                                "inline-diagram-up".into(),
+                                lang::diagrams::move_up_label().into(),
+                            )
+                            .tooltip(tip::plain(lang::diagrams::move_before_the_one_above()))
+                            .on_mouse_down(MouseButton::Left, act(Box::new(MoveDiagramPartUp)))
+                            .child("↑"),
                         )
                         .child(
-                            button("inline-diagram-down".into(), "Move down".into())
-                                .tooltip(tip::plain("Move after the one below"))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    act(Box::new(MoveDiagramPartDown)),
-                                )
-                                .child("↓"),
+                            button(
+                                "inline-diagram-down".into(),
+                                lang::diagrams::move_down_label().into(),
+                            )
+                            .tooltip(tip::plain(lang::diagrams::move_after_the_one_below()))
+                            .on_mouse_down(MouseButton::Left, act(Box::new(MoveDiagramPartDown)))
+                            .child("↓"),
                         );
                 }
             }
@@ -996,37 +1015,49 @@ impl InlineEditor {
             }
             bar = bar
                 .child(
-                    button("inline-diagram-larger".into(), "Show larger".into())
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            act(Box::new(EnlargeDiagram {
-                                source: board.source.clone(),
-                            })),
-                        )
-                        .child("Larger"),
+                    button(
+                        "inline-diagram-larger".into(),
+                        lang::diagrams::show_larger_label().into(),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        act(Box::new(EnlargeDiagram {
+                            source: board.source.clone(),
+                        })),
+                    )
+                    .child(lang::diagrams::larger()),
                 )
                 .child(
-                    button("inline-diagram-source".into(), "Edit source".into())
-                        .tooltip(tip::plain("Edit its Mermaid source"))
-                        .on_mouse_down(MouseButton::Left, act(Box::new(EditDiagramSource)))
-                        .child("Source"),
+                    button(
+                        "inline-diagram-source".into(),
+                        lang::diagrams::edit_source_label().into(),
+                    )
+                    .tooltip(tip::plain(lang::diagrams::edit_its_mermaid_source()))
+                    .on_mouse_down(MouseButton::Left, act(Box::new(EditDiagramSource)))
+                    .child(lang::common::source()),
                 )
                 .child(
-                    button("inline-diagram-save".into(), "Save diagram".into())
-                        .tooltip(tip::plain("Save it as an SVG file"))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            act(Box::new(SaveDiagram {
-                                source: board.source.clone(),
-                            })),
-                        )
-                        .child("Save"),
+                    button(
+                        "inline-diagram-save".into(),
+                        lang::common::save_diagram().into(),
+                    )
+                    .tooltip(tip::plain(lang::diagrams::save_it_as_an_svg_file()))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        act(Box::new(SaveDiagram {
+                            source: board.source.clone(),
+                        })),
+                    )
+                    .child(lang::common::save()),
                 );
         }
         let (remove, name): (Box<dyn Action>, _) = if piece.is_some() {
-            (Box::new(RemoveDiagramPart), "Remove from the diagram")
+            (
+                Box::new(RemoveDiagramPart),
+                lang::diagrams::remove_from_the_diagram(),
+            )
         } else {
-            (Box::new(Backspace), "Remove from the note")
+            (Box::new(Backspace), lang::common::remove_from_the_note())
         };
         Some(
             bar.child(
@@ -1065,9 +1096,9 @@ impl InlineEditor {
         };
         let width = (across + px(12.)).max(px(least)).min(px(420.));
         let name = if field.details {
-            board.family().map_or("Lines", details_name)
+            board.family().map_or(lang::diagrams::lines(), details_name)
         } else {
-            "Words"
+            lang::diagrams::words()
         };
         Some((
             Pin::Piece {
@@ -1174,9 +1205,9 @@ enum Menu {
 
 fn details_name(family: Family) -> &'static str {
     if family == Family::Entity {
-        "Attributes"
+        lang::diagrams::attributes()
     } else {
-        "Members"
+        lang::diagrams::members()
     }
 }
 

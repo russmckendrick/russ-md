@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "pins.json";
 
@@ -45,10 +45,10 @@ impl Pins {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Pins::default()),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         serde_json::from_str(&text).map_err(|error| Error::Format {
-            what: "the pinned notes file",
+            what: lang::problems::the_pinned_notes_file(),
             path,
             detail: error.to_string(),
         })
@@ -57,10 +57,10 @@ impl Pins {
     /// Writes the pins into `dir`, creating the folder if it is not there. The write is
     /// atomic, as every write of the app's is.
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = Pins::file(dir);
         let mut text = serde_json::to_string_pretty(self).map_err(|error| Error::Format {
-            what: "the pinned notes",
+            what: lang::problems::the_pinned_notes(),
             path: path.clone(),
             detail: error.to_string(),
         })?;

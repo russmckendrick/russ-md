@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 use russmd_core::deleted::{Entry, Trash};
 use russmd_core::history::{self, By};
-use russmd_core::{dates, library, reading};
+use russmd_core::{dates, lang, library, reading};
 
 use super::info::past::button;
 use super::saved::{DraggedCollection, DraggedLink};
@@ -35,14 +35,13 @@ use crate::menus::{self, Entry as MenuEntry};
 use crate::notices::{self, Answer, Level};
 use crate::reader::{self, Diagrams, NoteFolder};
 use crate::session::Session;
-use crate::settings_window::counted;
 use crate::theme::{NoteType, Palette, SANS};
 use crate::versions;
 
 /// What the sheet says when nothing in the Trash is on it.
-const NOTHING_SHOWN: &str = "No note selected";
+const NOTHING_SHOWN: &str = lang::common::no_note_selected();
 /// What a deletion from the Trash cannot be.
-const FOR_GOOD: &str = "This can’t be undone.";
+const FOR_GOOD: &str = lang::trash::this_cant_be_undone();
 
 /// The window's part of the Trash.
 pub(super) struct Trashed {
@@ -126,7 +125,7 @@ fn deleted_label(entry: &Entry, today: dates::Date) -> String {
 /// A date label from [`deleted_label`] as it reads inside a sentence: "today, 14:32" and
 /// "yesterday" take a small letter; a day's or a month's name keeps its capital.
 fn in_a_sentence(label: &str) -> String {
-    for word in ["Today", "Yesterday"] {
+    for word in [lang::common::today(), lang::common::yesterday()] {
         if let Some(rest) = label.strip_prefix(word) {
             return format!("{}{rest}", word.to_lowercase());
         }
@@ -144,7 +143,7 @@ fn place_of(rel: &Path) -> String {
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect();
     if parts.is_empty() {
-        "Notes folder".to_owned()
+        lang::common::notes_folder().to_owned()
     } else {
         parts.join(" / ")
     }
@@ -154,17 +153,17 @@ fn place_of(rel: &Path) -> String {
 fn place_in_a_sentence(rel: &Path) -> String {
     match rel.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => place_of(rel),
-        _ => "the notes folder".to_owned(),
+        _ => lang::trash::the_notes_folder().to_owned(),
     }
 }
 
 /// How many notes a folder in the Trash holds, or links if it was a collection, as words.
 fn notes_in(count: usize, links: bool) -> String {
     match (count, links) {
-        (0, false) => "No notes".to_owned(),
-        (0, true) => "No links".to_owned(),
-        (count, false) => counted(count, "note", "notes"),
-        (count, true) => counted(count, "link", "links"),
+        (0, false) => lang::common::no_notes().to_owned(),
+        (0, true) => lang::trash::no_links().to_owned(),
+        (count, false) => lang::common::notes(count),
+        (count, true) => lang::common::links(count),
     }
 }
 
@@ -296,14 +295,17 @@ impl Workspace {
             .unwrap_or_default();
         let note = (!folder).then(|| rel.to_path_buf());
         let answers: &[Answer] = if note.is_some() {
-            &[Answer::Default("OK"), Answer::Other("Open")]
+            &[
+                Answer::Default(lang::common::ok()),
+                Answer::Other(lang::common::open()),
+            ]
         } else {
             &[]
         };
         notices::alert(
             Level::Info,
-            format!("“{title}” was put back as “{name}”"),
-            format!("Its name had been taken, so it is in {place} as “{name}”."),
+            lang::trash::was_put_back_as(&name, title),
+            lang::trash::its_name_had_been_taken_so(&name, &place),
             answers,
             cx,
             move |chosen, cx| {
@@ -325,26 +327,24 @@ impl Workspace {
         };
         let (message, detail) = if entry.folder {
             (
-                format!("Delete the folder “{}” now?", entry.title),
+                lang::trash::delete_the_folder_now(&entry.title),
                 match entry.notes {
-                    0 => format!("It will be deleted immediately. {FOR_GOOD}"),
-                    1 => format!("It and the note in it will be deleted immediately. {FOR_GOOD}"),
-                    count => format!(
-                        "It and the {count} notes in it will be deleted immediately. {FOR_GOOD}"
-                    ),
+                    0 => lang::trash::it_will_be_deleted_immediately(FOR_GOOD),
+                    1 => lang::trash::it_and_the_note_in_it(FOR_GOOD),
+                    count => lang::trash::it_and_the_notes_in_it(count, FOR_GOOD),
                 },
             )
         } else {
             (
-                format!("Delete “{}” now?", entry.title),
-                format!("It will be deleted immediately. {FOR_GOOD}"),
+                lang::trash::delete_now(&entry.title),
+                lang::trash::it_will_be_deleted_immediately(FOR_GOOD),
             )
         };
         let id = entry.id;
         self.confirm(
             &message,
             &detail,
-            "Delete",
+            lang::trash::delete(),
             window,
             cx,
             move |this, window, cx| {
@@ -378,14 +378,14 @@ impl Workspace {
             return;
         }
         let detail = if count == 1 {
-            format!("The item in the Trash will be deleted immediately. {FOR_GOOD}")
+            lang::trash::the_item_in_the_trash_will(FOR_GOOD)
         } else {
-            format!("The {count} items in the Trash will be deleted immediately. {FOR_GOOD}")
+            lang::trash::the_items_in_the_trash_will(count, FOR_GOOD)
         };
         self.confirm(
-            "Empty the Trash?",
+            lang::trash::empty_the_trash(),
             &detail,
-            "Empty Trash",
+            lang::trash::empty_trash(),
             window,
             cx,
             |this, window, cx| {
@@ -433,7 +433,10 @@ impl Workspace {
             PromptLevel::Warning,
             message,
             Some(detail),
-            &[PromptButton::ok(yes), PromptButton::cancel("Cancel")],
+            &[
+                PromptButton::ok(yes),
+                PromptButton::cancel(lang::common::cancel()),
+            ],
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
@@ -542,7 +545,7 @@ impl Workspace {
         nav_row(
             "trash-row",
             (Icon::Trash, palette.row_icon(selected)),
-            "Trash",
+            lang::common::trash(),
             (count > 0).then_some(count),
             selected,
             Box::new(ShowTrash),
@@ -592,7 +595,7 @@ impl Workspace {
             MouseButton::Right,
             cx.listener(|_, event: &MouseDownEvent, window, cx| {
                 menus::show(
-                    vec![MenuEntry::item("Empty Trash…", EmptyTrash)],
+                    vec![MenuEntry::item(lang::common::empty_trash(), EmptyTrash)],
                     event.position,
                     window,
                     cx,
@@ -627,10 +630,17 @@ impl Workspace {
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.fg)
-                    .child("Trash"),
+                    .child(lang::common::trash()),
             )
             .children((!entries.is_empty()).then(|| {
-                button("empty-trash", "Empty…", EmptyTrash, 28., palette).aria_label("Empty Trash…")
+                button(
+                    "empty-trash",
+                    lang::trash::empty(),
+                    EmptyTrash,
+                    28.,
+                    palette,
+                )
+                .aria_label(lang::common::empty_trash())
             }));
 
         let body = if entries.is_empty() {
@@ -641,7 +651,7 @@ impl Workspace {
                 .pt(px(24.))
                 .text_size(px(12.5))
                 .text_color(palette.muted)
-                .child("The Trash is empty")
+                .child(lang::trash::the_trash_is_empty())
                 .into_any_element()
         } else {
             let shown = self.trashed.shown.clone();
@@ -671,7 +681,7 @@ impl Workspace {
                 .into_any_element()
         };
 
-        super::column(&self.columns.list, "Trash", window)
+        super::column(&self.columns.list, lang::common::trash(), window)
             .w(px(frame.list_width()))
             .flex_none()
             .h_full()
@@ -711,7 +721,7 @@ impl Workspace {
             .id(("trashed", at))
             .role(Role::Button)
             .aria_label(SharedString::from(entry.title.clone()))
-            .aria_description(format!("Deleted {when}, from {place}"))
+            .aria_description(lang::trash::deleted_from(&place, &when))
             .aria_selected(selected)
             .relative()
             .w_full()
@@ -777,9 +787,12 @@ impl Workspace {
                 MouseButton::Right,
                 cx.listener(move |_, event: &MouseDownEvent, window, cx| {
                     let menu = vec![
-                        MenuEntry::item("Put Back", PutBack { id: id.clone() }),
+                        MenuEntry::item(lang::trash::put_back(), PutBack { id: id.clone() }),
                         MenuEntry::Separator,
-                        MenuEntry::item("Delete Now…", DeleteNow { id: id.clone() }),
+                        MenuEntry::item(
+                            lang::trash::delete_now_dots(),
+                            DeleteNow { id: id.clone() },
+                        ),
                     ];
                     menus::show(menu, event.position, window, cx);
                 }),
@@ -792,7 +805,7 @@ impl Workspace {
         let entry = self.trashed.shown_entry()?;
         let when = in_a_sentence(&deleted_label(entry, self.today));
         let place = place_in_a_sentence(&entry.rel);
-        Some(format!("In the Trash, deleted {when} from {place}"))
+        Some(lang::trash::in_the_trash_deleted_from(&place, &when))
     }
 
     /// What can be done with it, at the right of the bar.
@@ -807,8 +820,14 @@ impl Workspace {
                 id.map(|id| {
                     let back = PutBack { id: id.clone() };
                     [
-                        button("put-back", "Put Back", back, 26., palette),
-                        button("delete-now", "Delete Now…", DeleteNow { id }, 26., palette),
+                        button("put-back", lang::trash::put_back(), back, 26., palette),
+                        button(
+                            "delete-now",
+                            lang::trash::delete_now_dots(),
+                            DeleteNow { id },
+                            26.,
+                            palette,
+                        ),
                     ]
                 })
                 .into_iter()
@@ -846,15 +865,12 @@ impl Workspace {
                         .text_color(palette.fg)
                         .child(entry.title.clone()),
                 )
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .text_color(palette.muted)
-                        .child(format!(
-                            "{}. Put it back to see them.",
-                            notes_in(entry.notes, self.is_collection(&entry.rel))
-                        )),
-                )
+                .child(div().text_size(px(12.5)).text_color(palette.muted).child(
+                    lang::trash::put_it_back_to_see_them(notes_in(
+                        entry.notes,
+                        self.is_collection(&entry.rel),
+                    )),
+                ))
                 .into_any_element()
         } else if self
             .trashed

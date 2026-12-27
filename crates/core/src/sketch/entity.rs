@@ -1,6 +1,7 @@
 //! Entity relationship diagrams: entities, their attributes, and how many of one go
 //! with how many of another.
 
+use crate::lang;
 use std::ops::Range;
 
 use super::class::{braced, lines_of};
@@ -8,18 +9,21 @@ use super::text::{self, Cursor, Edits, Statement, statements};
 use super::{Choice, Choices, Edit, Item, Part, Reading, choice};
 
 const FROM: &[Choice] = &[
-    choice("from-one", "One"),
-    choice("from-maybe", "None or one"),
-    choice("from-many", "One or more"),
-    choice("from-any", "Any number"),
+    choice("from-one", lang::diagrams::one()),
+    choice("from-maybe", lang::diagrams::none_or_one()),
+    choice("from-many", lang::diagrams::one_or_more()),
+    choice("from-any", lang::diagrams::any_number()),
 ];
 const TO: &[Choice] = &[
-    choice("to-one", "One"),
-    choice("to-maybe", "None or one"),
-    choice("to-many", "One or more"),
-    choice("to-any", "Any number"),
+    choice("to-one", lang::diagrams::one()),
+    choice("to-maybe", lang::diagrams::none_or_one()),
+    choice("to-many", lang::diagrams::one_or_more()),
+    choice("to-any", lang::diagrams::any_number()),
 ];
-const LINES: &[Choice] = &[choice("solid", "Solid"), choice("dashed", "Dashed")];
+const LINES: &[Choice] = &[
+    choice("solid", lang::diagrams::solid()),
+    choice("dashed", lang::diagrams::dashed()),
+];
 
 /// How many, as it is written at the left end of a line and at the right.
 const COUNTS: [(&str, &str, &str); 4] = [
@@ -320,7 +324,7 @@ impl Reading for Entities {
     fn choices(&self, part: Option<&Part>) -> Vec<Choices> {
         match part {
             None => vec![Choices {
-                title: "Direction",
+                title: lang::diagrams::direction(),
                 chosen: self
                     .direction
                     .as_ref()
@@ -336,7 +340,7 @@ impl Reading for Entities {
                 let dashed = &self.text[related.line.clone()] == "..";
                 vec![
                     Choices {
-                        title: "From",
+                        title: lang::diagrams::from(),
                         chosen: counted(
                             FROM,
                             COUNTS.iter().find(|(_, at, _)| *at == left).map(|c| c.0),
@@ -344,12 +348,12 @@ impl Reading for Entities {
                         options: FROM,
                     },
                     Choices {
-                        title: "Line",
+                        title: lang::diagrams::line(),
                         chosen: Some(if dashed { "dashed" } else { "solid" }),
                         options: LINES,
                     },
                     Choices {
-                        title: "To",
+                        title: lang::diagrams::to(),
                         chosen: counted(
                             TO,
                             COUNTS.iter().find(|(_, _, at)| *at == right).map(|c| c.0),
@@ -364,7 +368,7 @@ impl Reading for Entities {
 
     fn additions(&self, part: Option<&Part>) -> Vec<Choice> {
         match part {
-            None | Some(Part::Node(_)) => vec![choice("entity", "Entity")],
+            None | Some(Part::Node(_)) => vec![choice("entity", lang::diagrams::entity())],
             Some(_) => Vec::new(),
         }
     }

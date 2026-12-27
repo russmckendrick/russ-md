@@ -30,7 +30,7 @@ use serde::Deserialize;
 use crate::fetch::{self, Limits};
 use crate::images::{self, Added, Kind};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, article, library, markdown, note, page, text};
+use crate::{Error, Result, article, lang, library, markdown, note, page, text};
 
 /// How many times a card is put in a note again when something else writes the note
 /// between reading it and writing it, as an entry is.
@@ -294,7 +294,7 @@ pub fn fetch_with(link: &Link, text: bool) -> Result<Clip> {
     let answer = fetch::get(&address, ABOUT, &mut |_, _| {})?;
     let about = read(&answer.bytes).ok_or_else(|| Error::Fetch {
         address,
-        detail: "the site did not say what the video is".to_owned(),
+        detail: lang::fetching::the_site_did_not_say_what().to_owned(),
     })?;
     let picture = first_picture(&link.pictures(&about))?;
     Ok(Clip {
@@ -312,11 +312,12 @@ fn fetch_page(address: &str, text: bool) -> Result<Clip> {
     };
     let answer = fetch::get(address, PAGE, &mut |_, _| {})?;
     if page::is_sign_in(address, &answer.address) {
-        return Err(nothing("the page asks for a sign-in"));
+        return Err(nothing(lang::fetching::the_page_asks_for_a_sign()));
     }
-    let host = page::host(address).ok_or_else(|| nothing("the address names no server"))?;
+    let host = page::host(address)
+        .ok_or_else(|| nothing(lang::fetching::the_address_names_no_server()))?;
     let said = page::read(&answer.bytes)
-        .ok_or_else(|| nothing("what is there does not say what it is"))?;
+        .ok_or_else(|| nothing(lang::fetching::what_is_there_does_not_say()))?;
     let text = text
         .then(|| article::read(&answer.bytes, &answer.address))
         .flatten()
@@ -359,7 +360,7 @@ fn first_picture(addresses: &[String]) -> Result<Vec<u8>> {
     }
     Err(failed.unwrap_or_else(|| Error::Fetch {
         address: addresses.first().cloned().unwrap_or_default(),
-        detail: "the site has no picture of the video".to_owned(),
+        detail: lang::fetching::the_site_has_no_picture_of().to_owned(),
     }))
 }
 

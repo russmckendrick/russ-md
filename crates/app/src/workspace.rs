@@ -54,6 +54,7 @@ mod updating;
 
 pub(crate) use todos::month::{SpanSteps, day_letters, day_number, span_steps};
 
+use russmd_core::lang;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -1159,7 +1160,7 @@ impl Workspace {
                 };
                 dates::local(timestamp).map(|when| dates::group_label(when.date, today).into())
             })
-            .or_else(|| (!links.is_empty()).then(|| "NOTES".into()))
+            .or_else(|| (!links.is_empty()).then(|| lang::common::notes_caps().into()))
         });
         // Today is one of the days even when nothing is written in it yet.
         if let Order::Days { oldest_first } = order
@@ -1173,7 +1174,7 @@ impl Workspace {
         }
         if !links.is_empty() {
             self.rows.push(pinning::Row::Label {
-                text: "LINKS".into(),
+                text: lang::common::links_caps().into(),
                 second: !self.rows.is_empty(),
             });
             self.rows
@@ -1359,16 +1360,16 @@ impl Workspace {
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
                 (Selection::AllNotes, true) if self.library.notes.is_empty() => {
-                    "This folder has no notes yet"
+                    lang::notes::this_folder_has_no_notes_yet()
                 }
-                (Selection::AllNotes, true) => "No notes but the daily ones yet",
+                (Selection::AllNotes, true) => lang::notes::no_notes_but_the_daily_ones(),
                 (Selection::Tag(_), true) if self.links_in_list.is_empty() => {
-                    "No notes have this tag"
+                    lang::notes::no_notes_have_this_tag()
                 }
-                (Selection::Tag(_), true) => "No note selected",
-                (Selection::Trash, _) => "No note selected",
-                (_, true) => "No notes here",
-                (_, false) => "No note selected",
+                (Selection::Tag(_), true) => lang::common::no_note_selected(),
+                (Selection::Trash, _) => lang::common::no_note_selected(),
+                (_, true) => lang::notes::no_notes_here(),
+                (_, false) => lang::common::no_note_selected(),
             }
             .into(),
         )
@@ -1679,7 +1680,7 @@ impl Workspace {
         if !collections {
             rows = rows.child(
                 section_heading(
-                    "Folders",
+                    lang::notes::folders(),
                     layout.folders_closed,
                     Box::new(ToggleFoldersSection),
                     palette,
@@ -1705,7 +1706,7 @@ impl Workspace {
         let searches = &Session::global(cx).settings.searches;
         if !searches.is_empty() {
             rows = rows.child(section_heading(
-                "Searches",
+                lang::notes::searches(),
                 layout.searches_closed,
                 Box::new(ToggleSearchesSection),
                 palette,
@@ -1718,7 +1719,7 @@ impl Workspace {
         }
         if !self.tags.is_empty() {
             rows = rows.child(section_heading(
-                "Tags",
+                lang::common::tags(),
                 layout.tags_closed,
                 Box::new(ToggleTagsSection),
                 palette,
@@ -1738,7 +1739,7 @@ impl Workspace {
             }),
         );
 
-        column(&self.columns.sidebar, "Sidebar", window)
+        column(&self.columns.sidebar, lang::common::sidebar(), window)
             .w(px(width))
             .flex_none()
             .h_full()
@@ -1800,7 +1801,7 @@ impl Workspace {
             div()
                 .id(("folder-chevron", id))
                 .role(Role::Button)
-                .aria_label(format!("Folders in {}", folder.name))
+                .aria_label(lang::notes::folders_in(&folder.name))
                 .aria_expanded(open)
                 .absolute()
                 .left(px(icon_left - 18.))
@@ -1832,7 +1833,7 @@ impl Workspace {
             div()
                 .id(("folder", id))
                 .role(Role::Button)
-                .aria_label(format!("{}, folder", folder.name))
+                .aria_label(lang::notes::said_folder(&folder.name))
                 .when_some(description, |row, description| {
                     row.aria_description(description.clone())
                         .tooltip(tip::words(description))
@@ -1877,7 +1878,7 @@ impl Workspace {
                             // No padding and one line high, so the row does not move
                             // when the field takes the label's place.
                             Input::new(&renaming.input)
-                                .aria_label("Folder name")
+                                .aria_label(lang::common::folder_name())
                                 .appearance(false)
                                 .bordered(false)
                                 .px_0()
@@ -1973,7 +1974,7 @@ impl Workspace {
                 div()
                     .id(("tag-chevron", id))
                     .role(Role::Button)
-                    .aria_label(format!("Tags in {}", tag.name))
+                    .aria_label(lang::notes::tags_in(&tag.name))
                     .aria_expanded(open)
                     .absolute()
                     .left(px(icon_left - 18.))
@@ -2003,7 +2004,7 @@ impl Workspace {
                 div()
                     .id(("tag", id))
                     .role(Role::Button)
-                    .aria_label(format!("{}, tag, on {}", tag.name, tag.notes + tag.links))
+                    .aria_label(lang::notes::said_tag(tag.notes + tag.links, &tag.name))
                     .aria_selected(selected)
                     .relative()
                     .flex()
@@ -2077,7 +2078,7 @@ impl Workspace {
                 .pt(px(24.))
                 .text_size(px(12.5))
                 .text_color(palette.muted)
-                .children(self.scanned.then_some("No notes"))
+                .children(self.scanned.then_some(lang::common::no_notes()))
                 .into_any_element()
         } else {
             let rows = list(
@@ -2098,7 +2099,7 @@ impl Workspace {
         };
 
         let header = self.render_list_header(palette, window, cx);
-        let list = column(&self.columns.list, "Notes", window);
+        let list = column(&self.columns.list, lang::common::notes_label(), window);
         // In a field in the list these are the field's.
         let list = if self.can_pick(window) {
             list.on_action(cx.listener(Self::select_all_notes))
@@ -2177,7 +2178,7 @@ impl Workspace {
         let dragged = self.selected_with(&note.rel);
         let title: SharedString = match dragged.len() {
             0 | 1 => emoji::shown(&note.title).into_owned().into(),
-            several => format!("{several} notes").into(),
+            several => lang::notes::notes(several).into(),
         };
         // Not downloaded yet: the title steps back, and a cloud sits beside the date.
         let in_cloud = note.cloud;
@@ -2187,7 +2188,7 @@ impl Workspace {
             .role(Role::Button)
             .aria_label(emoji::shown(&note.title).into_owned())
             .aria_description(if in_cloud {
-                format!("{date}, not downloaded")
+                lang::notes::not_downloaded(&date)
             } else {
                 date.clone()
             })
@@ -2219,7 +2220,7 @@ impl Workspace {
                     })
                     .child(
                         Input::new(&renaming.input)
-                            .aria_label("Note title")
+                            .aria_label(lang::notes::note_title())
                             .appearance(false)
                             .bordered(false)
                             .px_0()
@@ -2323,7 +2324,7 @@ impl Workspace {
                     if this.selected_notes() == notes {
                         // Before Move to Trash, which stays the last.
                         let at = entries.len().saturating_sub(2);
-                        let deselect = Entry::item("Deselect", DeselectNote);
+                        let deselect = Entry::item(lang::notes::deselect(), DeselectNote);
                         entries.splice(at..at, [Entry::Separator, deselect]);
                     }
                     menus::show(entries, event.position, window, cx);
@@ -2381,7 +2382,7 @@ impl Workspace {
             .id("unwritten-day")
             .role(Role::Button)
             .aria_label(dates::long_date(day))
-            .aria_description(format!("{when}, nothing written yet"))
+            .aria_description(lang::notes::nothing_written_yet(&when))
             .aria_selected(selected)
             .relative()
             .w_full()
@@ -2470,9 +2471,9 @@ impl Workspace {
             .child(control(
                 "toggle-sidebar",
                 if frame.sidebar_shown {
-                    "Hide sidebar"
+                    lang::notes::hide_sidebar()
                 } else {
-                    "Show sidebar"
+                    lang::notes::show_sidebar()
                 },
                 Icon::Sidebar,
                 frame.sidebar_shown,
@@ -2482,9 +2483,9 @@ impl Workspace {
                 control(
                     "toggle-note-list",
                     if frame.list_shown {
-                        "Hide note list"
+                        lang::notes::hide_note_list()
                     } else {
-                        "Show note list"
+                        lang::notes::show_note_list()
                     },
                     Icon::NoteList,
                     frame.list_shown,
@@ -2641,7 +2642,7 @@ impl Workspace {
         let padding = if compact { 7. } else { SEGMENT_PADDING };
         let mut left = SWITCH_INSET;
         let segments = [Some(EditorStyle::Source), Some(EditorStyle::Inline), None].map(|editor| {
-            let label = editor.map_or("Read", EditorStyle::label);
+            let label = editor.map_or(lang::common::read(), EditorStyle::label);
             let width = segment_width(label, palette, window) + 2. * (padding - SEGMENT_PADDING);
             let place = (left, width);
             left += width;
@@ -2695,9 +2696,9 @@ impl Workspace {
                 segment_label(label, editor == active, palette)
                     .px(px(padding))
                     .tooltip(tip::plain(match editor {
-                        Some(EditorStyle::Source) => "Edit the note’s markdown",
-                        Some(EditorStyle::Inline) => "Edit the note as it reads",
-                        None => "Read the note",
+                        Some(EditorStyle::Source) => lang::notes::edit_the_notes_markdown(),
+                        Some(EditorStyle::Inline) => lang::notes::edit_the_note_as_it_reads(),
+                        None => lang::notes::read_the_note(),
                     }))
                     .on_click(move |_, window, cx| {
                         window.dispatch_action(Box::new(SetNoteMode { editor }), cx)
@@ -2815,7 +2816,7 @@ impl Workspace {
                         // when it is, and a tick made in the read view is an edit that
                         // `⌘Z` should take back. See the cover below.
                         Editor::new(&self.editor)
-                            .aria_label("Note")
+                            .aria_label(lang::common::note_label())
                             .context_menu({
                                 let weak = weak.clone();
                                 move |menu, _, cx| {
@@ -2865,7 +2866,10 @@ impl Workspace {
                     .text_size(px(11.))
                     .font_family(family)
                     .text_color(colours.secondary)
-                    .child(format!("Ln {}   Col {}", pos.line + 1, pos.character + 1))
+                    .child(lang::notes::line_and_column(
+                        pos.character + 1,
+                        pos.line + 1,
+                    ))
             }))
             // In read mode the editor is on show only for the moment the rendered
             // note takes to make. The keyboard has already left it; this keeps the
@@ -3628,12 +3632,12 @@ fn fixed_row(
             let choice = |label, colour| {
                 Entry::ticked(label, colour == chosen, SetSidebarColour { row, colour })
             };
-            let mut colours = vec![choice("Default", None), Entry::Separator];
+            let mut colours = vec![choice(lang::common::default(), None), Entry::Separator];
             colours.extend(Accent::ALL.map(|accent| choice(accent.label(), Some(accent))));
             let entries = vec![
-                Entry::submenu("Icon Colour", colours),
+                Entry::submenu(lang::notes::icon_colour(), colours),
                 Entry::Separator,
-                Entry::item("New Folder", NewFolder),
+                Entry::item(lang::common::new_folder(), NewFolder),
             ];
             menus::show(entries, event.position, window, cx);
         },
@@ -3641,7 +3645,7 @@ fn fixed_row(
 }
 
 /// What the list says of a note that has nothing in it.
-const NOTHING_WRITTEN: &str = "Nothing written yet";
+const NOTHING_WRITTEN: &str = lang::notes::nothing_written_yet_label();
 
 /// The line under a title in the note list.
 fn under_title(text: SharedString, colour: Hsla) -> impl IntoElement {

@@ -18,7 +18,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 use crate::dates::Date;
-use crate::{Error, Result, vault};
+use crate::{Error, Result, lang, vault};
 
 /// The folder in the notes folder that holds the images notes show.
 pub const ASSETS_FOLDER: &str = "assets";
@@ -210,10 +210,9 @@ pub fn pasted_name(stamp: &str, kind: Kind) -> String {
 /// no file is ever replaced.
 pub fn save(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Added> {
     let kind = Kind::sniff(bytes).ok_or_else(|| Error::Format {
-        what: "the image",
+        what: lang::common::the_image(),
         path: PathBuf::from(name),
-        detail: "it is not an image Russ.MD can show (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or ICO)"
-            .into(),
+        detail: lang::files::it_is_not_an_image_russ().into(),
     })?;
     save_named(
         root,
@@ -221,7 +220,7 @@ pub fn save(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Added> 
         &safe_stem(name),
         kind.extension(),
         bytes,
-        "the image",
+        lang::common::the_image(),
     )
 }
 
@@ -245,7 +244,14 @@ pub fn save_file(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Ad
     } else {
         &extension
     };
-    save_named(root, date, &safe_stem(name), extension, bytes, "the file")
+    save_named(
+        root,
+        date,
+        &safe_stem(name),
+        extension,
+        bytes,
+        lang::common::the_file(),
+    )
 }
 
 /// Writes `bytes` to the folder for `date` as `stem.extension`, or under that name with a
@@ -260,7 +266,8 @@ fn save_named(
 ) -> Result<Added> {
     let folder = folder_for(date);
     let dir = vault::resolve(root, &folder)?;
-    std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
     let mut number = 1u32;
     loop {
         let file = if number == 1 {
@@ -285,7 +292,7 @@ fn save_named(
             return Err(Error::Format {
                 what,
                 path,
-                detail: "no free name could be found for it in assets".into(),
+                detail: lang::files::no_free_name_could_be_found().into(),
             });
         }
     }
@@ -329,15 +336,14 @@ const LARGEST_ADDED: u64 = 500_000_000;
 /// image that holds something else is refused, and so is a folder.
 pub fn add_file(root: &Path, date: Date, source: &Path) -> Result<Added> {
     let refused = |detail: &str| Error::Format {
-        what: "the file",
+        what: lang::common::the_file(),
         path: source.to_path_buf(),
         detail: detail.into(),
     };
-    let about = std::fs::metadata(source).map_err(|error| Error::io("read", source, error))?;
+    let about = std::fs::metadata(source)
+        .map_err(|error| Error::io(lang::doing::to_read(), source, error))?;
     if about.is_dir() {
-        return Err(refused(
-            "it is a folder, and only files can be added to a note",
-        ));
+        return Err(refused(lang::files::it_is_a_folder_and_only()));
     }
     let name = source
         .file_name()
@@ -345,9 +351,7 @@ pub fn add_file(root: &Path, date: Date, source: &Path) -> Result<Added> {
         .unwrap_or_default();
     let rel = inside(root, source);
     if rel.is_none() && about.len() > LARGEST_ADDED {
-        return Err(refused(
-            "it is larger than 500 MB, the most that is copied into the notes folder",
-        ));
+        return Err(refused(lang::files::it_is_larger_than_500_mb()));
     }
     let named_image = Kind::of_name(&name).is_some();
     if let Some(rel) = rel.as_ref().filter(|_| !named_image) {
@@ -356,11 +360,10 @@ pub fn add_file(root: &Path, date: Date, source: &Path) -> Result<Added> {
             written: false,
         });
     }
-    let bytes = std::fs::read(source).map_err(|error| Error::io("read", source, error))?;
+    let bytes =
+        std::fs::read(source).map_err(|error| Error::io(lang::doing::to_read(), source, error))?;
     if named_image && Kind::sniff(&bytes).is_none() {
-        return Err(refused(
-            "it is not an image Russ.MD can show (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or ICO)",
-        ));
+        return Err(refused(lang::files::it_is_not_an_image_russ()));
     }
     match rel {
         Some(rel) => Ok(Added {

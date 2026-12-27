@@ -11,6 +11,7 @@
 //! in memory, and is quick enough to run on every keystroke for a few thousand notes;
 //! the app still runs it off the main thread.
 
+use crate::lang;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -157,11 +158,10 @@ impl Results {
                 .iter()
                 .map(|word| format!("“{word}”"))
                 .collect::<Vec<_>>()
-                .join(" and ")
+                .join(lang::search::and())
         };
         (!self.instead.is_empty()).then(|| {
-            format!(
-                "Nothing for {}. Showing {}",
+            lang::search::nothing_for_showing(
                 list(self.instead.iter().map(|(typed, _)| typed).collect()),
                 list(self.instead.iter().map(|(_, used)| used).collect()),
             )

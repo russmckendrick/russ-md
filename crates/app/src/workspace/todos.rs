@@ -7,6 +7,7 @@
 //! off the main thread, and the next reading of the folder brings the list up to date;
 //! until then the tick is shown as asked.
 
+use russmd_core::lang;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -143,7 +144,9 @@ pub(super) struct Todos {
 
 impl Todos {
     pub(super) fn new(window: &mut Window, cx: &mut Context<Workspace>) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Add a todo for today"));
+        let field = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(lang::common::add_a_todo_for_today())
+        });
         let subscriptions =
             vec![
                 cx.subscribe_in(&field, window, |_, _, event: &InputEvent, window, cx| {
@@ -276,7 +279,7 @@ impl Workspace {
                 }
                 this.call_out(
                     Status::Error,
-                    "The todo could not be added",
+                    lang::todos::the_todo_could_not_be_added(),
                     problem,
                     None,
                     cx,
@@ -444,7 +447,7 @@ impl Workspace {
             let _ = this.update_in(cx, |this, _, cx| {
                 this.call_out(
                     Status::Error,
-                    "The todo could not be changed",
+                    lang::common::the_todo_could_not_be_changed(),
                     problem,
                     None,
                     cx,
@@ -512,10 +515,10 @@ impl Workspace {
             .filter(|group| group.open() > 0)
             .count();
         match (self.todos.open(), notes) {
-            (0, _) => "Nothing to do".to_owned(),
-            (1, _) => "1 to do".to_owned(),
-            (open, 1) => format!("{open} to do, in 1 note"),
-            (open, notes) => format!("{open} to do, in {notes} notes"),
+            (0, _) => lang::todos::nothing_to_do().to_owned(),
+            (1, _) => lang::todos::one_to_do().to_owned(),
+            (open, 1) => lang::todos::to_do_in_1_note(open),
+            (open, notes) => lang::todos::to_do_in_notes(notes, open),
         }
     }
 
@@ -527,15 +530,15 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         // The header of the calendar has the most in it: the words go before a control does.
         let label = if available >= 620. {
-            Some("Show completed")
+            Some(lang::todos::show_completed())
         } else if available >= 500. {
-            Some("Completed")
+            Some(lang::todos::completed())
         } else {
             None
         };
         let with_done = Self::with_done(cx);
         let checkbox = Checkbox::new("show-done-todos")
-            .accessibility_label("Show completed")
+            .accessibility_label(lang::todos::show_completed())
             .checked(with_done)
             .children(label.map(|label| {
                 div()
@@ -550,8 +553,8 @@ impl Workspace {
             .id("show-done")
             .flex_none()
             .ml(px(10.))
-            .when(label != Some("Show completed"), |shown| {
-                shown.tooltip(tip::plain("Show completed"))
+            .when(label != Some(lang::todos::show_completed()), |shown| {
+                shown.tooltip(tip::plain(lang::todos::show_completed()))
             })
             .child(checkbox)
     }
@@ -560,8 +563,13 @@ impl Workspace {
     pub(super) fn render_todo_views(palette: &Palette, cx: &App) -> impl IntoElement + use<> {
         let calendar = Session::global(cx).settings.todos_as_calendar;
         let views = [
-            ("todos-as-list", "List", Icon::Rows, false),
-            ("todos-as-calendar", "Calendar", Icon::Calendar, true),
+            ("todos-as-list", lang::common::list(), Icon::Rows, false),
+            (
+                "todos-as-calendar",
+                lang::todos::calendar(),
+                Icon::Calendar,
+                true,
+            ),
         ]
         .map(|(id, label, glyph, on)| {
             let action = SetTodosAsCalendar { on };
@@ -615,7 +623,7 @@ impl Workspace {
             .text_size(px(30.))
             .line_height(relative(1.18))
             .text_color(palette.fg)
-            .child("Todo");
+            .child(lang::common::todo());
         let field = self.render_todo_field(18., palette);
 
         let first = dated.len();
@@ -628,9 +636,9 @@ impl Workspace {
                 .text_color(palette.muted)
                 .text_center()
                 .child(if self.todos.groups.is_empty() {
-                    "No todos yet. Add one above, or write - [ ] in any note"
+                    lang::todos::no_todos_yet_add_one_above()
                 } else {
-                    "Everything is done"
+                    lang::todos::everything_is_done()
                 })
                 .into_any_element()
         } else {
@@ -712,7 +720,7 @@ impl Workspace {
             .bg(palette.field)
             .child(
                 Input::new(&self.todos.field)
-                    .aria_label("Add a todo for today")
+                    .aria_label(lang::common::add_a_todo_for_today())
                     .appearance(false)
                     .bordered(false)
                     .text_size(px(14.))
@@ -780,7 +788,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = if group.daily == Some(self.today) {
-            Some("Today".to_owned())
+            Some(lang::common::today().to_owned())
         } else {
             place_of(&group.rel)
         };
@@ -791,7 +799,7 @@ impl Workspace {
         let title = div()
             .id(("todo-note", at))
             .role(Role::Link)
-            .aria_label(SharedString::from(format!("Open {}", group.title)))
+            .aria_label(SharedString::from(lang::todos::open_the_note(&group.title)))
             .flex()
             .items_baseline()
             .gap(px(8.))
@@ -907,7 +915,7 @@ impl Workspace {
         let text = div()
             .id(("todo-words", id))
             .role(Role::Link)
-            .aria_label(SharedString::from(format!("Go to {shown}")))
+            .aria_label(SharedString::from(lang::todos::go_to(&shown)))
             .cursor_pointer()
             .on_click(move |_, window, cx| window.dispatch_action(at.boxed_clone(), cx))
             .min_w_0()
@@ -946,7 +954,7 @@ impl Workspace {
             div()
                 .id(("todo-from", id))
                 .role(Role::Link)
-                .aria_label(SharedString::from(format!("Open {}", group.title)))
+                .aria_label(SharedString::from(lang::todos::open_the_note(&group.title)))
                 .cursor_pointer()
                 .text_size(px(12.))
                 .text_color(palette.muted)
@@ -1017,11 +1025,13 @@ impl Workspace {
             Some(date) => {
                 let label = item.due_label(today).unwrap_or_default();
                 let every = item.every.map(Every::label);
-                let said = every.iter().fold(format!("Due {label}"), |said, every| {
-                    format!("{said}, {every}")
-                });
+                let said = every
+                    .iter()
+                    .fold(lang::todos::due_on(&label), |said, every| {
+                        format!("{said}, {every}")
+                    });
                 button
-                    .aria_label(SharedString::from(format!("{said}. Change the day")))
+                    .aria_label(SharedString::from(lang::todos::change_the_day(&said)))
                     .gap(px(5.))
                     .children(
                         every
@@ -1039,10 +1049,10 @@ impl Workspace {
                     .child(label)
             }
             None => button
-                .aria_label("Give it a day it is due")
+                .aria_label(lang::todos::give_it_a_day_it_is())
                 .opacity(0.)
                 .group_hover(row, |style| style.opacity(1.))
-                .tooltip(tip::plain("Due date"))
+                .tooltip(tip::plain(lang::todos::due_date()))
                 .child(icon(Icon::Calendar, 14., palette.secondary)),
         }
     }
@@ -1065,13 +1075,13 @@ fn todo_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> +
     let when = (!item.done).then(|| due_menu(note, item, today));
     move || {
         let label = if tick.done {
-            "Mark as Done"
+            lang::common::mark_as_done()
         } else {
-            "Mark as Not Done"
+            lang::todos::mark_as_not_done()
         };
         let mut entries = vec![
             Entry::item(label, tick.clone()),
-            Entry::item("Open Note", at.clone()),
+            Entry::item(lang::common::open_note(), at.clone()),
         ];
         if let Some(when) = &when {
             entries.push(Entry::Separator);
@@ -1103,12 +1113,12 @@ fn due_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + 
                     due: Some(date),
                     ..set.clone()
                 };
-                Entry::ticked(format!("Due {name}"), now == Some(date), action)
+                Entry::ticked(lang::todos::due_named(&name), now == Some(date), action)
             })
             .collect();
         entries.push(Entry::Separator);
         let mut often: Vec<Entry> = vec![
-            Entry::ticked("Never", every.is_none(), again.clone()),
+            Entry::ticked(lang::todos::never(), every.is_none(), again.clone()),
             Entry::Separator,
         ];
         // One that was written and is not in the list is shown as it is.
@@ -1120,10 +1130,10 @@ fn due_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + 
             };
             Entry::ticked(menu_case(&choice.label()), every == Some(choice), action)
         }));
-        entries.push(Entry::submenu("Repeat", often));
+        entries.push(Entry::submenu(lang::todos::repeat(), often));
         if now.is_some() {
             entries.push(Entry::Separator);
-            entries.push(Entry::item("No Due Date", set.clone()));
+            entries.push(Entry::item(lang::todos::no_due_date(), set.clone()));
         }
         entries
     }

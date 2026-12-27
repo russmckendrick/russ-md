@@ -18,6 +18,7 @@
 //! update is ready; `refused` does the same and then fails as a bad signature would.
 //! The stand-in is not in a build without the feature.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -181,9 +182,7 @@ pub fn check(asked: bool, cx: &mut App) {
             set_phase(
                 Phase::Failed {
                     release: None,
-                    problem: "Only the installed app is updated, and this copy is run from a \
-                              build folder"
-                        .into(),
+                    problem: lang::updates::only_the_installed_app_is_updated().into(),
                 },
                 asked,
                 cx,
@@ -194,9 +193,7 @@ pub fn check(asked: bool, cx: &mut App) {
             set_phase(
                 Phase::Failed {
                     release: None,
-                    problem: "macOS is running this copy from a temporary place. Move Russ.MD \
-                              to your Applications folder and open it from there to update it"
-                        .into(),
+                    problem: lang::common::macos_is_running_this_copy_from().into(),
                 },
                 asked,
                 cx,

@@ -14,7 +14,7 @@ use jiff::civil::Date;
 
 use crate::dates::LocalTime;
 use crate::library::Places;
-use crate::{Error, Result, note};
+use crate::{Error, Result, lang, note};
 
 /// The name of a note that has no title yet.
 pub const UNTITLED: &str = "Untitled";
@@ -40,14 +40,18 @@ pub fn resolve(root: &Path, rel: &Path) -> Result<PathBuf> {
         match component {
             Component::Normal(name) => {
                 if name.to_string_lossy().starts_with('.') {
-                    return Err(refuse("use", rel, "hidden files are not notes"));
+                    return Err(refuse(
+                        lang::doing::to_use(),
+                        rel,
+                        lang::problems::hidden_files_are_not_notes(),
+                    ));
                 }
             }
             _ => {
                 return Err(refuse(
-                    "use",
+                    lang::doing::to_use(),
                     rel,
-                    "the path is not inside the notes folder",
+                    lang::problems::the_path_is_not_inside_the(),
                 ));
             }
         }
@@ -140,10 +144,10 @@ pub fn save_note(path: &Path, contents: &str, expected: Option<&str>) -> Result<
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 if let Some(parent) = path.parent() {
                     fs::create_dir_all(parent)
-                        .map_err(|error| Error::io("create", parent, error))?;
+                        .map_err(|error| Error::io(lang::doing::to_create(), parent, error))?;
                 }
             }
-            Err(error) => return Err(Error::io("read", path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), path, error)),
         }
         if path.exists() {
             crate::history::before_write(path, expected, contents);
@@ -194,7 +198,7 @@ pub fn conflict_original(copy: &Path) -> Option<PathBuf> {
 /// The whole text of the note at `rel`, as the file has it.
 pub fn read_whole(root: &Path, rel: &Path) -> Result<String> {
     let path = resolve(root, rel)?;
-    fs::read_to_string(&path).map_err(|error| Error::io("read", &path, error))
+    fs::read_to_string(&path).map_err(|error| Error::io(lang::doing::to_read(), &path, error))
 }
 
 /// Saves `contents` beside the note at `rel` as its conflict copy, and returns the copy's
@@ -217,7 +221,7 @@ pub fn save_conflict_copy(
         extension_of(&path).or(Some(EXTENSION)),
         None,
     );
-    fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+    fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
     crate::fs::write_atomic(&copy, contents.as_bytes())?;
     Ok(rel_of(root, &copy))
 }
@@ -280,7 +284,8 @@ pub fn rename_for_title(root: &Path, rel: &Path, title: &str) -> Result<Option<P
     if same_file(&target, &path) && target.file_name() == path.file_name() {
         return Ok(None);
     }
-    fs::rename(&path, &target).map_err(|error| Error::io("rename", &path, error))?;
+    fs::rename(&path, &target)
+        .map_err(|error| Error::io(lang::doing::to_rename(), &path, error))?;
     crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
@@ -294,14 +299,24 @@ pub fn move_note(root: &Path, rel: &Path, folder: &Path) -> Result<Option<PathBu
         return Ok(None);
     }
     if !dir.is_dir() {
-        return Err(refuse("move a note into", &dir, "it is not a folder"));
+        return Err(refuse(
+            lang::doing::to_move_a_note_into(),
+            &dir,
+            lang::problems::it_is_not_a_folder(),
+        ));
     }
     let stem = path
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
-        .ok_or_else(|| refuse("move", &path, "it has no name"))?;
+        .ok_or_else(|| {
+            refuse(
+                lang::doing::to_move(),
+                &path,
+                lang::problems::it_has_no_name(),
+            )
+        })?;
     let target = free_name(&dir, &stem, extension_of(&path), None);
-    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    fs::rename(&path, &target).map_err(|error| Error::io(lang::doing::to_move(), &path, error))?;
     crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
@@ -316,10 +331,16 @@ pub fn place_note(root: &Path, rel: &Path, to: &Path) -> Result<PathBuf> {
     let stem = wanted
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
-        .ok_or_else(|| refuse("move", &path, "the new place has no name"))?;
-    fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        .ok_or_else(|| {
+            refuse(
+                lang::doing::to_move(),
+                &path,
+                lang::problems::the_new_place_has_no_name(),
+            )
+        })?;
+    fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
     let target = free_name(dir, &stem, extension_of(&wanted), Some(&path));
-    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    fs::rename(&path, &target).map_err(|error| Error::io(lang::doing::to_move(), &path, error))?;
     crate::history::moved(&path, &target);
     Ok(rel_of(root, &target))
 }
@@ -367,7 +388,11 @@ pub fn put_title_back(
 
 /// Why a rename cannot be taken back: the title is no longer the one it was given.
 pub fn title_changed(path: &Path) -> Error {
-    refuse("rename", path, "its title has been changed since")
+    refuse(
+        lang::doing::to_rename(),
+        path,
+        lang::problems::its_title_has_been_changed_since(),
+    )
 }
 
 /// Writes `now` over a note that was just read as `whole`.
@@ -380,7 +405,11 @@ fn write_over(path: &Path, whole: &str, now: &str) -> Result<()> {
 
 /// Why a note was not written: it is not as it was when it was read.
 pub fn changed_meanwhile(path: &Path) -> Error {
-    refuse("save", path, "something else changed it at the same time")
+    refuse(
+        lang::doing::to_save(),
+        path,
+        lang::problems::something_else_changed_it_at_the(),
+    )
 }
 
 /// Makes a copy of the note at `rel` beside it and returns the copy's path. The copy is
@@ -439,7 +468,7 @@ pub struct Brought {
 pub fn bring_in(root: &Path, from: &Path, folder: &Path, date: Date) -> Result<Brought> {
     let whole = crate::library::read_note(from)?;
     let dir = resolve(root, folder)?;
-    fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    fs::create_dir_all(&dir).map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
     // Its own name, unless a wiki link could not say it or the app would not show it.
     let stem = from
         .file_stem()
@@ -488,7 +517,7 @@ const LINK_MARKS: [char; 4] = ['#', '|', '[', ']'];
 pub fn folder_name(name: &str) -> std::result::Result<&str, &'static str> {
     let name = plain_folder_name(name)?;
     if name.contains(LINK_MARKS) {
-        Err("a folder name cannot contain #, |, [ or ], which a wiki link reads as its own marks")
+        Err(lang::problems::a_folder_name_cannot_contain_or())
     } else {
         Ok(name)
     }
@@ -501,11 +530,11 @@ pub fn folder_name(name: &str) -> std::result::Result<&str, &'static str> {
 pub fn plain_folder_name(name: &str) -> std::result::Result<&str, &'static str> {
     let name = name.trim();
     if name.is_empty() {
-        Err("a folder needs a name")
+        Err(lang::problems::a_folder_needs_a_name())
     } else if name.starts_with('.') {
-        Err("a name that starts with a full stop would hide the folder")
+        Err(lang::problems::a_name_that_starts_with_a())
     } else if name.contains(['/', ':']) || name.chars().any(char::is_control) {
-        Err("a folder name cannot contain / or :")
+        Err(lang::problems::a_folder_name_cannot_contain_or_phrase())
     } else {
         Ok(name)
     }
@@ -532,7 +561,7 @@ pub(crate) fn create_folder_called(root: &Path, parent: &Path, name: &str) -> Re
         match fs::create_dir(&path) {
             Ok(()) => return Ok(rel_of(root, &path)),
             Err(error) if error.kind() == ErrorKind::AlreadyExists => number += 1,
-            Err(error) => return Err(Error::io("create", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_create(), &path, error)),
         }
     }
 }
@@ -543,24 +572,30 @@ pub(crate) fn create_folder_called(root: &Path, parent: &Path, name: &str) -> Re
 pub fn rename_folder(root: &Path, rel: &Path, name: &str) -> Result<Option<PathBuf>> {
     let path = resolve(root, rel)?;
     if rel.as_os_str().is_empty() || !path.is_dir() {
-        return Err(refuse("rename", &path, "it is not a folder"));
+        return Err(refuse(
+            lang::doing::to_rename(),
+            &path,
+            lang::problems::it_is_not_a_folder(),
+        ));
     }
-    let name = folder_name(name).map_err(|reason| refuse("rename", &path, reason))?;
+    let name =
+        folder_name(name).map_err(|reason| refuse(lang::doing::to_rename(), &path, reason))?;
     if path.file_name().and_then(|current| current.to_str()) == Some(name) {
         return Ok(None);
     }
     let target = path.parent().unwrap_or(root).join(name);
     if fs::symlink_metadata(&target).is_ok() && !same_file(&target, &path) {
         return Err(Error::io(
-            "rename",
+            lang::doing::to_rename(),
             &path,
             io::Error::new(
                 ErrorKind::AlreadyExists,
-                format!("there is already something called {name} here"),
+                lang::problems::there_is_already_something_called_here(name),
             ),
         ));
     }
-    fs::rename(&path, &target).map_err(|error| Error::io("rename", &path, error))?;
+    fs::rename(&path, &target)
+        .map_err(|error| Error::io(lang::doing::to_rename(), &path, error))?;
     crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
@@ -574,46 +609,51 @@ pub fn rename_folder(root: &Path, rel: &Path, name: &str) -> Result<Option<PathB
 pub fn move_folder(root: &Path, rel: &Path, into: &Path) -> Result<Option<PathBuf>> {
     let path = resolve(root, rel)?;
     if rel.as_os_str().is_empty() || !path.is_dir() {
-        return Err(refuse("move", &path, "it is not a folder"));
+        return Err(refuse(
+            lang::doing::to_move(),
+            &path,
+            lang::problems::it_is_not_a_folder(),
+        ));
     }
     let target_dir = resolve(root, into)?;
     if !target_dir.is_dir() {
         return Err(refuse(
-            "move",
+            lang::doing::to_move(),
             &path,
-            "the place to move it to is not a folder",
+            lang::problems::the_place_to_move_it_to(),
         ));
     }
     if into.starts_with(rel) {
         return Err(refuse(
-            "move",
+            lang::doing::to_move(),
             &path,
-            "a folder cannot be moved into itself",
+            lang::problems::a_folder_cannot_be_moved_into(),
         ));
     }
     if rel.parent() == Some(into) {
         return Ok(None);
     }
     let Some(name) = path.file_name() else {
-        return Err(refuse("move", &path, "it has no name"));
+        return Err(refuse(
+            lang::doing::to_move(),
+            &path,
+            lang::problems::it_has_no_name(),
+        ));
     };
     let target = target_dir.join(name);
     // Anything there already is in the way, whatever its case: the Mac's file system
     // would take a folder that differs only in case for the same one.
     if fs::symlink_metadata(&target).is_ok() {
         return Err(Error::io(
-            "move",
+            lang::doing::to_move(),
             &path,
             io::Error::new(
                 ErrorKind::AlreadyExists,
-                format!(
-                    "there is already something called {} there",
-                    name.to_string_lossy()
-                ),
+                lang::problems::there_is_already_something_called_there(name.to_string_lossy()),
             ),
         ));
     }
-    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    fs::rename(&path, &target).map_err(|error| Error::io(lang::doing::to_move(), &path, error))?;
     crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
@@ -625,29 +665,34 @@ pub fn place_folder(root: &Path, rel: &Path, to: &Path) -> Result<PathBuf> {
     let path = resolve(root, rel)?;
     let target = resolve(root, to)?;
     if rel.as_os_str().is_empty() || to.as_os_str().is_empty() || !path.is_dir() {
-        return Err(refuse("move", &path, "it is not a folder"));
+        return Err(refuse(
+            lang::doing::to_move(),
+            &path,
+            lang::problems::it_is_not_a_folder(),
+        ));
     }
     if to != rel && to.starts_with(rel) {
         return Err(refuse(
-            "move",
+            lang::doing::to_move(),
             &path,
-            "a folder cannot be moved into itself",
+            lang::problems::a_folder_cannot_be_moved_into(),
         ));
     }
     if fs::symlink_metadata(&target).is_ok() && !same_file(&target, &path) {
         return Err(Error::io(
-            "move",
+            lang::doing::to_move(),
             &path,
             io::Error::new(
                 ErrorKind::AlreadyExists,
-                "there is something else in its old place",
+                lang::problems::there_is_something_else_in_its(),
             ),
         ));
     }
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| Error::io(lang::doing::to_create(), parent, error))?;
     }
-    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    fs::rename(&path, &target).map_err(|error| Error::io(lang::doing::to_move(), &path, error))?;
     crate::history::moved(&path, &target);
     Ok(rel_of(root, &target))
 }

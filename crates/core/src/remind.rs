@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use crate::dates::{self, Date, LocalTime};
 use crate::due::{self, Time, When};
 use crate::todo::{Group, Item};
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "reminders.json";
 
@@ -81,20 +81,20 @@ impl Said {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Said::default()),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         serde_json::from_str(&text).map_err(|error| Error::Format {
-            what: "the reminders file",
+            what: lang::reminders::the_reminders_file(),
             path,
             detail: error.to_string(),
         })
     }
 
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = Said::file(dir);
         let mut text = serde_json::to_string_pretty(self).map_err(|error| Error::Format {
-            what: "the reminders",
+            what: lang::reminders::the_reminders(),
             path: path.clone(),
             detail: error.to_string(),
         })?;
@@ -235,9 +235,10 @@ fn key(group: &Group, item: &Item) -> String {
 
 /// A day's name as it is in the middle of a sentence: `tomorrow`, but `Friday`.
 fn said_in_line(day: String) -> String {
-    match day.as_str() {
-        "Yesterday" | "Tomorrow" => day.to_lowercase(),
-        _ => day,
+    if day == lang::common::yesterday() || day == lang::dates::tomorrow() {
+        day.to_lowercase()
+    } else {
+        day
     }
 }
 
@@ -253,13 +254,13 @@ fn of_a_todo(group: &Group, item: &Item, at: DateTime, clock: DateTime) -> Remin
     });
     let left = match left {
         left if left <= 0 => String::new(),
-        1 => ", in 1 minute".to_owned(),
-        60 => ", in an hour".to_owned(),
-        left => format!(", in {left} minutes"),
+        1 => lang::reminders::in_1_minute().to_owned(),
+        60 => lang::reminders::in_an_hour().to_owned(),
+        left => lang::reminders::in_minutes(left),
     };
     Reminder {
         title: named(item),
-        body: format!("Due {day}at {time}{left} · {}", group.title),
+        body: lang::reminders::due_at(&day, &left, &time, &group.title),
         of: Some(Of {
             note: group.rel.clone(),
             line: item.line,
@@ -278,19 +279,19 @@ fn named(item: &Item) -> String {
 
 fn of_the_day(today: &[&Item], overdue: &[&Item]) -> Option<Reminder> {
     let todos = |count: usize| match count {
-        1 => "1 todo".to_owned(),
-        count => format!("{count} todos"),
+        1 => lang::reminders::one_todo().to_owned(),
+        count => lang::reminders::todos(count),
     };
     let (title, listed) = match (today.len(), overdue.len()) {
         (0, 0) => return None,
-        (0, 1) => ("1 todo is overdue".to_owned(), overdue),
-        (0, late) => (format!("{late} todos are overdue"), overdue),
-        (due, 0) => (format!("{} due today", todos(due)), today),
-        (due, late) => (format!("{} due today, {late} overdue", todos(due)), today),
+        (0, 1) => (lang::reminders::one_todo_is_overdue().to_owned(), overdue),
+        (0, late) => (lang::reminders::todos_are_overdue(late), overdue),
+        (due, 0) => (lang::reminders::due_today(todos(due)), today),
+        (due, late) => (lang::reminders::due_today_overdue(late, todos(due)), today),
     };
     let mut body: Vec<String> = listed.iter().take(NAMED).map(|item| named(item)).collect();
     if listed.len() > NAMED {
-        body.push(format!("and {} more", listed.len() - NAMED));
+        body.push(lang::reminders::and_more(listed.len() - NAMED));
     }
     Some(Reminder {
         title,

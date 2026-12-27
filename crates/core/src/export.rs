@@ -42,7 +42,7 @@ use crate::links;
 use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
 use crate::theme::{Accent, Appearance, Contrast, MARKER, ThemeTokens};
 use crate::vault;
-use crate::{emoji, marker, maths, tags};
+use crate::{emoji, lang, marker, maths, tags};
 
 /// The width of the text, as in the app.
 pub const MEASURE: u32 = 640;
@@ -213,7 +213,10 @@ fn contents(sections: &[(String, String)]) -> String {
     if sections.len() < SECTIONS {
         return String::new();
     }
-    let mut out = String::from("<nav class=\"contents\">\n<p>Contents</p>\n");
+    let mut out = format!(
+        "<nav class=\"contents\">\n<p>{}</p>\n",
+        lang::notes::contents()
+    );
     for (id, said) in sections {
         let _ = writeln!(out, "<a href=\"#{id}\">{}</a>", escape(said));
     }
@@ -237,7 +240,7 @@ fn about(note: &str, options: &Options) -> String {
         .count()
         .div_ceil(crate::overview::READING_SPEED);
     if minutes > 1 {
-        parts.push(format!("{minutes} minute read"));
+        parts.push(lang::exporting::minute_read(minutes));
     }
     if parts.is_empty() {
         return String::new();
@@ -1472,7 +1475,7 @@ impl<'a> Writer<'a> {
         let drawn = match &self.diagram_theme {
             // Each drawing has its own id, so that two in one page do not share marks.
             Some(theme) => diagram::render_as(source, theme, &format!("diagram-{number}")),
-            None => Err("The diagram's colours could not be set".to_owned()),
+            None => Err(lang::exporting::the_diagrams_colours_could_not_be().to_owned()),
         };
         match drawn {
             Ok(drawing) => {

@@ -20,7 +20,7 @@ use std::process::Command;
 
 use serde_json::{Map, Value, json};
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The name the server is registered under in a client's configuration.
 pub const SERVER_NAME: &str = "russmd";
@@ -206,7 +206,7 @@ pub fn run_claude_code(program: &Path, args: &[String]) -> Result<String> {
     let ran = Command::new(program)
         .args(args)
         .output()
-        .map_err(|error| Error::io("run", program, error))?;
+        .map_err(|error| Error::io(lang::doing::to_run(), program, error))?;
     let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
     if ran.status.success() {
         Ok(said(&ran.stdout))
@@ -216,9 +216,13 @@ pub fn run_claude_code(program: &Path, args: &[String]) -> Result<String> {
             detail = said(&ran.stdout);
         }
         if detail.is_empty() {
-            detail = format!("it ended with {}", ran.status);
+            detail = lang::assistants::it_ended_with(ran.status);
         }
-        Err(Error::io("run", program, std::io::Error::other(detail)))
+        Err(Error::io(
+            lang::doing::to_run(),
+            program,
+            std::io::Error::other(detail),
+        ))
     }
 }
 
@@ -302,7 +306,10 @@ pub fn connect(config: &Path, server: &Server) -> Result<Change> {
         .entry(SERVERS)
         .or_insert_with(|| Value::Object(Map::new()));
     let Some(servers) = servers.as_object_mut() else {
-        return Err(not_understood(config, "\"mcpServers\" is not an object"));
+        return Err(not_understood(
+            config,
+            lang::assistants::mcpservers_is_not_an_object(),
+        ));
     };
     servers.insert(SERVER_NAME.to_owned(), server.entry());
     Ok(Change {
@@ -346,14 +353,15 @@ pub fn disconnect(config: &Path) -> Result<Option<Change>> {
 pub fn apply(change: &Change, backups: &Path, stamp: &str) -> Result<Option<PathBuf>> {
     if read(&change.path)? != change.before {
         return Err(Error::io(
-            "change",
+            lang::doing::to_change(),
             &change.path,
-            std::io::Error::other("the file changed after it was read; nothing was written"),
+            std::io::Error::other(lang::assistants::the_file_changed_after_it_was()),
         ));
     }
     let backup = match &change.before {
         Some(before) => {
-            fs::create_dir_all(backups).map_err(|error| Error::io("create", backups, error))?;
+            fs::create_dir_all(backups)
+                .map_err(|error| Error::io(lang::doing::to_create(), backups, error))?;
             let stem = change
                 .path
                 .file_stem()
@@ -367,7 +375,8 @@ pub fn apply(change: &Change, backups: &Path, stamp: &str) -> Result<Option<Path
         None => None,
     };
     if let Some(parent) = change.path.parent() {
-        fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| Error::io(lang::doing::to_create(), parent, error))?;
     }
     crate::fs::write_atomic(&change.path, change.after.as_bytes())?;
     Ok(backup)
@@ -399,21 +408,24 @@ fn read(config: &Path) -> Result<Option<String>> {
     match fs::read_to_string(config) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Error::io("read", config, error)),
+        Err(error) => Err(Error::io(lang::doing::to_read(), config, error)),
     }
 }
 
 fn parse(config: &Path, text: &str) -> Result<Map<String, Value>> {
     match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(whole)) => Ok(whole),
-        Ok(_) => Err(not_understood(config, "it is not a JSON object")),
+        Ok(_) => Err(not_understood(
+            config,
+            lang::assistants::it_is_not_a_json_object(),
+        )),
         Err(error) => Err(not_understood(config, &error.to_string())),
     }
 }
 
 fn not_understood(config: &Path, detail: &str) -> Error {
     Error::Format {
-        what: "the configuration file",
+        what: lang::assistants::the_configuration_file(),
         path: config.to_path_buf(),
         detail: detail.to_owned(),
     }

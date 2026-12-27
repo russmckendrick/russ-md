@@ -25,7 +25,7 @@ use russmd_core::history::{self, By, History};
 use russmd_core::markdown::colour::{self, Colour};
 use russmd_core::settings::EditorStyle;
 use russmd_core::vault::{self, Saved};
-use russmd_core::{Error, library, markdown, note, passage, repeat, spelling, text};
+use russmd_core::{Error, lang, library, markdown, note, passage, repeat, spelling, text};
 
 use russmd_core::theme::Status;
 
@@ -144,7 +144,7 @@ fn now() -> LocalTime {
 
 /// What could not be done, as a callout's title and the sentence under it.
 /// What the callout for an image that could not be fetched is headed.
-pub(super) const FETCH_FAILED: &str = "Could not fetch the image";
+pub(super) const FETCH_FAILED: &str = lang::editing::could_not_fetch_the_image();
 
 pub(super) fn failure(error: &Error) -> (SharedString, SharedString) {
     match error {
@@ -163,35 +163,30 @@ pub(super) fn failure(error: &Error) -> (SharedString, SharedString) {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| path.display().to_string());
             (
-                format!("Could not {action} “{name}”").into(),
-                format!("{source}. It is at {}.", path.display()).into(),
+                lang::editing::could_not(action, &name).into(),
+                lang::editing::it_is_at(path.display(), source).into(),
             )
         }
         // An image that could not be fetched (the plan, section 3.7): the note is as it
         // was.
         Error::Fetch { address, detail } => (
             FETCH_FAILED.into(),
-            format!(
-                "{}. Nothing was added to the note. The address was {address}",
-                capitalised(detail)
-            )
-            .into(),
+            lang::editing::nothing_was_added_to_the_note(address, capitalised(detail)).into(),
         ),
-        Error::Format {
-            what: "the image",
-            path,
-            detail,
-        } => {
+        Error::Format { what, path, detail } if *what == lang::common::the_image() => {
             let name = path
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| path.display().to_string());
             (
-                format!("“{name}” was not added").into(),
+                lang::editing::was_not_added(&name).into(),
                 format!("{}.", capitalised(detail)).into(),
             )
         }
-        other => ("Something went wrong".into(), sentence(other)),
+        other => (
+            lang::editing::something_went_wrong().into(),
+            sentence(other),
+        ),
     }
 }
 
@@ -1017,8 +1012,8 @@ impl Workspace {
                     .unwrap_or_default();
                 this.call_out(
                     Status::Warning,
-                    "This note was changed outside Russ.MD while you were editing it",
-                    format!("It now shows that version. Yours is kept beside it as “{name}”."),
+                    lang::editing::this_note_was_changed_outside_russ(),
+                    lang::editing::it_now_shows_that_version_yours(&name),
                     Offer::conflict(copy),
                     cx,
                 );
@@ -1173,8 +1168,8 @@ impl Workspace {
         let (name, kept) = (super::filing::stem_of(rel), super::filing::stem_of(copy));
         self.call_out(
             Status::Warning,
-            format!("“{name}” was changed outside Russ.MD while you were editing it"),
-            format!("That version is in the note. Yours is kept beside it as “{kept}”."),
+            lang::editing::was_changed_outside_russ_md_while(&name),
+            lang::editing::that_version_is_in_the_note(&kept),
             Offer::conflict(copy.to_path_buf()),
             cx,
         );
@@ -1191,8 +1186,8 @@ impl Workspace {
         }
         self.call_out(
             Status::Warning,
-            "Earlier versions could not be kept",
-            format!("The note itself was saved. {}.", document::sentence(&error)),
+            lang::editing::earlier_versions_could_not_be_kept(),
+            lang::editing::the_note_itself_was_saved(document::sentence(&error)),
             None,
             cx,
         );
@@ -1478,13 +1473,22 @@ impl Workspace {
     pub(super) fn inline_menu(&self, offset: usize, on_picture: bool, cx: &App) -> Vec<Entry> {
         let mut entries = Vec::new();
         if on_picture {
-            entries.push(Entry::item("Edit Description", DescribeImage));
-            entries.push(Entry::item("Edit Markdown", EditImageMarkdown));
+            entries.push(Entry::item(
+                lang::editing::edit_description(),
+                DescribeImage,
+            ));
+            entries.push(Entry::item(
+                lang::editing::edit_markdown(),
+                EditImageMarkdown,
+            ));
             entries.push(Entry::Separator);
         } else if let Some(word) = self.misspelt_at(offset) {
             let guesses = crate::spelling::guesses(word);
             if guesses.is_empty() {
-                entries.push(Entry::disabled("No Guesses Found", IgnoreSpelling));
+                entries.push(Entry::disabled(
+                    lang::common::no_guesses_found(),
+                    IgnoreSpelling,
+                ));
             }
             for guess in guesses {
                 entries.push(Entry::item(
@@ -1494,10 +1498,10 @@ impl Workspace {
             }
             entries.push(Entry::Separator);
             entries.push(Entry::item(
-                "Learn Spelling",
+                lang::common::learn_spelling(),
                 gpui_kit::component::input::LearnSpelling,
             ));
-            entries.push(Entry::item("Ignore Spelling", IgnoreSpelling));
+            entries.push(Entry::item(lang::common::ignore_spelling(), IgnoreSpelling));
             entries.push(Entry::Separator);
         }
         // The rest is the source view's menu, which finds no misspelt word of its own.
@@ -1553,7 +1557,10 @@ impl Workspace {
             && let Some(misspelling) = editor.context_menu_misspelling(cx)
         {
             if misspelling.guesses.is_empty() {
-                entries.push(Entry::disabled("No Guesses Found", IgnoreSpelling));
+                entries.push(Entry::disabled(
+                    lang::common::no_guesses_found(),
+                    IgnoreSpelling,
+                ));
             }
             for guess in &misspelling.guesses {
                 entries.push(Entry::item(
@@ -1565,10 +1572,10 @@ impl Workspace {
             }
             entries.push(Entry::Separator);
             entries.push(Entry::item(
-                "Learn Spelling",
+                lang::common::learn_spelling(),
                 gpui_kit::component::input::LearnSpelling,
             ));
-            entries.push(Entry::item("Ignore Spelling", IgnoreSpelling));
+            entries.push(Entry::item(lang::common::ignore_spelling(), IgnoreSpelling));
             entries.push(Entry::Separator);
         }
         let selected = !editor.selected_range().is_empty();
@@ -1577,7 +1584,7 @@ impl Workspace {
         if editable
             && russmd_core::table::is_in_table(&editor.value(), editor.selected_range().start)
         {
-            entries.push(Entry::submenu("Table", table_entries()));
+            entries.push(Entry::submenu(lang::common::table(), table_entries()));
             entries.push(Entry::Separator);
         }
         let item =
@@ -1587,11 +1594,15 @@ impl Workspace {
                 disabled: !enabled,
                 ticked: false,
             };
-        entries.push(item("Cut", editable && selected, Box::new(Cut)));
-        entries.push(item("Copy", selected, Box::new(Copy)));
-        entries.push(item("Paste", editable, Box::new(Paste)));
+        entries.push(item(
+            lang::common::cut(),
+            editable && selected,
+            Box::new(Cut),
+        ));
+        entries.push(item(lang::common::copy(), selected, Box::new(Copy)));
+        entries.push(item(lang::common::paste(), editable, Box::new(Paste)));
         entries.push(Entry::Separator);
-        entries.push(item("Select All", true, Box::new(SelectAll)));
+        entries.push(item(lang::common::select_all(), true, Box::new(SelectAll)));
         entries
     }
 }
@@ -1605,23 +1616,23 @@ fn table_entries() -> Vec<Entry> {
         MoveTableRowUp, TidyTable,
     };
     vec![
-        Entry::item("Insert Row Above", InsertTableRowAbove),
-        Entry::item("Insert Row Below", InsertTableRowBelow),
-        Entry::item("Insert Column Left", InsertTableColumnLeft),
-        Entry::item("Insert Column Right", InsertTableColumnRight),
+        Entry::item(lang::common::insert_row_above(), InsertTableRowAbove),
+        Entry::item(lang::common::insert_row_below(), InsertTableRowBelow),
+        Entry::item(lang::common::insert_column_left(), InsertTableColumnLeft),
+        Entry::item(lang::common::insert_column_right(), InsertTableColumnRight),
         Entry::Separator,
-        Entry::item("Delete Row", DeleteTableRow),
-        Entry::item("Delete Column", DeleteTableColumn),
+        Entry::item(lang::common::delete_row(), DeleteTableRow),
+        Entry::item(lang::common::delete_column(), DeleteTableColumn),
         Entry::Separator,
-        Entry::item("Move Row Up", MoveTableRowUp),
-        Entry::item("Move Row Down", MoveTableRowDown),
-        Entry::item("Move Column Left", MoveTableColumnLeft),
-        Entry::item("Move Column Right", MoveTableColumnRight),
+        Entry::item(lang::common::move_row_up(), MoveTableRowUp),
+        Entry::item(lang::common::move_row_down(), MoveTableRowDown),
+        Entry::item(lang::common::move_column_left(), MoveTableColumnLeft),
+        Entry::item(lang::common::move_column_right(), MoveTableColumnRight),
         Entry::Separator,
-        Entry::item("Align Left", AlignTableColumnLeft),
-        Entry::item("Align Centre", AlignTableColumnCentre),
-        Entry::item("Align Right", AlignTableColumnRight),
+        Entry::item(lang::common::align_left(), AlignTableColumnLeft),
+        Entry::item(lang::common::align_centre(), AlignTableColumnCentre),
+        Entry::item(lang::common::align_right(), AlignTableColumnRight),
         Entry::Separator,
-        Entry::item("Tidy Table", TidyTable),
+        Entry::item(lang::common::tidy_table(), TidyTable),
     ]
 }

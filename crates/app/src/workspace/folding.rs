@@ -6,6 +6,7 @@
 //! style shows the file, and folds nothing. The caret is never where nothing is drawn:
 //! folding a heading takes it to the heading, and whatever takes it back opens the heading.
 
+use russmd_core::lang;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -104,9 +105,13 @@ fn arrow(
     let hover = palette.hover;
     // Folded and open are two buttons, so that the tip of the one that was pressed goes.
     let (kind, name, label) = if folded {
-        (Icon::ChevronRight, "unfold", "Unfold heading")
+        (
+            Icon::ChevronRight,
+            "unfold",
+            lang::editing::unfold_heading(),
+        )
     } else {
-        (Icon::ChevronDown, "fold", "Fold heading")
+        (Icon::ChevronDown, "fold", lang::editing::fold_heading())
     };
     let button = div()
         .id((name, at))

@@ -63,5 +63,9 @@ objc2-image-io.workspace = true
 objc2-pdf-kit.workspace = true
 objc2-vision.workspace = true
 
+# `build.rs` reads the language file with it, and nothing of it is in what is built.
+[build-dependencies]
+toml.workspace = true
+
 [lints]
 workspace = true

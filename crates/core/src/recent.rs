@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::layout::Frame;
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "outside.json";
 
@@ -83,10 +83,10 @@ impl Recent {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Recent::default()),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         serde_json::from_str(&text).map_err(|error| Error::Format {
-            what: "the recent files list",
+            what: lang::problems::the_recent_files_list(),
             path,
             detail: error.to_string(),
         })
@@ -94,10 +94,10 @@ impl Recent {
 
     /// Writes them into `dir`, atomically, creating the folder if it is not there.
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = Recent::file(dir);
         let mut text = serde_json::to_string_pretty(self).map_err(|error| Error::Format {
-            what: "the recent files",
+            what: lang::problems::the_recent_files(),
             path: path.clone(),
             detail: error.to_string(),
         })?;

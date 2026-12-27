@@ -3,6 +3,7 @@
 //! Every error says what was being attempted and on which path, so that a message shown
 //! to the user or written to the log is enough to act on.
 
+use crate::lang;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -52,25 +53,31 @@ impl fmt::Display for Error {
                 action,
                 path,
                 source,
-            } => write!(f, "could not {action} {}: {source}", path.display()),
+            } => write!(
+                f,
+                "{}",
+                lang::problems::could_not_at(action, path.display(), source)
+            ),
             Error::Format { what, path, detail } => {
                 write!(
                     f,
-                    "could not understand {what} at {}: {detail}",
-                    path.display()
+                    "{}",
+                    lang::problems::could_not_understand_at(detail, path.display(), what)
                 )
             }
             Error::Watch { path, detail } => {
                 write!(
                     f,
-                    "could not watch {} for changes: {detail}",
-                    path.display()
+                    "{}",
+                    lang::problems::could_not_watch_for_changes(detail, path.display())
                 )
             }
             Error::Fetch { address, detail } => {
-                write!(f, "could not fetch {address}: {detail}")
+                write!(f, "{}", lang::problems::could_not_fetch(address, detail))
             }
-            Error::Update { action, detail } => write!(f, "could not {action}: {detail}"),
+            Error::Update { action, detail } => {
+                write!(f, "{}", lang::problems::could_not(action, detail))
+            }
         }
     }
 }

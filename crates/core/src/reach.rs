@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::clip::{self, Site};
 use crate::dates::{self, Date};
 use crate::fetch::{self, Limits, Reached};
-use crate::{Error, Result, page};
+use crate::{Error, Result, lang, page};
 
 const FILE_NAME: &str = "link-checks.json";
 
@@ -56,9 +56,9 @@ pub enum Dead {
 impl Dead {
     pub fn why(self) -> &'static str {
         match self {
-            Dead::NoPage => "The site says there is no such page",
-            Dead::NoSite => "The site was not found",
-            Dead::FrontPage => "The address now leads to the site’s front page",
+            Dead::NoPage => lang::links::the_site_says_there_is_no(),
+            Dead::NoSite => lang::links::the_site_was_not_found(),
+            Dead::FrontPage => lang::links::the_address_now_leads_to_the(),
         }
     }
 }
@@ -261,20 +261,20 @@ impl Checks {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Checks::default()),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         serde_json::from_str(&text).map_err(|error| Error::Format {
-            what: "the list of dead links",
+            what: lang::links::the_list_of_dead_links(),
             path,
             detail: error.to_string(),
         })
     }
 
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = Checks::file(dir);
         let mut text = serde_json::to_string_pretty(self).map_err(|error| Error::Format {
-            what: "the list of dead links",
+            what: lang::links::the_list_of_dead_links(),
             path: path.clone(),
             detail: error.to_string(),
         })?;

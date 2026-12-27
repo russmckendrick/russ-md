@@ -2,6 +2,7 @@
 //! is of, which opens the menu of its order, a button for the palette and one for a new
 //! note. While a search is on, its field takes the place of the first two.
 
+use russmd_core::lang;
 use std::path::Path;
 
 use gpui_kit::{
@@ -52,15 +53,15 @@ impl Workspace {
     /// What the list is of, as the sidebar names it.
     fn list_name(&self) -> SharedString {
         match &self.selection {
-            Selection::Today => "Daily notes".into(),
-            Selection::AllNotes => "All notes".into(),
-            Selection::Inbox => "Inbox".into(),
+            Selection::Today => lang::common::daily_notes().into(),
+            Selection::AllNotes => lang::common::all_notes().into(),
+            Selection::Inbox => lang::common::inbox().into(),
             Selection::Folder(folder) => folder_name(folder),
             Selection::Tag(key) => format!("#{}", self.tag_written(key)).into(),
-            Selection::Search(_) => "All notes".into(),
-            Selection::Trash => "Trash".into(),
-            Selection::Todo => "Todo".into(),
-            Selection::Explore => "Explore".into(),
+            Selection::Search(_) => lang::common::all_notes().into(),
+            Selection::Trash => lang::common::trash().into(),
+            Selection::Todo => lang::common::todo().into(),
+            Selection::Explore => lang::common::explore().into(),
             Selection::Links(_) => self.links_place_name(),
         }
     }
@@ -85,8 +86,8 @@ impl Workspace {
             None => header.child(self.render_place(palette)),
         };
         let header = header.child(
-            button("new-note", "New note", Icon::Compose, palette)
-                .tooltip(tip::keyed("New note", NewNote))
+            button("new-note", lang::notes::new_note(), Icon::Compose, palette)
+                .tooltip(tip::keyed(lang::notes::new_note(), NewNote))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(NewNote), cx))
                 // What else a new note can begin as.
                 .on_mouse_down(
@@ -107,7 +108,7 @@ impl Workspace {
                     div()
                         .id("search-notes")
                         .role(Role::Button)
-                        .aria_label("Search")
+                        .aria_label(lang::common::search())
                         .mx(px(4.))
                         .mb(px(9.))
                         .px(px(9.))
@@ -120,7 +121,7 @@ impl Workspace {
                         .text_color(palette.secondary)
                         .text_size(px(12.5))
                         .child(icon(Icon::Search, 14., palette.secondary))
-                        .child("Search")
+                        .child(lang::common::search())
                         .child(
                             div()
                                 .ml_auto()
@@ -129,7 +130,7 @@ impl Workspace {
                                 .child("⌘K"),
                         )
                         .hover(move |style| style.bg(hover))
-                        .tooltip(tip::keyed("Search", OpenPalette))
+                        .tooltip(tip::keyed(lang::common::search(), OpenPalette))
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(OpenPalette), cx)
                         }),
@@ -159,10 +160,10 @@ impl Workspace {
             .when(sorts, |place| {
                 place
                     .role(Role::Button)
-                    .aria_label(format!("{name}, sort notes"))
+                    .aria_label(lang::notes::said_sort_notes(&name))
                     .hover(move |style| style.bg(hover))
                     .child(icon(Icon::ChevronDown, 10., palette.muted))
-                    .tooltip(tip::plain("Sort notes"))
+                    .tooltip(tip::plain(lang::notes::sort_notes()))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowSortMenu), cx))
             });
         // The box takes the room there is, and the button in it only what its name needs.

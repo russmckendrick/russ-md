@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "last-note.json";
 
@@ -38,12 +38,12 @@ impl LastNote {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         serde_json::from_str(&text)
             .map(Some)
             .map_err(|error| Error::Format {
-                what: "the last note file",
+                what: lang::problems::the_last_note_file(),
                 path,
                 detail: error.to_string(),
             })
@@ -52,10 +52,10 @@ impl LastNote {
     /// Writes the last note into `dir`, creating the folder if it is not there. The write
     /// is atomic, as every write of the app's is.
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = LastNote::file(dir);
         let mut text = serde_json::to_string_pretty(self).map_err(|error| Error::Format {
-            what: "the last note",
+            what: lang::problems::the_last_note(),
             path: path.clone(),
             detail: error.to_string(),
         })?;

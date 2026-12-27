@@ -25,7 +25,7 @@ use gpui_kit::{
 use russmd_core::filing::{Act, Change, Outcome, Step, Steps, Tools, Way};
 use russmd_core::history::{self, By};
 use russmd_core::retag::Retag;
-use russmd_core::{link, note, template, text, vault};
+use russmd_core::{lang, link, note, template, text, vault};
 
 pub(super) use russmd_core::filing::{followed, stem_of};
 
@@ -85,13 +85,13 @@ impl Job {
     /// What the Edit menu calls it after "Undo" and "Redo".
     fn name(&self) -> &'static str {
         match self {
-            Job::MoveNotes { .. } | Job::MoveFolder { .. } => "Move",
-            Job::RenameNote { .. } | Job::RenameFolder { .. } => "Rename",
-            Job::Duplicate { .. } => "Duplicate",
-            Job::TrashNotes { .. } | Job::TrashFolder { .. } => "Move to Trash",
-            Job::Retag { retag, .. } if retag.adds() => "Add Tag",
-            Job::Retag { retag, .. } if retag.to().is_some() => "Rename Tag",
-            Job::Retag { .. } => "Remove Tag",
+            Job::MoveNotes { .. } | Job::MoveFolder { .. } => lang::folders::move_it(),
+            Job::RenameNote { .. } | Job::RenameFolder { .. } => lang::common::rename(),
+            Job::Duplicate { .. } => lang::common::duplicate(),
+            Job::TrashNotes { .. } | Job::TrashFolder { .. } => lang::common::move_to_trash(),
+            Job::Retag { retag, .. } if retag.adds() => lang::folders::add_tag(),
+            Job::Retag { retag, .. } if retag.to().is_some() => lang::folders::rename_tag(),
+            Job::Retag { .. } => lang::folders::remove_tag(),
             Job::Undo | Job::Redo => "",
         }
     }
@@ -312,7 +312,7 @@ impl Workspace {
         } else {
             (None, None)
         };
-        let restore = |back| self.restore_turned(back).map(|_| "Restore");
+        let restore = |back| self.restore_turned(back).map(|_| lang::common::restore());
         (restore(true).or(undo), restore(false).or(redo))
     }
 
@@ -868,14 +868,13 @@ impl Workspace {
     fn say_in_finder(&self, names: &[String], cx: &mut Context<Self>) {
         let what = match names {
             [] => return,
-            [name] => format!("“{name}” is in the Finder’s Trash"),
-            names => format!("{} notes are in the Finder’s Trash", names.len()),
+            [name] => lang::folders::is_in_the_finders_trash(name),
+            names => lang::folders::notes_are_in_the_finders_trash(names.len()),
         };
         notices::alert(
             Level::Info,
             what,
-            "The notes folder is on another disk, so it could not be kept in the app’s \
-             Trash. You can put it back from the Finder.",
+            lang::folders::the_notes_folder_is_on_another(),
             &[],
             cx,
             |_, _| {},

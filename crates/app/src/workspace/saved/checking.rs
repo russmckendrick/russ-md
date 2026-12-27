@@ -1,6 +1,7 @@
 //! Finding dead links (the plan, section 3.31, "Dead link checks"): the check the user
 //! asks for, how far it is, and what it found. `core::reach` does the asking.
 
+use russmd_core::lang;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -17,7 +18,7 @@ use russmd_core::theme::Status;
 use super::Saved;
 use crate::actions::{CheckLink, CheckLinks, StopCheckingLinks};
 use crate::session::Session;
-use crate::settings_window::{button, counted};
+use crate::settings_window::button;
 use crate::theme::Palette;
 use crate::workspace::Workspace;
 
@@ -106,7 +107,7 @@ impl Workspace {
         addresses.sort();
         addresses.dedup();
         if addresses.is_empty() {
-            self.saved.checking.said = Some("There is no link to check".into());
+            self.saved.checking.said = Some(lang::links::there_is_no_link_to_check().into());
             cx.notify();
         } else {
             self.begin_check(addresses, window, cx);
@@ -165,7 +166,7 @@ impl Workspace {
             });
         if let Err(error) = started {
             self.saved.checking.run = None;
-            self.saved.checking.said = Some(format!("The check could not begin: {error}").into());
+            self.saved.checking.said = Some(lang::links::the_check_could_not_begin(&error).into());
             cx.notify();
             return;
         }
@@ -215,25 +216,25 @@ impl Workspace {
 
     fn how_it_went(&self, run: &Run, tally: &Tally) -> String {
         if tally.is_cut_off() {
-            return "Nothing could be reached. Check your connection and try again".to_owned();
+            return lang::links::nothing_could_be_reached_check_your().to_owned();
         }
         if run.total == 1 {
             return match (tally.unsure, tally.dead) {
-                (0, 0) => "The page is there",
-                (0, _) => "That link is dead",
-                _ => "The site did not say whether the page is there",
+                (0, 0) => lang::links::the_page_is_there(),
+                (0, _) => lang::links::that_link_is_dead(),
+                _ => lang::links::the_site_did_not_say_whether(),
             }
             .to_owned();
         }
         let mut said = match self.dead_links() {
-            0 => "No dead links".to_owned(),
-            dead => counted(dead, "dead link", "dead links"),
+            0 => lang::links::no_dead_links().to_owned(),
+            dead => lang::links::dead_links_count(dead),
         };
         if tally.unsure > 0 {
-            said.push_str(&format!(" · {} did not say", tally.unsure));
+            said.push_str(&lang::links::did_not_say(tally.unsure));
         }
         if tally.done < run.total {
-            said.push_str(&format!(" · {} not checked", run.total - tally.done));
+            said.push_str(&lang::links::not_checked(run.total - tally.done));
         }
         said
     }
@@ -245,8 +246,8 @@ impl Workspace {
         let (said, stop) = match &checking.run {
             Some(run) => {
                 let said = match run.total {
-                    1 => "Checking…".to_owned(),
-                    total => format!("Checking {} of {total}…", run.tally().done),
+                    1 => lang::links::checking().to_owned(),
+                    total => lang::links::checking_of(run.tally().done, total),
                 };
                 (said.into(), run.total > 1)
             }
@@ -263,7 +264,7 @@ impl Workspace {
                 .children(stop.then(|| {
                     button(
                         "stop-checking",
-                        "Stop",
+                        lang::links::stop(),
                         Some(Box::new(StopCheckingLinks)),
                         palette,
                     )
@@ -281,7 +282,7 @@ impl Workspace {
         match self.saved.dead(link) {
             Some(_) => div()
                 .text_color(palette.status(Status::Warning).mark)
-                .child("Dead link"),
+                .child(lang::links::dead_link()),
             None => div().child(Self::day_of(link, today)),
         }
     }
@@ -295,7 +296,7 @@ impl Workspace {
         let (dead, day) = self.saved.dead(link)?;
         let tint = palette.status(Status::Warning);
         let about = if link.page.minutes.is_some() {
-            " Its text is saved, so you can still read it here."
+            lang::links::its_text_is_saved_so_you()
         } else {
             ""
         };
@@ -311,14 +312,14 @@ impl Workspace {
                 .bg(tint.wash)
                 .text_size(px(12.))
                 .line_height(px(17.))
-                .child(format!(
-                    "{}. Known since {}.{about}",
+                .child(lang::links::known_since(
+                    about,
+                    dates::long_date(day),
                     dead.why(),
-                    dates::long_date(day)
                 ))
                 .child(div().mt(px(6.)).flex().child(button(
                     "check-again",
-                    "Check Again",
+                    lang::links::check_again(),
                     (!self.saved.is_checking()).then(|| Box::new(check) as _),
                     palette,
                 ))),

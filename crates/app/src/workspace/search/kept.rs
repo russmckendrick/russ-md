@@ -12,6 +12,7 @@ use gpui_kit::{
     prelude::FluentBuilder,
     px,
 };
+use russmd_core::lang;
 use russmd_core::settings::KeptSearch;
 
 use super::super::{RowStyle, Selection, TREE_ROW, Workspace, icon};
@@ -62,9 +63,9 @@ impl Workspace {
         }
         let kept = Self::is_kept(&words, cx);
         let label = if kept {
-            "Remove from Searches"
+            lang::search::remove_from_searches()
         } else {
-            "Keep this search…"
+            lang::search::keep_this_search()
         };
         let hover = palette.hover;
         let colour = if kept { palette.fg } else { palette.muted };
@@ -164,7 +165,7 @@ impl Workspace {
         };
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Name of the search")
+                .placeholder(lang::search::name_of_the_search())
                 .default_value(name)
         });
         input.update(cx, |input, cx| {
@@ -269,7 +270,7 @@ impl Workspace {
             div()
                 .id(("kept-search", id))
                 .role(Role::Button)
-                .aria_label(SharedString::from(format!("{}, search", search.name)))
+                .aria_label(SharedString::from(lang::search::said_search(&search.name)))
                 .aria_selected(selected)
                 .flex()
                 .flex_none()
@@ -300,13 +301,13 @@ impl Workspace {
                         cx.stop_propagation();
                         let entries = vec![
                             Entry::item(
-                                "Rename…",
+                                lang::search::rename(),
                                 RenameSearch {
                                     words: words.clone(),
                                 },
                             ),
                             Entry::item(
-                                "Remove",
+                                lang::common::remove(),
                                 RemoveSearch {
                                     words: words.clone(),
                                 },
@@ -327,9 +328,9 @@ impl Workspace {
     ) -> Option<AnyElement> {
         let panel = self.keep_search.as_ref()?;
         let title = if panel.renaming {
-            "Rename this search"
+            lang::search::rename_this_search()
         } else {
-            "Keep this search"
+            lang::search::keep_this_search_label()
         };
         let field = div()
             .flex()
@@ -342,7 +343,7 @@ impl Workspace {
             .child(
                 div().flex_1().min_w_0().child(
                     Input::new(&panel.input)
-                        .aria_label("Name of the search")
+                        .aria_label(lang::search::name_of_the_search())
                         .appearance(false)
                         .bordered(false)
                         .px_0()
@@ -358,13 +359,17 @@ impl Workspace {
             .mt(px(14.))
             .child(button(
                 "keep-search-cancel",
-                "Cancel",
+                lang::common::cancel(),
                 Some(Box::new(CloseKeepSearch)),
                 palette,
             ))
             .child(button(
                 "keep-search-save",
-                if panel.renaming { "Rename" } else { "Keep" },
+                if panel.renaming {
+                    lang::common::rename()
+                } else {
+                    lang::search::keep()
+                },
                 Some(Box::new(SaveSearch)),
                 palette,
             ));
@@ -423,7 +428,7 @@ impl Workspace {
                     .px(px(9.))
                     .text_size(px(12.5))
                     .text_color(palette.secondary)
-                    .child(format!("Looks for {}", panel.words)),
+                    .child(lang::search::looks_for(&panel.words)),
             )
             .child(footer)
             .focus_trap("keep-search", &panel.focus);

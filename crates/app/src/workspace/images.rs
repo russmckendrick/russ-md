@@ -25,7 +25,7 @@ use gpui_kit::{
 use russmd_core::dates::Date;
 use russmd_core::settings::EditorStyle;
 use russmd_core::theme::Status;
-use russmd_core::{attachment, clip, fetch, images, inline, markdown};
+use russmd_core::{attachment, clip, fetch, images, inline, lang, markdown};
 
 use super::{Mode, SheetState, Workspace, icon};
 use crate::actions::{AddImageFromUrl, AddImageOrFile, CloseImageBar};
@@ -123,8 +123,8 @@ impl Workspace {
         } else if self.doc.is_some() && matches!(self.sheet, SheetState::Note) {
             self.call_out(
                 Status::Info,
-                "Images and files are added in the edit view",
-                "Press ⌘E to edit the note, then add it again.",
+                lang::editing::images_and_files_are_added_in(),
+                lang::editing::press_e_to_edit_the_note(),
                 None,
                 cx,
             );
@@ -460,10 +460,8 @@ impl Workspace {
                 .join(", ");
             self.call_out(
                 Status::Info,
-                "The file was saved, but not added to a note",
-                format!(
-                    "The note it was for is no longer open. It is in the notes folder at {places}."
-                ),
+                lang::editing::the_file_was_saved_but_not(),
+                lang::editing::the_note_it_was_for_is(&places),
                 None,
                 cx,
             );
@@ -513,7 +511,7 @@ impl Workspace {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Add".into()),
+            prompt: Some(lang::common::add().into()),
         });
         let note = self.doc.as_ref().map(|doc| doc.place.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -552,7 +550,9 @@ impl Workspace {
         }
         // The two bars have the same place on the sheet.
         self.put_away_find(false, window, cx);
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Address of an image"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(lang::editing::address_of_an_image())
+        });
         input.update(cx, |input, cx| input.focus(window, cx));
         let subscription =
             cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
@@ -664,9 +664,9 @@ impl Workspace {
         let bar = self.image_bar.as_ref()?;
         let hover = palette.hover;
         let hint = if bar.fetching {
-            "Fetching…"
+            lang::editing::fetching()
         } else {
-            "↩ to add"
+            lang::editing::to_add()
         };
         Some(
             div()
@@ -692,7 +692,7 @@ impl Workspace {
                 .child(
                     div().w(px(300.)).ml(px(4.)).child(
                         Input::new(&bar.input)
-                            .aria_label("Image address")
+                            .aria_label(lang::editing::image_address())
                             .appearance(false)
                             .bordered(false)
                             .px_0()
@@ -714,7 +714,7 @@ impl Workspace {
                     div()
                         .id("image-bar-close")
                         .role(Role::Button)
-                        .aria_label("Close")
+                        .aria_label(lang::common::close())
                         .size(px(24.))
                         .flex_none()
                         .flex()
@@ -723,7 +723,7 @@ impl Workspace {
                         .rounded(px(6.))
                         .hover(move |style| style.bg(hover))
                         .child(icon(Icon::Close, 11., palette.secondary))
-                        .tooltip(tip::with_key("Close", "escape"))
+                        .tooltip(tip::with_key(lang::common::close(), "escape"))
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(CloseImageBar), cx);
                         }),

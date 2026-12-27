@@ -34,7 +34,7 @@ use sha2::{Digest, Sha256};
 
 use crate::fetch::{self, Limits};
 use crate::login;
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The GitHub repository releases are published in.
 pub const REPOSITORY: &str = "russmckendrick/russ-md";
@@ -173,9 +173,9 @@ fn failed(action: &'static str, detail: impl Into<String>) -> Error {
     }
 }
 
-const LOOK: &str = "look for an update";
-const DOWNLOAD: &str = "download the update";
-const INSTALL: &str = "install the update";
+const LOOK: &str = lang::updates::look_for_an_update();
+const DOWNLOAD: &str = lang::updates::download_the_update();
+const INSTALL: &str = lang::updates::install_the_update();
 
 /// An address a file of an update may be read from: a web address over HTTPS. One on this
 /// machine is let through too, which is what the tests serve from.
@@ -185,18 +185,19 @@ fn trusted(url: &str) -> bool {
 
 /// Reads GitHub's answer about the latest release.
 pub fn read_latest(json: &str) -> Result<Release> {
-    let latest: Latest = serde_json::from_str(json)
-        .map_err(|error| failed(LOOK, format!("GitHub's answer could not be read: {error}")))?;
+    let latest: Latest = serde_json::from_str(json).map_err(|error| {
+        failed(
+            LOOK,
+            lang::updates::githubs_answer_could_not_be_read(&error),
+        )
+    })?;
     if latest.draft || latest.prerelease {
-        return Err(failed(LOOK, "the latest release is not a finished one"));
+        return Err(failed(LOOK, lang::updates::the_latest_release_is_not_a()));
     }
     let version = Version::parse(&latest.tag_name).ok_or_else(|| {
         failed(
             LOOK,
-            format!(
-                "the latest release's tag, {}, is not a version",
-                latest.tag_name
-            ),
+            lang::updates::the_latest_releases_tag_is_not(&latest.tag_name),
         )
     })?;
     let asset = |name: &str| {
@@ -214,7 +215,7 @@ pub fn read_latest(json: &str) -> Result<Release> {
     let image = asset(&name).ok_or_else(|| {
         failed(
             LOOK,
-            format!("the release of {version} has no disk image for this Mac ({name})"),
+            lang::updates::the_release_of_has_no_disk(&name, version),
         )
     })?;
     let checksum = asset(&format!("{name}.sha256"));
@@ -237,13 +238,13 @@ pub fn check_at(address: &str) -> Result<Release> {
         // GitHub answers 404 for a repository with no release, and for one that is
         // private, which is the same thing to anyone outside it.
         Error::Fetch { detail, .. } if detail.contains("404") => {
-            failed(LOOK, "no release has been published yet")
+            failed(LOOK, lang::updates::no_release_has_been_published_yet())
         }
         Error::Fetch { detail, .. } => failed(LOOK, detail),
         other => other,
     })?;
     let text = String::from_utf8(fetched.bytes)
-        .map_err(|_| failed(LOOK, "GitHub's answer was not text"))?;
+        .map_err(|_| failed(LOOK, lang::updates::githubs_answer_was_not_text()))?;
     read_latest(&text)
 }
 
@@ -272,29 +273,33 @@ pub fn download(
     folder: &Path,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<PathBuf> {
-    let checksum = release.checksum.as_ref().ok_or_else(|| {
-        failed(
-            DOWNLOAD,
-            "the release has no checksum to check the download against",
-        )
-    })?;
+    let checksum = release
+        .checksum
+        .as_ref()
+        .ok_or_else(|| failed(DOWNLOAD, lang::updates::the_release_has_no_checksum_to()))?;
     let fetch_error = |error: Error| match error {
         Error::Fetch { detail, .. } => failed(DOWNLOAD, detail),
         other => other,
     };
     let sums = fetch::get(&checksum.url, CHECKSUM, &mut |_, _| {}).map_err(fetch_error)?;
     let expected = checksum_in(&String::from_utf8_lossy(&sums.bytes), &release.image.name)
-        .ok_or_else(|| failed(DOWNLOAD, "the release's checksum file could not be read"))?;
+        .ok_or_else(|| {
+            failed(
+                DOWNLOAD,
+                lang::updates::the_releases_checksum_file_could_not(),
+            )
+        })?;
 
     let image = fetch::get(&release.image.url, IMAGE, progress).map_err(fetch_error)?;
     if hex(&Sha256::digest(&image.bytes)) != expected {
         return Err(failed(
             DOWNLOAD,
-            "what arrived is not the file the release describes: its checksum does not match",
+            lang::updates::what_arrived_is_not_the_file(),
         ));
     }
 
-    fs::create_dir_all(folder).map_err(|source| Error::io("create", folder, source))?;
+    fs::create_dir_all(folder)
+        .map_err(|source| Error::io(lang::doing::to_create(), folder, source))?;
     if let Ok(entries) = fs::read_dir(folder) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -370,7 +375,7 @@ pub fn install(image: &Path, bundle: &Path, version: Version) -> Result<()> {
     if !new_app.is_dir() {
         return Err(failed(
             INSTALL,
-            format!("the disk image holds no {APP_BUNDLE}"),
+            lang::updates::the_disk_image_holds_no(APP_BUNDLE),
         ));
     }
     check_app(&new_app, bundle, version)?;
@@ -380,11 +385,11 @@ pub fn install(image: &Path, bundle: &Path, version: Version) -> Result<()> {
 /// The checks the new app has to pass before it replaces the installed one.
 fn check_app(new_app: &Path, bundle: &Path, version: Version) -> Result<()> {
     let found = bundle_version(new_app)
-        .ok_or_else(|| failed(INSTALL, "the new app's version could not be read"))?;
+        .ok_or_else(|| failed(INSTALL, lang::updates::the_new_apps_version_could_not()))?;
     if Version::parse(&found) != Some(version) {
         return Err(failed(
             INSTALL,
-            format!("the disk image holds version {found}, not {version}"),
+            lang::updates::the_disk_image_holds_version_not(&found, version),
         ));
     }
     let verified = run(
@@ -395,28 +400,21 @@ fn check_app(new_app: &Path, bundle: &Path, version: Version) -> Result<()> {
     if !verified.status.success() {
         return Err(failed(
             INSTALL,
-            format!(
-                "the new app's signature is not valid: {}",
-                said(&verified.stderr)
-            ),
+            lang::updates::the_new_apps_signature_is_not(said(&verified.stderr)),
         ));
     }
-    let team = team_of(bundle).ok_or_else(|| {
-        failed(
-            INSTALL,
-            "the installed app is not signed by a developer, so an update cannot be checked against it",
-        )
-    })?;
+    let team = team_of(bundle)
+        .ok_or_else(|| failed(INSTALL, lang::updates::the_installed_app_is_not_signed()))?;
     match team_of(new_app) {
         Some(found) if found == team => {}
         Some(found) => {
             return Err(failed(
                 INSTALL,
-                format!("the new app is signed by team {found}, not {team}"),
+                lang::updates::the_new_app_is_signed_by(&found, &team),
             ));
         }
         None => {
-            return Err(failed(INSTALL, "the new app is not signed by a developer"));
+            return Err(failed(INSTALL, lang::updates::the_new_app_is_not_signed()));
         }
     }
     let assessed = run(
@@ -427,10 +425,7 @@ fn check_app(new_app: &Path, bundle: &Path, version: Version) -> Result<()> {
     if !assessed.status.success() {
         return Err(failed(
             INSTALL,
-            format!(
-                "macOS would not open the new app: {}",
-                said(&assessed.stderr)
-            ),
+            lang::updates::macos_would_not_open_the_new(said(&assessed.stderr)),
         ));
     }
     Ok(())
@@ -443,7 +438,7 @@ pub fn swap_in(new_app: &Path, bundle: &Path) -> Result<()> {
     let (Some(parent), Some(name)) = (bundle.parent(), bundle.file_name()) else {
         return Err(failed(
             INSTALL,
-            format!("{} is not an app in a folder", bundle.display()),
+            lang::updates::is_not_an_app_in_a(bundle.display()),
         ));
     };
     let name = name.to_string_lossy();
@@ -456,32 +451,36 @@ pub fn swap_in(new_app: &Path, bundle: &Path) -> Result<()> {
         .arg(new_app)
         .arg(&staging)
         .output()
-        .map_err(|error| failed(INSTALL, format!("ditto could not be run: {error}")))?;
+        .map_err(|error| failed(INSTALL, lang::updates::ditto_could_not_be_run(&error)))?;
     if !copied.status.success() {
         let _ = fs::remove_dir_all(&staging);
         let detail = said(&copied.stderr);
         return Err(failed(
             INSTALL,
             if detail.contains("Permission denied") {
-                format!(
-                    "this Mac's account cannot write to {}. Download the new version from \
-                     its release page and put it in place by hand",
-                    parent.display()
-                )
+                lang::updates::this_macs_account_cannot_write_to(parent.display())
             } else {
-                format!("the new app could not be copied beside the old one: {detail}")
+                lang::updates::the_new_app_could_not_be(&detail)
             },
         ));
     }
 
     if let Err(source) = fs::rename(bundle, &backup) {
         let _ = fs::remove_dir_all(&staging);
-        return Err(Error::io("move the installed app aside", bundle, source));
+        return Err(Error::io(
+            lang::doing::to_move_the_installed_app_aside(),
+            bundle,
+            source,
+        ));
     }
     if let Err(source) = fs::rename(&staging, bundle) {
         let _ = fs::rename(&backup, bundle);
         let _ = fs::remove_dir_all(&staging);
-        return Err(Error::io("move the new app into place", bundle, source));
+        return Err(Error::io(
+            lang::doing::to_move_the_new_app_into_place(),
+            bundle,
+            source,
+        ));
     }
     let _ = fs::remove_dir_all(&backup);
     Ok(())
@@ -518,7 +517,7 @@ fn run(program: &str, args: &[&str], path: &Path) -> Result<std::process::Output
         .args(args)
         .arg(path)
         .output()
-        .map_err(|error| failed(INSTALL, format!("{program} could not be run: {error}")))
+        .map_err(|error| failed(INSTALL, lang::updates::could_not_be_run(&error, program)))
 }
 
 /// What a command said, on one line.
@@ -526,7 +525,7 @@ fn said(output: &[u8]) -> String {
     let text = String::from_utf8_lossy(output);
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {
-        "it gave no reason".to_owned()
+        lang::updates::it_gave_no_reason().to_owned()
     } else {
         text
     }
@@ -555,15 +554,12 @@ impl Mount {
             .arg(&dir)
             .arg(image)
             .output()
-            .map_err(|error| failed(INSTALL, format!("hdiutil could not be run: {error}")))?;
+            .map_err(|error| failed(INSTALL, lang::updates::hdiutil_could_not_be_run(&error)))?;
         if !output.status.success() {
             let _ = fs::remove_dir_all(&dir);
             return Err(failed(
                 INSTALL,
-                format!(
-                    "the disk image could not be opened: {}",
-                    said(&output.stderr)
-                ),
+                lang::updates::the_disk_image_could_not_be(said(&output.stderr)),
             ));
         }
         Ok(Mount { dir })

@@ -18,6 +18,7 @@ Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://g
 | [docs/development/design.md](docs/development/design.md) | How it looks: surfaces, colour tokens, themes, type scale, components, states, motion |
 | [docs/development/ux.md](docs/development/ux.md) | **How it behaves, and the one to read before any change to the interface:** where things go, icons, keys, panels, words, and the terminal version |
 | [docs/development/mockups/paper-glass.html](docs/development/mockups/paper-glass.html) | The clickable visual reference. Where it and the design document disagree, the mockup wins |
+| [docs/development/language.md](docs/development/language.md) | Where the app's text is, how the code says it, how to add or change it |
 | [docs/development/release.md](docs/development/release.md) | How the app is bundled, checked and signed: the scripts, the workflows on GitHub, the secrets by name, and what a run costs |
 
 The decisions in section 2 of the plan and the design are locked. Do not reopen them. If the code shows that one cannot be met, stop and say so; do not quietly substitute something else.
@@ -32,6 +33,7 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 ## Rules that are easy to break
 
 - **`crates/core` never depends on GPUI.** Everything that is not UI lives there so it can be tested without a window, and so the MCP server can be built from it.
+- **Text that a person reads goes in `crates/core/lang/en-GB.toml`,** for the app and the terminal version both, and never in the Rust code. The user asked for this on 27 December 2026: "all text should be in the TOML language file". Look there for the words first. [language.md](docs/development/language.md) says how to add one and what stays out of it, and a test (`crates/core/tests/language.rs`) fails on text in the code.
 - **`crates/mcp` is the only crate that uses Tokio,** and it never depends on GPUI. It writes nothing but protocol messages to standard output; diagnostics go to standard error.
 - **`crates/cli` never depends on GPUI or Tokio,** and acts as the user: the limits of AI access are not for it. It writes to the notes only through its `notes` module, and what it sends to a terminal goes through `notes::clean` or `render`, which take out what a terminal would act on. See section 3.30 of the plan.
 - **`crates/web` is `core`'s diagram editor for russ.md, as WebAssembly.** It never depends on GPUI or Tokio, and `core` must go on building for `wasm32-unknown-unknown` without its default features. Everyone who opens the Diagrams tool downloads it, so do not add to it lightly.

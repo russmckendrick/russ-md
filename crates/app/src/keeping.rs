@@ -15,7 +15,7 @@ use russmd_core::clip::{self, Clip};
 use russmd_core::dates::Date;
 use russmd_core::library::SavedLink;
 use russmd_core::link::{self, New};
-use russmd_core::{Error, images};
+use russmd_core::{Error, images, lang};
 
 use crate::document;
 use crate::session::Session;
@@ -166,7 +166,7 @@ pub fn save(
 ) -> Task<Result<PathBuf, SharedString>> {
     let session = Session::global(cx);
     let Some(root) = session.notes_folder().map(PathBuf::from) else {
-        return Task::ready(Err("There is no notes folder to save to".into()));
+        return Task::ready(Err(lang::common::there_is_no_notes_folder_to().into()));
     };
     let when = session.clock.now();
     let address = new.address.clone();

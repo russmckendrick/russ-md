@@ -26,6 +26,7 @@
 //! without showing it. `RUSSMD_DRIVER_NOTIFICATION` set to a button's id presses that
 //! button on every notification that has it.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -79,13 +80,13 @@ impl Button {
 
     fn label(self) -> &'static str {
         match self {
-            Button::InstallUpdate => "Install Update",
-            Button::CopyCommand => "Copy Command",
-            Button::Restart => "Restart",
-            Button::ShowInFinder => "Show in Finder",
-            Button::MarkAsDone => "Mark as Done",
-            Button::InTenMinutes => "Remind Me in 10 Minutes",
-            Button::InAnHour => "Remind Me in an Hour",
+            Button::InstallUpdate => lang::common::install_update(),
+            Button::CopyCommand => lang::common::copy_command(),
+            Button::Restart => lang::common::restart(),
+            Button::ShowInFinder => lang::common::show_in_finder(),
+            Button::MarkAsDone => lang::common::mark_as_done(),
+            Button::InTenMinutes => lang::notices::remind_me_in_10_minutes(),
+            Button::InAnHour => lang::notices::remind_me_in_an_hour(),
         }
     }
 
@@ -284,7 +285,7 @@ pub fn alert(
         Level::Error => PromptLevel::Critical,
     };
     let buttons: Vec<PromptButton> = if answers.is_empty() {
-        vec![PromptButton::ok("OK")]
+        vec![PromptButton::ok(lang::common::ok())]
     } else {
         answers.iter().map(Answer::button).collect()
     };
@@ -336,7 +337,10 @@ pub fn saved(title: String, text: String, path: &Path, warning: bool, cx: &mut A
         level,
         title,
         text,
-        &[Answer::Default("OK"), Answer::Other("Show in Finder")],
+        &[
+            Answer::Default(lang::common::ok()),
+            Answer::Other(lang::common::show_in_finder()),
+        ],
         cx,
         move |chosen, cx| {
             if chosen == 1 {

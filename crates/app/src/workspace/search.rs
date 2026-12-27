@@ -22,7 +22,7 @@ use gpui_kit::{
 use russmd_core::file_text::{Kind, Texts};
 use russmd_core::index::{Found, InFile, Limits, Results};
 use russmd_core::tags;
-use russmd_core::{attachment, emoji};
+use russmd_core::{attachment, emoji, lang};
 
 mod kept;
 pub use kept::KEEP_SEARCH_CONTEXT;
@@ -162,7 +162,8 @@ impl Workspace {
             });
             return;
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search all notes"));
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(lang::search::search_all_notes()));
         input.update(cx, |input, cx| input.focus(window, cx));
         let subscription = cx.subscribe_in(
             &input,
@@ -477,7 +478,7 @@ impl Workspace {
             .child(
                 div().flex_1().min_w_0().text_color(palette.fg).child(
                     Input::new(&search.input)
-                        .aria_label("Search all notes")
+                        .aria_label(lang::search::search_all_notes())
                         .appearance(false)
                         .bordered(false)
                         .px_0()
@@ -491,7 +492,7 @@ impl Workspace {
                 div()
                     .id("search-close")
                     .role(Role::Button)
-                    .aria_label("Close search")
+                    .aria_label(lang::common::close_search())
                     .size(px(18.))
                     .flex_none()
                     .flex()
@@ -500,7 +501,7 @@ impl Workspace {
                     .rounded(px(5.))
                     .hover(move |style| style.bg(hover))
                     .child(icon(Icon::Close, 11., palette.muted))
-                    .tooltip(tip::with_key("Close search", "escape"))
+                    .tooltip(tip::with_key(lang::common::close_search(), "escape"))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseSearch), cx)),
             )
             .into_any_element()
@@ -526,10 +527,10 @@ impl Workspace {
                 .into_any_element()
         };
         if search.typed.trim().is_empty() {
-            return Some(say("Type to search every note".into()));
+            return Some(say(lang::search::type_to_search_every_note().into()));
         }
         if !self.indexed {
-            return Some(say("Reading the notes…".into()));
+            return Some(say(lang::common::reading_the_notes().into()));
         }
         let Some(results) = &search.results else {
             return Some(say(SharedString::default()));
@@ -540,10 +541,9 @@ impl Workspace {
             let Some(files) = reading else {
                 return results;
             };
-            let count = SharedString::from(format!(
-                "Reading files… {} of {}",
+            let count = SharedString::from(lang::search::reading_files_of(
                 grouped(files.read),
-                grouped(files.files)
+                grouped(files.files),
             ));
             div()
                 .flex_1()
@@ -569,10 +569,14 @@ impl Workspace {
                 .into_any_element()
         };
         if results.found.is_empty() {
-            let so_far = if reading.is_some() { " so far" } else { "" };
-            return Some(over_foot(say(format!(
-                "No notes contain “{}”{so_far}",
-                search.typed.trim()
+            let so_far = if reading.is_some() {
+                lang::search::so_far()
+            } else {
+                ""
+            };
+            return Some(over_foot(say(lang::search::no_notes_contain(
+                so_far,
+                search.typed.trim(),
             )
             .into())));
         }
@@ -736,7 +740,7 @@ impl Workspace {
             .enumerate()
             .map(|(at, file)| {
                 let rows = file.lines.iter().enumerate().map(|(row, line)| {
-                    let page = (file.kind == Kind::Pdf).then(|| format!("page {}", line.page));
+                    let page = (file.kind == Kind::Pdf).then(|| lang::search::page(line.page));
                     let heard = match &page {
                         Some(page) => format!("{}, {page}: {}", file.name(), line.text),
                         None => format!("{}: {}", file.name(), line.text),
@@ -769,8 +773,8 @@ impl Workspace {
                 .text_size(px(11.))
                 .text_color(palette.muted)
                 .child(match found.more {
-                    1 => "1 more line".to_owned(),
-                    more => format!("{more} more lines"),
+                    1 => lang::search::one_more_line().to_owned(),
+                    more => lang::search::more_lines(more),
                 })
         });
 

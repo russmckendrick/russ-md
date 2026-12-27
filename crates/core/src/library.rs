@@ -17,7 +17,7 @@ use crate::dates::{self, Date, LocalTime};
 use crate::day;
 use crate::link;
 use crate::note;
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The folder standalone captures go to (decision 12 in the plan).
 pub const INBOX_FOLDER: &str = "Inbox";
@@ -108,9 +108,9 @@ impl SortBy {
     /// What the menus call it.
     pub fn label(self) -> &'static str {
         match self {
-            SortBy::Edited => "Date Edited",
-            SortBy::Created => "Date Created",
-            SortBy::Title => "Name",
+            SortBy::Edited => lang::notes::date_edited(),
+            SortBy::Created => lang::notes::date_created(),
+            SortBy::Title => lang::notes::name(),
         }
     }
 
@@ -416,11 +416,11 @@ pub fn scan_with(
 
 /// The whole text of a note, for showing it.
 pub fn read_note(path: &Path) -> Result<String> {
-    let bytes = fs::read(path).map_err(|error| Error::io("read", path, error))?;
+    let bytes = fs::read(path).map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
     String::from_utf8(bytes).map_err(|_| Error::Format {
-        what: "the note",
+        what: lang::common::the_note(),
         path: path.to_path_buf(),
-        detail: "it is not UTF-8 text".into(),
+        detail: lang::notes::it_is_not_utf_8_text().into(),
     })
 }
 
@@ -451,7 +451,8 @@ fn scan_folder(
     library: &mut Library,
     in_cloud: &dyn Fn(&Path, &Metadata) -> bool,
 ) -> Result<Vec<Folder>> {
-    let entries = fs::read_dir(dir).map_err(|error| Error::io("list", dir, error))?;
+    let entries =
+        fs::read_dir(dir).map_err(|error| Error::io(lang::doing::to_list(), dir, error))?;
     let mut folders = Vec::new();
     for entry in entries {
         let entry = match entry {
@@ -459,7 +460,7 @@ fn scan_folder(
             Err(error) => {
                 library
                     .problems
-                    .push(Error::io("list", dir, error).to_string());
+                    .push(Error::io(lang::doing::to_list(), dir, error).to_string());
                 continue;
             }
         };
@@ -479,7 +480,7 @@ fn scan_folder(
             Err(error) => {
                 library
                     .problems
-                    .push(Error::io("look at", &path, error).to_string());
+                    .push(Error::io(lang::doing::to_look_at(), &path, error).to_string());
                 continue;
             }
         };
@@ -543,9 +544,9 @@ fn scan_folder(
                         blank: false,
                     }),
                     Err(error) => {
-                        library
-                            .problems
-                            .push(Error::io("read the date of", &path, error).to_string());
+                        library.problems.push(
+                            Error::io(lang::doing::to_read_the_date_of(), &path, error).to_string(),
+                        );
                     }
                 }
                 continue;
@@ -636,18 +637,19 @@ struct FirstLook {
 /// Reads a note's title and snippet. A daily note's snippet is its latest entry, as the
 /// note list shows it, when it has one; a long one's is looked for at the end of the file.
 fn read_summary(path: &Path, name: &str, daily: bool) -> Result<FirstLook> {
-    let mut file = File::open(path).map_err(|error| Error::io("open", path, error))?;
+    let mut file =
+        File::open(path).map_err(|error| Error::io(lang::doing::to_open(), path, error))?;
     let metadata = file
         .metadata()
-        .map_err(|error| Error::io("read the date of", path, error))?;
+        .map_err(|error| Error::io(lang::doing::to_read_the_date_of(), path, error))?;
     let modified = metadata
         .modified()
-        .map_err(|error| Error::io("read the date of", path, error))?;
+        .map_err(|error| Error::io(lang::doing::to_read_the_date_of(), path, error))?;
     let mut bytes = Vec::new();
     (&mut file)
         .take(SUMMARY_BYTES)
         .read_to_end(&mut bytes)
-        .map_err(|error| Error::io("read", path, error))?;
+        .map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
     // The read may stop in the middle of a character; the damaged end is dropped.
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_end_matches('\u{fffd}');
@@ -660,7 +662,7 @@ fn read_summary(path: &Path, name: &str, daily: bool) -> Result<FirstLook> {
             let mut end = Vec::new();
             file.seek(SeekFrom::Start(metadata.len() - SUMMARY_BYTES))
                 .and_then(|_| file.read_to_end(&mut end))
-                .map_err(|error| Error::io("read", path, error))?;
+                .map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
             // The read may start in the middle of a character, too.
             day::latest(String::from_utf8_lossy(&end).trim_start_matches('\u{fffd}'))
         };

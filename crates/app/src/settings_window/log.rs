@@ -8,6 +8,7 @@
 use gpui_kit::prelude::FluentBuilder;
 use russmd_core::activity::{self, Entry};
 use russmd_core::dates::{self, Date};
+use russmd_core::lang;
 
 use super::*;
 use crate::actions::{
@@ -84,13 +85,17 @@ pub fn show_all(cx: &mut App) {
 }
 
 fn counted_changes(count: usize) -> String {
-    counted(count, "change", "changes")
+    lang::assistants::changes(count)
 }
 
 pub(super) fn pane(model: &Model) -> AnyElement {
     let (log, palette) = (&model.ai.log, &model.palette);
     if log.changes.is_empty() {
-        return caption("No assistant has changed anything yet", palette).into_any_element();
+        return caption(
+            lang::assistants::no_assistant_has_changed_anything_yet(),
+            palette,
+        )
+        .into_any_element();
     }
     let weeks = dates::month_weeks(log.month);
     let in_month: usize = log
@@ -157,7 +162,7 @@ pub(super) fn pane(model: &Model) -> AnyElement {
         .child(
             match log.day.and_then(|day| Some((day, log.changes.get(&day)?))) {
                 Some((day, changes)) => render_changes(day, changes, log, palette),
-                None => caption("Nothing was changed this month", palette)
+                None => caption(lang::assistants::nothing_was_changed_this_month(), palette)
                     .mt(px(14.))
                     .into_any_element(),
             },
@@ -260,7 +265,7 @@ fn render_changes(day: Date, changes: &[Entry], log: &Log, palette: &Palette) ->
         .children((more > 0).then(|| {
             div().flex().mt(px(2.)).child(button_labelled(
                 "log-all",
-                format!("Show {more} More").into(),
+                lang::assistants::show_more(more).into(),
                 Some(Box::new(ShowAllOfLogDay)),
                 palette,
             ))
@@ -274,7 +279,7 @@ fn render_change(at: usize, entry: &Entry, palette: &Palette) -> impl IntoElemen
     let link = div()
         .id(("activity", at))
         .role(Role::Link)
-        .aria_label(format!("Show {name}"))
+        .aria_label(lang::assistants::show(&name))
         .font_weight(FontWeight::MEDIUM)
         .rounded(px(4.))
         .px(px(4.))
@@ -315,7 +320,7 @@ fn render_change(at: usize, entry: &Entry, palette: &Palette) -> impl IntoElemen
                     entry
                         .from
                         .as_deref()
-                        .map(|from| quiet(format!("from {}", note_name(from)))),
+                        .map(|from| quiet(lang::assistants::from(note_name(from)))),
                 ),
         )
 }

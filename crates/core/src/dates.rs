@@ -1,9 +1,11 @@
 //! Dates: the week strip, the month calendar, daily note names, and the relative dates in
 //! the note list.
 
+use crate::lang;
 use std::time::SystemTime;
 
 pub use jiff::civil::Date;
+use jiff::civil::Weekday;
 use jiff::{ToSpan, tz::TimeZone};
 
 /// The folder daily notes live in until the user names another (the plan, sections 3.2
@@ -176,9 +178,9 @@ pub fn month_label(date: Date) -> String {
 pub fn group_label(day: Date, today: Date) -> String {
     // Days of the calendar keep the boundaries correct across daylight saving changes.
     match day.until(today).map(|span| span.get_days()) {
-        Ok(0) => "Today".to_owned(),
-        Ok(1) => "Yesterday".to_owned(),
-        Ok(2..=7) => "Previous 7 days".to_owned(),
+        Ok(0) => lang::common::today().to_owned(),
+        Ok(1) => lang::common::yesterday().to_owned(),
+        Ok(2..=7) => lang::dates::previous_7_days().to_owned(),
         _ => month_label(day),
     }
 }
@@ -189,49 +191,62 @@ pub fn week_label(date: Date) -> String {
     let [first, .., last] = week_of(date);
     let end = format!("{} {}", last.day(), month_label(last));
     if same_month(first, last) {
-        format!("{} to {end}", first.day())
+        lang::dates::days_of_a_month(first.day(), &end)
     } else if first.year() == last.year() {
-        format!("{} {} to {end}", first.day(), month_name(first))
+        lang::dates::days_of_two_months(first.day(), &end, month_name(first))
     } else {
-        format!("{} {} to {end}", first.day(), month_label(first))
+        lang::dates::days_of_two_years(first.day(), &end, month_label(first))
     }
 }
 
 /// The week strip's name for a day: MON to SUN.
 pub fn short_day_name(date: Date) -> &'static str {
-    const NAMES: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+    const NAMES: [&str; 7] = [
+        lang::dates::mon(),
+        lang::dates::tue(),
+        lang::dates::wed(),
+        lang::dates::thu(),
+        lang::dates::fri(),
+        lang::dates::sat(),
+        lang::dates::sun(),
+    ];
     NAMES[date.weekday().to_monday_zero_offset() as usize]
 }
 
 /// The name of the day a date is on: `Friday`.
 pub fn day_name(date: Date) -> &'static str {
+    weekday_name(date.weekday())
+}
+
+/// The name of a day of the week.
+pub fn weekday_name(day: Weekday) -> &'static str {
     const NAMES: [&str; 7] = [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
+        lang::dates::monday(),
+        lang::dates::tuesday(),
+        lang::dates::wednesday(),
+        lang::dates::thursday(),
+        lang::dates::friday(),
+        lang::dates::saturday(),
+        lang::dates::sunday(),
     ];
-    NAMES[date.weekday().to_monday_zero_offset() as usize]
+    NAMES[day.to_monday_zero_offset() as usize]
 }
 
 /// The name of the month a date is in: `December`.
 pub fn month_name(date: Date) -> &'static str {
     const NAMES: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
+        lang::dates::january(),
+        lang::dates::february(),
+        lang::dates::march(),
+        lang::dates::april(),
+        lang::dates::may(),
+        lang::dates::june(),
+        lang::dates::july(),
+        lang::dates::august(),
+        lang::dates::september(),
+        lang::dates::october(),
+        lang::dates::november(),
+        lang::dates::december(),
     ];
     NAMES[(date.month() - 1) as usize]
 }
@@ -254,8 +269,8 @@ pub fn relative_day(date: Date, today: Date) -> String {
         .map(|span| span.get_days())
         .unwrap_or(i32::MAX);
     match days_ago {
-        0 => "Today".to_string(),
-        1 => "Yesterday".to_string(),
+        0 => lang::common::today().to_string(),
+        1 => lang::common::yesterday().to_string(),
         2..=6 => day_name(date).to_string(),
         _ if date.year() == today.year() => format!("{} {}", date.day(), month_name(date)),
         _ => format!("{} {} {}", date.day(), month_name(date), date.year()),

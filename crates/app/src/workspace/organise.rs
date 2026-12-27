@@ -10,7 +10,7 @@ use gpui_kit::{
     component::input::{InputEvent, InputState},
 };
 use russmd_core::library::{Folder, INBOX_FOLDER};
-use russmd_core::{Result, note, template, vault};
+use russmd_core::{Result, lang, note, template, vault};
 
 use super::filing::Job;
 use super::{Renaming, Selection, SheetState, Workspace, can_move_folder};
@@ -568,7 +568,10 @@ impl Workspace {
         };
         let mut folders = Vec::new();
         if here != Some(Path::new("")) {
-            folders.push(Entry::item("Notes Folder", move_to(Path::new(""))));
+            folders.push(Entry::item(
+                lang::folders::notes_folder(),
+                move_to(Path::new("")),
+            ));
         }
         fn list(
             folders: &[Folder],
@@ -596,7 +599,7 @@ impl Workspace {
         if let Some(note) = one.filter(|_| !self.alone) {
             entries.extend([
                 Entry::item(
-                    "Open in New Window",
+                    lang::folders::open_in_new_window(),
                     OpenNoteInWindow { note: note.clone() },
                 ),
                 Entry::Separator,
@@ -605,10 +608,10 @@ impl Workspace {
         entries.extend([
             Entry::item(
                 match (pinned, one.is_some()) {
-                    (true, true) => "Unpin Note",
-                    (false, true) => "Pin Note",
-                    (true, false) => "Unpin Notes",
-                    (false, false) => "Pin Notes",
+                    (true, true) => lang::common::unpin_note(),
+                    (false, true) => lang::common::pin_note(),
+                    (true, false) => lang::folders::unpin_notes(),
+                    (false, false) => lang::folders::pin_notes(),
                 },
                 SetNotesPinned {
                     notes: notes.to_vec(),
@@ -620,13 +623,13 @@ impl Workspace {
         if let Some(note) = one {
             let rename = RenameNote { note: note.clone() };
             entries.push(if self.can_rename(note) {
-                Entry::item("Rename", rename)
+                Entry::item(lang::common::rename(), rename)
             } else {
-                Entry::disabled("Rename", rename)
+                Entry::disabled(lang::common::rename(), rename)
             });
         }
         entries.extend([Entry::item(
-            "Duplicate",
+            lang::common::duplicate(),
             DuplicateNotes {
                 notes: notes.to_vec(),
             },
@@ -634,22 +637,25 @@ impl Workspace {
         if let Some(note) = one.filter(|_| !self.alone) {
             entries.push(if self.is_template(note) {
                 Entry::item(
-                    "New Note from This",
+                    lang::folders::new_note_from_this(),
                     NewFromTemplate {
                         template: note.clone(),
                         folder: None,
                     },
                 )
             } else {
-                Entry::item("Save as Template", SaveAsTemplate { note: note.clone() })
+                Entry::item(
+                    lang::folders::save_as_template(),
+                    SaveAsTemplate { note: note.clone() },
+                )
             });
         }
         entries.extend([
-            Entry::submenu("Move To", folders),
-            Entry::submenu("Tags", self.tags_menu(notes)),
+            Entry::submenu(lang::common::move_to(), folders),
+            Entry::submenu(lang::common::tags(), self.tags_menu(notes)),
             Entry::Separator,
             Entry::item(
-                "Share…",
+                lang::common::share(),
                 ShareNotes {
                     notes: notes.to_vec(),
                 },
@@ -659,15 +665,21 @@ impl Workspace {
             // A conflict copy, while the note it came from is there.
             if !self.alone && self.original_of(note).is_some() {
                 entries.push(Entry::item(
-                    "Compare with Original",
+                    lang::folders::compare_with_original(),
                     CompareCopy { copy: note.clone() },
                 ));
             }
             entries.extend([
-                Entry::item("Explore Links", ExploreNote { note: note.clone() }),
-                Entry::item("Copy Link", CopyNoteLink { note: note.clone() }),
                 Entry::item(
-                    "Show in Finder",
+                    lang::folders::explore_links(),
+                    ExploreNote { note: note.clone() },
+                ),
+                Entry::item(
+                    lang::folders::copy_link(),
+                    CopyNoteLink { note: note.clone() },
+                ),
+                Entry::item(
+                    lang::common::show_in_finder(),
                     RevealInFinder {
                         path: self.root.join(note),
                     },
@@ -676,7 +688,7 @@ impl Workspace {
         }
         entries.push(Entry::Separator);
         entries.push(Entry::item(
-            "Move to Trash",
+            lang::common::move_to_trash(),
             TrashNotes {
                 notes: notes.to_vec(),
             },
@@ -688,31 +700,31 @@ impl Workspace {
     pub(super) fn folder_menu(&self, folder: &Path) -> Vec<Entry> {
         let move_to = move_to(
             folder,
-            ("Notes Folder", Path::new("")),
+            (lang::folders::notes_folder(), Path::new("")),
             &self.library.folders,
         );
         let mut entries = vec![
             Entry::item(
-                "New Note",
+                lang::common::new_note(),
                 NewNoteIn {
                     folder: folder.to_path_buf(),
                 },
             ),
             Entry::item(
-                "New Folder",
+                lang::common::new_folder(),
                 NewFolderIn {
                     parent: folder.to_path_buf(),
                 },
             ),
             Entry::Separator,
             Entry::item(
-                "Rename",
+                lang::common::rename(),
                 RenameFolder {
                     folder: folder.to_path_buf(),
                 },
             ),
             Entry::item(
-                "Customise Folder…",
+                lang::common::customise_folder(),
                 CustomiseFolder {
                     folder: folder.to_path_buf(),
                 },
@@ -723,19 +735,22 @@ impl Workspace {
             let choose = ChooseTemplate {
                 folder: Some(folder.to_path_buf()),
             };
-            entries.insert(1, Entry::item("New Note from Template…", choose));
+            entries.insert(
+                1,
+                Entry::item(lang::common::new_note_from_template(), choose),
+            );
         }
         entries.extend(move_to);
         entries.extend([
             Entry::item(
-                "Show in Finder",
+                lang::common::show_in_finder(),
                 RevealInFinder {
                     path: self.root.join(folder),
                 },
             ),
             Entry::Separator,
             Entry::item(
-                "Move to Trash",
+                lang::common::move_to_trash(),
                 TrashFolder {
                     folder: folder.to_path_buf(),
                 },
@@ -746,7 +761,7 @@ impl Workspace {
 
     /// The menu of the sidebar itself, away from any row.
     pub(super) fn sidebar_menu(&self) -> Vec<Entry> {
-        vec![Entry::item("New Folder", NewFolder)]
+        vec![Entry::item(lang::common::new_folder(), NewFolder)]
     }
 }
 
@@ -785,7 +800,7 @@ pub(super) fn move_to(moving: &Path, top: (&'static str, &Path), folders: &[Fold
     if places.is_empty() {
         Vec::new()
     } else {
-        vec![Entry::submenu("Move To", places)]
+        vec![Entry::submenu(lang::common::move_to(), places)]
     }
 }
 

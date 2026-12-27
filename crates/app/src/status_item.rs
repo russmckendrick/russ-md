@@ -11,6 +11,7 @@
 //! channel to a GPUI task, which sends the same named action a menu item or a key would.
 
 use gpui_kit::{Action, App, Global};
+use russmd_core::lang;
 
 use crate::actions::{BringUpToday, OpenSettings, Quit, ShowMainWindow, ToggleCapture};
 use crate::session::Session;
@@ -51,13 +52,13 @@ pub type MenuLine = Option<(&'static str, Box<dyn Action>)>;
 /// named actions.
 pub fn menu() -> Vec<MenuLine> {
     vec![
-        Some(("Open Russ.MD", Box::new(ShowMainWindow))),
-        Some(("Today’s Note", Box::new(BringUpToday))),
-        Some(("Quick Capture", Box::new(ToggleCapture))),
+        Some((lang::menus::open_russ_md(), Box::new(ShowMainWindow))),
+        Some((lang::menus::todays_note(), Box::new(BringUpToday))),
+        Some((lang::common::quick_capture(), Box::new(ToggleCapture))),
         None,
-        Some(("Settings…", Box::new(OpenSettings))),
+        Some((lang::common::settings(), Box::new(OpenSettings))),
         None,
-        Some(("Quit Russ.MD", Box::new(Quit))),
+        Some((lang::common::quit_russ_md(), Box::new(Quit))),
     ]
 }
 

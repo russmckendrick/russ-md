@@ -31,7 +31,7 @@ use crate::library::{self, Library, Places};
 use crate::passage::{self, Task};
 use crate::repeat::{self, Every, Followed};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, daily, dates, due, note, template, text};
+use crate::{Error, Result, daily, dates, due, lang, note, template, text};
 
 /// What the section is headed. A heading that says `Todo`, `To do`, `To-do` or `Todos`,
 /// in any case and at any level, is taken as the section.
@@ -288,9 +288,9 @@ pub fn add(
         }
     }
     Err(Error::io(
-        "add to",
+        lang::doing::to_add_to(),
         &path,
-        std::io::Error::other("the note kept changing while it was being written"),
+        std::io::Error::other(lang::common::the_note_kept_changing_while_it()),
     ))
 }
 
@@ -310,9 +310,9 @@ pub fn set(path: &Path, wanted: &str, line: usize, done: bool, today: Date) -> R
             Err(passage::NoTask::Already) => return Ok(false),
             Err(passage::NoTask::NotFound | passage::NoTask::Several(_)) => {
                 return Err(Error::io(
-                    "tick an item in",
+                    lang::doing::to_tick_an_item_in(),
                     path,
-                    std::io::Error::other("the item is no longer in the note as it was"),
+                    std::io::Error::other(lang::todos::the_item_is_no_longer_in()),
                 ));
             }
         };
@@ -322,9 +322,9 @@ pub fn set(path: &Path, wanted: &str, line: usize, done: bool, today: Date) -> R
         }
     }
     Err(Error::io(
-        "tick an item in",
+        lang::doing::to_tick_an_item_in(),
         path,
-        std::io::Error::other("the note kept changing while it was being written"),
+        std::io::Error::other(lang::common::the_note_kept_changing_while_it()),
     ))
 }
 
@@ -383,9 +383,9 @@ pub fn set_plan(path: &Path, wanted: &str, line: usize, plan: Plan, today: Date)
             Ok(None) => return Ok(false),
             Err(_) => {
                 return Err(Error::io(
-                    "change an item in",
+                    lang::doing::to_change_an_item_in(),
                     path,
-                    std::io::Error::other("the item is no longer in the note as it was"),
+                    std::io::Error::other(lang::todos::the_item_is_no_longer_in()),
                 ));
             }
         };
@@ -395,9 +395,9 @@ pub fn set_plan(path: &Path, wanted: &str, line: usize, plan: Plan, today: Date)
         }
     }
     Err(Error::io(
-        "change an item in",
+        lang::doing::to_change_an_item_in(),
         path,
-        std::io::Error::other("the note kept changing while it was being written"),
+        std::io::Error::other(lang::common::the_note_kept_changing_while_it()),
     ))
 }
 

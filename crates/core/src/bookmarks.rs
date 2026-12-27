@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime};
 use crate::dates::{self, LocalTime};
 use crate::library::SavedLink;
 use crate::link::{self, Change, New};
-use crate::{Error, Result, note, page, tags};
+use crate::{Error, Result, lang, note, page, tags};
 
 /// The largest file that is read. A bookmarks file with a picture in every entry for tens of
 /// thousands of pages is smaller.
@@ -73,24 +73,21 @@ impl Bookmarks {
     /// Reads the file at `path`.
     pub fn open(path: &Path) -> Result<Bookmarks> {
         let refuse = |detail: &str| Error::Format {
-            what: "the bookmarks",
+            what: lang::importing::the_bookmarks(),
             path: path.to_path_buf(),
             detail: detail.to_owned(),
         };
         let size = std::fs::metadata(path)
-            .map_err(|error| Error::io("read", path, error))?
+            .map_err(|error| Error::io(lang::doing::to_read(), path, error))?
             .len();
         if size > LARGEST {
-            return Err(refuse("it is too large to be a file of bookmarks"));
+            return Err(refuse(lang::importing::it_is_too_large_to_be()));
         }
-        let bytes = std::fs::read(path).map_err(|error| Error::io("read", path, error))?;
-        let text = page::decode(&bytes).ok_or_else(|| refuse("it is not a file of text"))?;
-        read(&text).ok_or_else(|| {
-            refuse(
-                "there are no links in it. Choose the HTML file your browser or Raindrop \
-                 exports, or a CSV file with a column called url",
-            )
-        })
+        let bytes =
+            std::fs::read(path).map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
+        let text =
+            page::decode(&bytes).ok_or_else(|| refuse(lang::importing::it_is_not_a_file_of()))?;
+        read(&text).ok_or_else(|| refuse(lang::importing::there_are_no_links_in_it()))
     }
 
     /// The links that would be brought, with the collection each would go in.

@@ -1,6 +1,7 @@
 //! The strip above the note: the path of the note, each folder in it a way to that folder,
 //! and the button that opens the note's menu (the design document, section 7.3).
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -64,7 +65,7 @@ impl Workspace {
                 div()
                     .id(("crumb", at))
                     .role(Role::Button)
-                    .aria_label(format!("Show the folder {name}"))
+                    .aria_label(lang::notes::show_the_folder(&name))
                     .min_w(px(24.))
                     .px(px(5.))
                     .py(px(3.))
@@ -99,7 +100,7 @@ impl Workspace {
         div()
             .id("note-actions")
             .role(Role::Button)
-            .aria_label("Note actions")
+            .aria_label(lang::notes::note_actions())
             .ml(px(4.))
             .size(px(28.))
             .flex_none()
@@ -109,7 +110,7 @@ impl Workspace {
             .rounded(px(7.))
             .hover(move |style| style.bg(hover))
             .child(icon(Icon::More, 16., palette.secondary))
-            .tooltip(tip::plain("Note actions"))
+            .tooltip(tip::plain(lang::notes::note_actions()))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowNoteMenu), cx))
     }
 
@@ -123,16 +124,16 @@ impl Workspace {
         if let Some(outside) = &self.outside {
             let entries = vec![
                 Entry::item(
-                    "Show in Finder",
+                    lang::common::show_in_finder(),
                     RevealInFinder {
                         path: outside.path().to_path_buf(),
                     },
                 ),
-                Entry::item("Add a Copy to Inbox", AddFileToInbox),
+                Entry::item(lang::notes::add_a_copy_to_inbox(), AddFileToInbox),
                 Entry::Separator,
-                Entry::item("Export as Web Page…", ExportHtml),
-                Entry::item("Export as PDF…", ExportPdf),
-                Entry::item("Print…", PrintNote),
+                Entry::item(lang::common::export_as_web_page(), ExportHtml),
+                Entry::item(lang::common::export_as_pdf(), ExportPdf),
+                Entry::item(lang::common::print(), PrintNote),
             ];
             let width = window.viewport_size().width;
             menus::show(entries, point(width - px(54.), px(56.)), window, cx);
@@ -145,19 +146,19 @@ impl Workspace {
         // Before Move to Trash, which stays the last.
         let last = entries.len().saturating_sub(1);
         let info = if self.info_is_open() {
-            "Hide Note Info"
+            lang::notes::hide_note_info()
         } else {
-            "Show Note Info"
+            lang::notes::show_note_info()
         };
         entries.splice(
             last..last,
             [
                 Entry::item(info, ToggleNoteInfo),
-                Entry::item("Show Earlier Versions", ShowHistory),
+                Entry::item(lang::common::show_earlier_versions(), ShowHistory),
                 Entry::Separator,
-                Entry::item("Export as Web Page…", ExportHtml),
-                Entry::item("Export as PDF…", ExportPdf),
-                Entry::item("Print…", PrintNote),
+                Entry::item(lang::common::export_as_web_page(), ExportHtml),
+                Entry::item(lang::common::export_as_pdf(), ExportPdf),
+                Entry::item(lang::common::print(), PrintNote),
                 Entry::Separator,
             ],
         );

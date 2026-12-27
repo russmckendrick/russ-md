@@ -17,7 +17,7 @@ use gpui_kit::{
     div, point, prelude::FluentBuilder, px,
 };
 use russmd_core::dates::{self, Date};
-use russmd_core::{day, emoji};
+use russmd_core::{day, emoji, lang};
 
 use super::finding::Jump;
 use super::todos::month::{SpanSteps, day_letters, day_number, fitting, span_title};
@@ -92,8 +92,8 @@ impl Line {
         match (&self.time, self.todo) {
             (Some(time), _) if self.text.is_empty() => time.to_string(),
             (Some(time), _) => format!("{time} {}", self.text),
-            (None, Some(true)) => format!("{}, done", self.text),
-            (None, Some(false)) => format!("{}, to do", self.text),
+            (None, Some(true)) => lang::calendar::done(&self.text),
+            (None, Some(false)) => lang::calendar::to_do(&self.text),
             (None, None) => self.text.to_string(),
         }
     }
@@ -324,9 +324,9 @@ impl Workspace {
             .filter(|day| self.daily.contains(day))
             .count();
         match written {
-            0 => "Nothing written".to_owned(),
-            1 => "Written in on 1 day".to_owned(),
-            days => format!("Written in on {days} days"),
+            0 => lang::calendar::nothing_written().to_owned(),
+            1 => lang::calendar::written_in_on_1_day().to_owned(),
+            days => lang::calendar::written_in_on_days(days),
         }
     }
 
@@ -361,7 +361,7 @@ impl Workspace {
         div()
             .id("days-chevron")
             .role(Role::Button)
-            .aria_label("Show daily calendar")
+            .aria_label(lang::calendar::show_daily_calendar())
             .ml_auto()
             // Its 20 points take no more of the row than the 10 of the chevron.
             .mr(px(-5.))
@@ -374,7 +374,7 @@ impl Workspace {
             .rounded(px(5.))
             .hover(move |style| style.bg(hover))
             .child(icon(Icon::ChevronRight, 10., palette.muted))
-            .tooltip(tip::plain("Show daily calendar"))
+            .tooltip(tip::plain(lang::calendar::show_daily_calendar()))
             .on_click(|_, window, cx| {
                 cx.stop_propagation();
                 window.dispatch_action(Box::new(ShowDays), cx);
@@ -495,9 +495,12 @@ impl Workspace {
                         .collect::<Vec<_>>()
                         .join(". ")
                 ),
-                "Shows the note",
+                lang::calendar::shows_the_note(),
             ),
-            None => (format!("{name}, nothing written"), "Shows the day"),
+            None => (
+                lang::calendar::nothing_written_label(&name),
+                lang::calendar::shows_the_day(),
+            ),
         };
         let hover = palette.hover;
         let note = written.map(|written| written.note.clone());
@@ -572,7 +575,7 @@ impl Workspace {
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(palette.secondary)
-                                .child("Today"),
+                                .child(lang::common::today()),
                         )
                     }),
             )
@@ -602,7 +605,11 @@ impl Workspace {
             named: true,
             outside: false,
         };
-        let name = if today { "Today" } else { dates::day_name(day) };
+        let name = if today {
+            lang::common::today()
+        } else {
+            dates::day_name(day)
+        };
         self.day_cell(("week-day", at), day, written.as_deref(), palette, cx)
             .flex()
             .flex_none()
@@ -649,8 +656,13 @@ impl Workspace {
     /// The item of All notes' menu that has it list the daily notes too.
     pub(super) fn days_in_all_notes_item(&self, cx: &gpui_kit::App) -> Option<Entry> {
         let on = Session::global(cx).settings.days_in_all_notes;
-        (self.selection == Selection::AllNotes)
-            .then(|| Entry::ticked("Show Daily Notes", on, SetDaysInAllNotes { on: !on }))
+        (self.selection == Selection::AllNotes).then(|| {
+            Entry::ticked(
+                lang::calendar::show_daily_notes(),
+                on,
+                SetDaysInAllNotes { on: !on },
+            )
+        })
     }
 }
 
@@ -755,7 +767,7 @@ fn render_more(at: usize, more: usize, written: &Rc<Written>, palette: &Palette)
     div()
         .id(("day-more", at))
         .role(Role::Button)
-        .aria_label(SharedString::from(format!("{more} more")))
+        .aria_label(SharedString::from(lang::calendar::more(more)))
         .h(px(ROW - 1.))
         .px(px(5.))
         .flex()
@@ -763,7 +775,7 @@ fn render_more(at: usize, more: usize, written: &Rc<Written>, palette: &Palette)
         .text_size(px(11.))
         .text_color(palette.muted)
         .hover(move |style| style.text_color(fg))
-        .child(format!("{more} more"))
+        .child(lang::calendar::more(more))
         .on_click(move |event, window, cx| {
             cx.stop_propagation();
             let entries = written

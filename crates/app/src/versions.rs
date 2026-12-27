@@ -4,6 +4,7 @@
 //! every background job of a notes folder shares, so that each knows what the others have
 //! written, and clears out what is old enough to go.
 
+use russmd_core::lang;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -96,10 +97,12 @@ pub fn ask_to_clear(cx: &mut App) {
     };
     notices::alert(
         Level::Warning,
-        "Clear the history of every note?",
-        "Every earlier version of every note in this notes folder is deleted, with those of \
-         the notes in the Trash. The notes themselves stay as they are. This can’t be undone.",
-        &[Answer::Other("Clear History"), Answer::Cancel("Cancel")],
+        lang::history::clear_the_history_of_every_note(),
+        lang::history::every_earlier_version_of_every_note(),
+        &[
+            Answer::Other(lang::history::clear_history()),
+            Answer::Cancel(lang::common::cancel()),
+        ],
         cx,
         move |chosen, cx| {
             if chosen == 0 {
@@ -126,7 +129,7 @@ fn clear(root: PathBuf, cx: &mut App) {
             if let Err(error) = cleared {
                 notices::alert(
                     Level::Error,
-                    "The history could not be cleared",
+                    lang::history::the_history_could_not_be_cleared(),
                     error.to_string(),
                     &[],
                     cx,

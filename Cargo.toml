@@ -32,6 +32,9 @@ serde = { version = "=1.0.230", features = ["derive"] }
 # so that `core` behaves the same when it is built on its own.
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 tempfile = "=3.27.0"
+# Reads `crates/core/lang/en-GB.toml` as `core` is built (the plan, decision 89). MIT or
+# Apache-2.0. Already locked at this version.
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 # The parser GPUI Kit's TextView uses, at the version it locks. `core` reads the note with it
 # where it has to agree with the read view about what is a task or a heading.
 markdown = "=1.0.0"

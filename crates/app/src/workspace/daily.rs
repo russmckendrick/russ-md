@@ -21,7 +21,7 @@ use gpui_kit::{
 use russmd_core::dates::{self, Date, LocalTime};
 use russmd_core::settings::Hotkey;
 use russmd_core::theme::Status;
-use russmd_core::{Result, daily, todo, vault};
+use russmd_core::{Result, daily, lang, todo, vault};
 
 use super::{Selection, SheetState, Workspace, icon};
 use crate::actions::{
@@ -178,7 +178,7 @@ impl Workspace {
                 self.call_out(
                     Status::Warning,
                     title.clone(),
-                    "Choose another in Settings, under Shortcuts.",
+                    lang::calendar::choose_another_in_settings_under_shortcuts(),
                     None,
                     cx,
                 );
@@ -382,7 +382,7 @@ impl Workspace {
             .gap(px(2.))
             .child(header_arrow(
                 "previous-day",
-                "Previous day",
+                lang::calendar::previous_day(),
                 false,
                 Box::new(PreviousDay),
                 palette,
@@ -391,7 +391,7 @@ impl Workspace {
                 div()
                     .id("header-date")
                     .role(Role::Button)
-                    .aria_label(format!("Show {name} in the daily calendar"))
+                    .aria_label(lang::calendar::show_in_the_daily_calendar(&name))
                     .w(px(if has_title {
                         28.
                     } else if compact {
@@ -414,7 +414,7 @@ impl Workspace {
                         label.to_owned().into_any_element()
                     })
                     .tooltip(tip::keyed_in(
-                        "Show daily calendar",
+                        lang::calendar::show_daily_calendar(),
                         BackToDays,
                         super::DAY_CONTEXT,
                     ))
@@ -422,7 +422,7 @@ impl Workspace {
             )
             .child(header_arrow(
                 "next-day",
-                "Next day",
+                lang::calendar::next_day(),
                 true,
                 Box::new(NextDay),
                 palette,
@@ -446,18 +446,18 @@ impl Workspace {
             .px(px(48.))
             .text_size(px(13.))
             .text_color(palette.muted)
-            .child(format!("No note for {}", dates::long_date(date)))
+            .child(lang::calendar::no_note_for(dates::long_date(date)))
             .child(
                 div()
                     .id("start-day-note")
                     .role(Role::Button)
-                    .aria_label("Start this day’s note")
+                    .aria_label(lang::calendar::start_this_days_note())
                     .flex()
                     .items_center()
                     .gap(px(5.))
                     .hover(move |style| style.text_color(hover))
                     .child("↩")
-                    .child("Start it")
+                    .child(lang::calendar::start_it())
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(StartDayNote), cx);
                     }),

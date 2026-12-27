@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The name of the notes folder the app proposes inside each location.
 pub const FOLDER_NAME: &str = crate::APP_NAME;
@@ -96,7 +96,7 @@ pub fn detect(home: &Path) -> Vec<Location> {
     if documents.is_dir() {
         found.push(Location {
             kind: LocationKind::OnThisMac,
-            label: "On this Mac".into(),
+            label: lang::settings::on_this_mac().into(),
             folder: documents.join(FOLDER_NAME),
         });
     }
@@ -106,7 +106,8 @@ pub fn detect(home: &Path) -> Vec<Location> {
 
 /// Makes sure the chosen notes folder exists, creating it if it does not.
 pub fn prepare(folder: &Path) -> Result<()> {
-    fs::create_dir_all(folder).map_err(|error| Error::io("create the notes folder", folder, error))
+    fs::create_dir_all(folder)
+        .map_err(|error| Error::io(lang::doing::to_create_the_notes_folder(), folder, error))
 }
 
 /// The path with the home folder written as `~`, for showing to the user.

@@ -8,6 +8,7 @@
 //! Rendering takes from a fraction of a millisecond to a few milliseconds a diagram. It
 //! is called off the main thread.
 
+use crate::lang;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
@@ -209,10 +210,10 @@ pub(crate) fn layout(source: &str, theme: &DiagramTheme) -> Result<serde_json::V
         Ok(Ok(Some(out))) => serde_json::from_slice::<serde_json::Value>(&out)
             .ok()
             .and_then(|laid| laid.get("layout")?.as_object()?.values().next().cloned())
-            .ok_or_else(|| "The diagram was laid out in a form that is not known".to_owned()),
-        Ok(Ok(None)) => Err("This is not a kind of diagram Mermaid knows".to_owned()),
+            .ok_or_else(|| lang::diagrams::the_diagram_was_laid_out_in().to_owned()),
+        Ok(Ok(None)) => Err(lang::diagrams::this_is_not_a_kind_of().to_owned()),
         Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err("The diagram could not be laid out".to_owned()),
+        Err(_) => Err(lang::diagrams::the_diagram_could_not_be_laid().to_owned()),
     }
 }
 
@@ -250,12 +251,12 @@ pub fn render_as(source: &str, theme: &DiagramTheme, id: &str) -> Drawn {
             let svg = svg.svg().to_owned();
             match svg_size(&svg) {
                 Some((width, height)) => Ok(Diagram { svg, width, height }),
-                None => Err("The diagram was drawn without a size".to_owned()),
+                None => Err(lang::diagrams::the_diagram_was_drawn_without_a().to_owned()),
             }
         }
-        Ok(Ok(_)) => Err("This is not a kind of diagram Mermaid knows".to_owned()),
+        Ok(Ok(_)) => Err(lang::diagrams::this_is_not_a_kind_of().to_owned()),
         Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err("The diagram could not be drawn".to_owned()),
+        Err(_) => Err(lang::diagrams::the_diagram_could_not_be_drawn().to_owned()),
     }
 }
 

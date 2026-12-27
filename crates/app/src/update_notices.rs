@@ -18,6 +18,7 @@
 //! changes, and the download's progress is not a change.
 
 use gpui_kit::{App, BorrowAppContext, Global};
+use russmd_core::lang;
 use russmd_core::update::{Install, UPGRADE_COMMAND, Version};
 
 use crate::actions::{CopyUpgradeCommand, InstallUpdate, OpenReleasePage};
@@ -95,8 +96,8 @@ fn tell(cx: &mut App) {
         Some(Step::Ready(version)) => {
             notices::post(
                 notices::UPDATE_TAG,
-                format!("Russ.MD {version} is installed"),
-                "Restart to start using it. What you have open is saved first.",
+                lang::updates::russ_md_is_installed(version),
+                lang::updates::restart_to_start_using_it_what(),
                 &[Button::Restart],
                 cx,
             );
@@ -123,9 +124,10 @@ pub fn show(cx: &mut App) {
 
 /// The version that is running, in words.
 fn current(updates: &Updates) -> String {
-    updates
-        .current
-        .map_or_else(|| "this version".to_owned(), |version| version.to_string())
+    updates.current.map_or_else(
+        || lang::updates::this_version().to_owned(),
+        |version| version.to_string(),
+    )
 }
 
 /// A release the app found by itself, said in a notification.
@@ -135,15 +137,15 @@ fn found(version: Version, cx: &mut App) {
     let current = current(updates);
     let (body, button) = if homebrew {
         (
-            format!("You have {current}. Update it with Homebrew."),
+            lang::updates::you_have_update_it_with_homebrew(&current),
             Button::CopyCommand,
         )
     } else {
-        (format!("You have {current}."), Button::InstallUpdate)
+        (lang::updates::you_have(&current), Button::InstallUpdate)
     };
     notices::post(
         notices::UPDATE_TAG,
-        format!("Russ.MD {version} is available"),
+        lang::common::russ_md_is_available(version),
         body,
         &[button],
         cx,
@@ -162,29 +164,23 @@ fn offer(cx: &mut App) {
     let current = current(updates);
     let (detail, first) = if homebrew {
         (
-            format!(
-                "You have {current}. Russ.MD was installed with Homebrew, so update it there: \
-                 {UPGRADE_COMMAND}"
-            ),
-            "Copy Command",
+            lang::updates::you_have_russ_md_was_installed(&current, UPGRADE_COMMAND),
+            lang::common::copy_command(),
         )
     } else {
         (
-            format!(
-                "You have {current}. Installing downloads it, checks it and puts it in place \
-                 of this copy."
-            ),
-            "Install Update",
+            lang::updates::you_have_installing_downloads_it_checks(&current),
+            lang::common::install_update(),
         )
     };
     notices::alert(
         Level::Info,
-        format!("Russ.MD {version} is available"),
+        lang::common::russ_md_is_available(version),
         detail,
         &[
             Answer::Default(first),
-            Answer::Other("Release Notes"),
-            Answer::Cancel("Later"),
+            Answer::Other(lang::common::release_notes()),
+            Answer::Cancel(lang::updates::later()),
         ],
         cx,
         move |chosen, cx| match chosen {
@@ -200,8 +196,8 @@ fn up_to_date(cx: &mut App) {
     let current = current(Updates::global(cx));
     notices::alert(
         Level::Info,
-        "Russ.MD is up to date",
-        format!("{current} is the latest version."),
+        lang::updates::russ_md_is_up_to_date(),
+        lang::updates::is_the_latest_version(&current),
         &[],
         cx,
         |_, _| {},
@@ -218,12 +214,12 @@ fn failed(cx: &mut App) {
     match release.as_ref().map(|release| release.version) {
         Some(version) => notices::alert(
             Level::Warning,
-            format!("Russ.MD {version} could not be installed"),
+            lang::updates::russ_md_could_not_be_installed(version),
             text,
             &[
-                Answer::Default("OK"),
-                Answer::Other("Try Again"),
-                Answer::Other("Open Release Page"),
+                Answer::Default(lang::common::ok()),
+                Answer::Other(lang::common::try_again()),
+                Answer::Other(lang::updates::open_release_page()),
             ],
             cx,
             |chosen, cx| match chosen {
@@ -234,7 +230,7 @@ fn failed(cx: &mut App) {
         ),
         None => notices::alert(
             Level::Warning,
-            "Russ.MD could not look for updates",
+            lang::updates::russ_md_could_not_look_for(),
             text,
             &[],
             cx,
@@ -246,9 +242,12 @@ fn failed(cx: &mut App) {
 /// An error's message as a sentence: what follows "could not …:", with a capital and a
 /// full stop.
 fn sentence(problem: &str) -> String {
+    // What such an error begins with, up to what was being done.
+    let lead = lang::problems::could_not("\0", "");
+    let could_not = lead.split('\0').next().unwrap_or_default();
     let detail = problem
         .split_once(": ")
-        .filter(|(lead, _)| lead.starts_with("could not"))
+        .filter(|(lead, _)| lead.starts_with(could_not))
         .map_or(problem, |(_, detail)| detail)
         .trim();
     let mut characters = detail.chars();
@@ -266,8 +265,10 @@ fn sentence(problem: &str) -> String {
 pub fn progress(received: u64, total: Option<u64>) -> String {
     let megabytes = |bytes: u64| bytes.div_ceil(1024 * 1024);
     match (updates::percent(received, total), total) {
-        (Some(percent), Some(total)) => format!("{percent}% of {} MB", megabytes(total)),
-        _ => format!("{} MB so far", megabytes(received)),
+        (Some(percent), Some(total)) => {
+            lang::updates::percent_of_megabytes(megabytes(total), percent)
+        }
+        _ => lang::updates::mb_so_far(megabytes(received)),
     }
 }
 

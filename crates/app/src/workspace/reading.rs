@@ -7,6 +7,7 @@
 //! What the view is given is made from the note off the main thread (`core::reading`),
 //! and the note's diagrams are drawn there too, before the view is asked to show them.
 
+use russmd_core::lang;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -48,9 +49,9 @@ const LARGEST: f32 = 3.;
 
 /// What the callouts about links that lead nowhere are called. They go when a link is
 /// followed.
-const NO_NOTE: &str = "There is no note at this link";
-const NO_FILE: &str = "There is no file at this link";
-const NO_WAY: &str = "This link cannot be opened from a note";
+const NO_NOTE: &str = lang::common::there_is_no_note_at_this();
+const NO_FILE: &str = lang::reading::there_is_no_file_at_this();
+const NO_WAY: &str = lang::reading::this_link_cannot_be_opened_from();
 const MOST_PIXELS: f32 = 4096.;
 
 /// What the sheet shows of the note in front.
@@ -574,7 +575,7 @@ impl Workspace {
                     self.call_out(
                         Status::Info,
                         NO_NOTE,
-                        format!("“{}” is not in the notes folder.", path.display()),
+                        lang::reading::is_not_in_the_notes_folder(path.display()),
                         None,
                         cx,
                     );
@@ -614,7 +615,7 @@ impl Workspace {
                     self.call_out(
                         Status::Info,
                         NO_FILE,
-                        format!("“{}” is not in the notes folder.", path.display()),
+                        lang::reading::is_not_in_the_notes_folder(path.display()),
                         None,
                         cx,
                     );
@@ -623,10 +624,7 @@ impl Workspace {
             LinkTarget::Other => self.call_out(
                 Status::Info,
                 NO_WAY,
-                format!(
-                    "“{}” is not a web address or a note in the notes folder.",
-                    action.address
-                ),
+                lang::reading::is_not_a_web_address_or(&action.address),
                 None,
                 cx,
             ),
@@ -739,8 +737,8 @@ impl Workspace {
             div()
                 .id("enlarged-diagram")
                 .role(Role::Button)
-                .aria_label("Diagram, enlarged")
-                .aria_description("Closes the diagram")
+                .aria_label(lang::reading::diagram_enlarged())
+                .aria_description(lang::reading::closes_the_diagram())
                 .key_context(DIAGRAM_CONTEXT)
                 .track_focus(&zoom.focus)
                 .on_action(cx.listener(Self::close_diagram))

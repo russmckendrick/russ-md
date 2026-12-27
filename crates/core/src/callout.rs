@@ -12,6 +12,7 @@
 //! app puts above a note to say that something went wrong are another thing, and are in
 //! `crates/app/src/callout.rs`.
 
+use crate::lang;
 use std::ops::Range;
 
 use crate::formatting::Change;
@@ -51,11 +52,11 @@ impl Callout {
     /// The title a callout is drawn with.
     pub fn label(self) -> &'static str {
         match self {
-            Callout::Note => "Note",
-            Callout::Tip => "Tip",
-            Callout::Important => "Important",
-            Callout::Warning => "Warning",
-            Callout::Caution => "Caution",
+            Callout::Note => lang::common::note_label(),
+            Callout::Tip => lang::callouts::tip(),
+            Callout::Important => lang::callouts::important(),
+            Callout::Warning => lang::common::warning(),
+            Callout::Caution => lang::callouts::caution(),
         }
     }
 

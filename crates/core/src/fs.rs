@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// What ends the name of the temporary file of a write that replaces a file, and of one
 /// that creates a file.
@@ -36,16 +36,16 @@ pub(crate) fn temporary_name(name: &OsStr, ending: &str) -> OsString {
 pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     let parent = path.parent().ok_or_else(|| {
         Error::io(
-            "find the folder of",
+            lang::doing::to_find_the_folder_of(),
             path,
-            std::io::Error::other("the path has no parent folder"),
+            std::io::Error::other(lang::problems::the_path_has_no_parent_folder()),
         )
     })?;
     let name = path.file_name().ok_or_else(|| {
         Error::io(
-            "find the name of",
+            lang::doing::to_find_the_name_of(),
             path,
-            std::io::Error::other("the path has no file name"),
+            std::io::Error::other(lang::problems::the_path_has_no_file_name()),
         )
     })?;
     let temporary = parent.join(temporary_name(name, REPLACING));
@@ -60,11 +60,11 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
         let _ = fs::remove_file(&temporary);
         // The temporary file is our own business: the failure is said of the file that
         // was to be written, which is the one the person asked for.
-        return Err(Error::io("write", path, source));
+        return Err(Error::io(lang::doing::to_write(), path, source));
     }
     fs::rename(&temporary, path).map_err(|source| {
         let _ = fs::remove_file(&temporary);
-        Error::io("replace", path, source)
+        Error::io(lang::doing::to_replace(), path, source)
     })
 }
 
@@ -105,9 +105,9 @@ pub fn copy_atomic(from: &Path, to: &Path) -> Result<()> {
 pub fn create_atomic(path: &Path, contents: &[u8]) -> Result<bool> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(Error::io(
-            "find the folder of",
+            lang::doing::to_find_the_folder_of(),
             path,
-            std::io::Error::other("the path has no parent folder or no file name"),
+            std::io::Error::other(lang::problems::the_path_has_no_parent_folder_or_no_file_name()),
         ));
     };
     let temporary = parent.join(temporary_name(name, CREATING));
@@ -119,7 +119,7 @@ pub fn create_atomic(path: &Path, contents: &[u8]) -> Result<bool> {
     })();
     if let Err(source) = written {
         let _ = fs::remove_file(&temporary);
-        return Err(Error::io("create", path, source));
+        return Err(Error::io(lang::doing::to_create(), path, source));
     }
     let linked = fs::hard_link(&temporary, path);
     let _ = fs::remove_file(&temporary);
@@ -132,9 +132,9 @@ pub fn create_atomic(path: &Path, contents: &[u8]) -> Result<bool> {
                 .write_all(contents)
                 .and_then(|()| file.sync_all())
                 .map(|()| true)
-                .map_err(|error| Error::io("write", path, error)),
+                .map_err(|error| Error::io(lang::doing::to_write(), path, error)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-            Err(error) => Err(Error::io("create", path, error)),
+            Err(error) => Err(Error::io(lang::doing::to_create(), path, error)),
         },
     }
 }
@@ -149,7 +149,8 @@ pub fn move_into_place(from: &Path, to: &Path) -> Result<()> {
     if fs::rename(from, to).is_ok() {
         return Ok(());
     }
-    let contents = fs::read(from).map_err(|error| Error::io("read", from, error))?;
+    let contents =
+        fs::read(from).map_err(|error| Error::io(lang::doing::to_read(), from, error))?;
     write_atomic(to, &contents)?;
     let _ = fs::remove_file(from);
     Ok(())

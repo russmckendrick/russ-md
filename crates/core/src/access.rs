@@ -12,6 +12,7 @@
 //! to one, and a link swapped in between the check and the write. Neither is something an
 //! assistant can make with the tools it is given.
 
+use crate::lang;
 use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -46,21 +47,18 @@ impl AccessLevel {
     /// The level's name, as Settings shows it.
     pub fn label(self) -> &'static str {
         match self {
-            AccessLevel::Read => "Read only",
-            AccessLevel::Add => "Read and add",
-            AccessLevel::Full => "Full editing",
+            AccessLevel::Read => lang::assistants::read_only(),
+            AccessLevel::Add => lang::assistants::read_and_add(),
+            AccessLevel::Full => lang::assistants::full_editing(),
         }
     }
 
     /// What the level lets an assistant do, in a line.
     pub fn explanation(self) -> &'static str {
         match self {
-            AccessLevel::Read => "Search, list and read notes",
-            AccessLevel::Add => {
-                "Also create notes and add to the end of existing ones. \
-                 Nothing already written can be changed"
-            }
-            AccessLevel::Full => "Also replace text, tick todos, and move or rename notes",
+            AccessLevel::Read => lang::assistants::search_list_and_read_notes(),
+            AccessLevel::Add => lang::assistants::also_create_notes_and_add_to(),
+            AccessLevel::Full => lang::assistants::also_replace_text_tick_todos_and(),
         }
     }
 }
@@ -100,28 +98,25 @@ pub enum Kind {
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Refused::Empty => f.write_str("no path was given"),
-            Refused::Absolute => f.write_str(
-                "paths are relative to the notes folder, such as \"Work/Project kickoff.md\"; \
-                 an absolute path is refused",
-            ),
-            Refused::Steps => f.write_str("a path may not contain \".\" or \"..\" steps"),
-            Refused::Hidden => {
-                f.write_str("files and folders whose names start with a dot are not available")
-            }
-            Refused::Outside => f.write_str("that path leads outside the notes folder"),
-            Refused::Private => f.write_str(
-                "that path is in a folder the user has made private, which is not available",
-            ),
-            Refused::NotANote => f.write_str("a note is a file whose name ends in .md"),
+            Refused::Empty => f.write_str(lang::assistants::no_path_was_given()),
+            Refused::Absolute => f.write_str(lang::assistants::paths_are_relative_to_the_notes()),
+            Refused::Steps => f.write_str(lang::assistants::a_path_may_not_contain_or()),
+            Refused::Hidden => f.write_str(lang::assistants::files_and_folders_whose_names_start()),
+            Refused::Outside => f.write_str(lang::assistants::that_path_leads_outside_the_notes()),
+            Refused::Private => f.write_str(lang::assistants::that_path_is_in_a_folder()),
+            Refused::NotANote => f.write_str(lang::assistants::a_note_is_a_file_whose()),
             Refused::WrongKind { wanted: Kind::Note } => {
-                f.write_str("that path is a folder, not a note")
+                f.write_str(lang::assistants::that_path_is_a_folder_not())
             }
             Refused::WrongKind {
                 wanted: Kind::Folder,
-            } => f.write_str("that path is a note, not a folder"),
-            Refused::Missing => f.write_str("nothing is at that path"),
-            Refused::Unreadable(detail) => write!(f, "that path could not be read: {detail}"),
+            } => f.write_str(lang::assistants::that_path_is_a_note_not()),
+            Refused::Missing => f.write_str(lang::assistants::nothing_is_at_that_path()),
+            Refused::Unreadable(detail) => write!(
+                f,
+                "{}",
+                lang::assistants::that_path_could_not_be_read(detail)
+            ),
         }
     }
 }
@@ -153,8 +148,8 @@ impl Guard {
     /// relative to it. One that is not a plain relative path names nothing and is left
     /// out; an absolute one inside the folder is taken as relative to it.
     pub fn new(root: &Path, private: &[PathBuf]) -> Result<Guard> {
-        let resolved =
-            std::fs::canonicalize(root).map_err(|source| Error::io("open", root, source))?;
+        let resolved = std::fs::canonicalize(root)
+            .map_err(|source| Error::io(lang::doing::to_open(), root, source))?;
         let private = private
             .iter()
             .filter_map(|folder| {

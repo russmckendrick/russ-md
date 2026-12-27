@@ -20,7 +20,7 @@ use gpui_kit::{
     px,
 };
 use russmd_core::attachment::shown;
-use russmd_core::{images, inline};
+use russmd_core::{images, inline, lang};
 
 use super::diagrams::diagram;
 use super::{InlineEditor, Kind, Part, floating};
@@ -407,7 +407,7 @@ impl InlineEditor {
         }
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Description")
+                .placeholder(lang::common::description())
                 .default_value(alt)
         });
         let subscription = cx.subscribe_in(
@@ -628,7 +628,7 @@ impl InlineEditor {
                 .child(
                     div().w(px(190.)).pl(px(8.)).pr(px(4.)).child(
                         Input::new(&about.input)
-                            .aria_label("Description")
+                            .aria_label(lang::common::description())
                             .appearance(false)
                             .bordered(false)
                             .px_0()
@@ -640,25 +640,31 @@ impl InlineEditor {
                 .child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(palette.hairline))
                 .when_some(file, |bar, path| {
                     bar.child(
-                        button("inline-picture-reveal", "Show in Finder")
+                        button("inline-picture-reveal", lang::common::show_in_finder())
                             .on_mouse_down(
                                 MouseButton::Left,
                                 act(Box::new(RevealInFinder { path })),
                             )
-                            .child("Show in Finder"),
+                            .child(lang::common::show_in_finder()),
                     )
                 })
                 .child(
-                    button("inline-picture-markdown", "Markdown")
-                        .tooltip(tip::plain("Edit its markdown"))
+                    button("inline-picture-markdown", lang::common::markdown())
+                        .tooltip(tip::plain(lang::inline::edit_its_markdown()))
                         .on_mouse_down(MouseButton::Left, act(Box::new(EditImageMarkdown)))
-                        .child("Markdown"),
+                        .child(lang::common::markdown()),
                 )
                 .child(
-                    button("inline-picture-remove", "Remove from the note")
-                        .tooltip(tip::with_key("Remove from the note", "backspace"))
-                        .on_mouse_down(MouseButton::Left, act(Box::new(Backspace)))
-                        .child(icon(Icon::Trash, 13., palette.secondary)),
+                    button(
+                        "inline-picture-remove",
+                        lang::common::remove_from_the_note(),
+                    )
+                    .tooltip(tip::with_key(
+                        lang::common::remove_from_the_note(),
+                        "backspace",
+                    ))
+                    .on_mouse_down(MouseButton::Left, act(Box::new(Backspace)))
+                    .child(icon(Icon::Trash, 13., palette.secondary)),
                 )
                 .into_any_element(),
         )

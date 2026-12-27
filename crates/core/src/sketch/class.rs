@@ -1,19 +1,20 @@
 //! Class diagrams: classes, what is in them, and how they are related.
 
+use crate::lang;
 use std::ops::Range;
 
 use super::text::{self, Cursor, Edits, Statement, statements};
 use super::{Choice, Choices, Edit, Item, Part, Reading, choice};
 
 const RELATIONS: &[Choice] = &[
-    choice("inherits", "Inheritance"),
-    choice("owns", "Composition"),
-    choice("has", "Aggregation"),
-    choice("arrow", "Association"),
-    choice("line", "Link"),
-    choice("needs", "Dependency"),
-    choice("realises", "Realisation"),
-    choice("dashed", "Dashed link"),
+    choice("inherits", lang::diagrams::inheritance()),
+    choice("owns", lang::diagrams::composition()),
+    choice("has", lang::diagrams::aggregation()),
+    choice("arrow", lang::diagrams::association()),
+    choice("line", lang::common::link()),
+    choice("needs", lang::diagrams::dependency()),
+    choice("realises", lang::diagrams::realisation()),
+    choice("dashed", lang::diagrams::dashed_link()),
 ];
 
 /// A line between two classes: what is at each end, and whether it is dashed.
@@ -501,7 +502,7 @@ impl Reading for Classes {
     fn choices(&self, part: Option<&Part>) -> Vec<Choices> {
         match part {
             None => vec![Choices {
-                title: "Direction",
+                title: lang::diagrams::direction(),
                 chosen: self
                     .direction
                     .as_ref()
@@ -512,7 +513,7 @@ impl Reading for Classes {
                 .related
                 .get(*ix)
                 .map(|related| Choices {
-                    title: "Line",
+                    title: lang::diagrams::line(),
                     chosen: related.relation.key(),
                     options: RELATIONS,
                 })
@@ -524,8 +525,11 @@ impl Reading for Classes {
 
     fn additions(&self, part: Option<&Part>) -> Vec<Choice> {
         match part {
-            None => vec![choice("class", "Class")],
-            Some(Part::Node(_)) => vec![choice("class", "Class"), choice("note", "Note")],
+            None => vec![choice("class", lang::diagrams::class())],
+            Some(Part::Node(_)) => vec![
+                choice("class", lang::diagrams::class()),
+                choice("note", lang::common::note_label()),
+            ],
             Some(_) => Vec::new(),
         }
     }

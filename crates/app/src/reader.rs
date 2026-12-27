@@ -19,6 +19,7 @@
 //!
 //! The workspace owns the view's state and what a click does; see `workspace/reading.rs`.
 
+use russmd_core::lang;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -159,7 +160,13 @@ pub fn code_bar(lang: Option<SharedString>, code: SharedString, edit: EditCode, 
         )
         .child(copy_button(code, cx))
         .child(
-            bar_button("edit-code", "Edit code", "Edit", palette).on_click(move |_, window, cx| {
+            bar_button(
+                "edit-code",
+                lang::reading::edit_code(),
+                lang::common::edit(),
+                palette,
+            )
+            .on_click(move |_, window, cx| {
                 window.dispatch_action(Box::new(edit.clone()), cx);
             }),
         )
@@ -242,12 +249,20 @@ fn copy_button(code: SharedString, cx: &App) -> Stateful<Div> {
     let copied = cx
         .try_global::<Copied>()
         .is_some_and(|copied| copied.0.as_ref() == Some(&code));
-    let label = if copied { "Copied" } else { "Copy" };
-    bar_button("copy-code", "Copy code", label, Palette::global(cx)).on_click(
-        move |_, window, cx| {
-            window.dispatch_action(Box::new(CopyCode { code: code.clone() }), cx);
-        },
+    let label = if copied {
+        lang::common::copied()
+    } else {
+        lang::common::copy()
+    };
+    bar_button(
+        "copy-code",
+        lang::reading::copy_code(),
+        label,
+        Palette::global(cx),
     )
+    .on_click(move |_, window, cx| {
+        window.dispatch_action(Box::new(CopyCode { code: code.clone() }), cx);
+    })
 }
 
 /// A button in a code block's title bar.
@@ -285,7 +300,7 @@ fn save_button(id: impl Into<ElementId>, group: &SharedString, palette: &Palette
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label("Save")
+        .aria_label(lang::common::save())
         .absolute()
         .top(px(CORNER_INSET))
         .right(px(CORNER_INSET))
@@ -306,7 +321,7 @@ fn save_button(id: impl Into<ElementId>, group: &SharedString, palette: &Palette
                 .text_color(palette.secondary)
                 .cursor_pointer()
                 .hover(move |button| button.bg(hover).text_color(fg))
-                .child("Save"),
+                .child(lang::common::save()),
         )
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
@@ -520,7 +535,9 @@ impl Painter {
     pub fn draw(&self, source: &str) -> Arc<russmd_core::diagram::Drawn> {
         match &self.theme {
             Some(theme) => self.cache.get(source, theme),
-            None => Arc::new(Err("Diagrams cannot be drawn in this theme".to_owned())),
+            None => Arc::new(Err(
+                lang::reading::diagrams_cannot_be_drawn_in_this().to_owned()
+            )),
         }
     }
 }
@@ -679,11 +696,11 @@ impl MarkdownPlugin for DiagramPlugin {
                         div()
                             .id(("diagram", block.at))
                             .role(Role::Button)
-                            .aria_label("Diagram")
+                            .aria_label(lang::common::diagram())
                             .aria_description(if editing {
-                                "Selects the diagram"
+                                lang::reading::selects_the_diagram()
                             } else {
-                                "Shows the diagram larger"
+                                lang::reading::shows_the_diagram_larger()
                             })
                             .group(group.clone())
                             .relative()
@@ -707,7 +724,7 @@ impl MarkdownPlugin for DiagramPlugin {
                                     })
                                     .child(
                                         save_button(("save-diagram", block.at), &group, palette)
-                                            .aria_label("Save diagram")
+                                            .aria_label(lang::common::save_diagram())
                                             .on_click(move |_, window, cx| {
                                                 cx.stop_propagation();
                                                 window.dispatch_action(
@@ -1054,7 +1071,7 @@ impl MarkdownPlugin for ImagePlugin {
                 .children(ring)
                 .child(
                     save_button(("save-image", block.at), &group, palette)
-                        .aria_label("Save image")
+                        .aria_label(lang::reading::save_image())
                         .on_click(move |_, window, cx| {
                             window.dispatch_action(
                                 Box::new(SaveImage {
@@ -1081,10 +1098,9 @@ fn file_image(path: PathBuf) -> ImageSource {
     }
     ImageSource::Custom(Arc::new(move |window, cx| {
         let look = window.use_asset::<Looks>(&path, cx)?;
-        Some(
-            look.and_then(|look| look.picture)
-                .ok_or_else(|| ImageCacheError::Asset("macOS cannot read this image".into())),
-        )
+        Some(look.and_then(|look| look.picture).ok_or_else(|| {
+            ImageCacheError::Asset(lang::reading::macos_cannot_read_this_image().into())
+        }))
     }))
 }
 
@@ -1122,9 +1138,9 @@ fn file_card(
         |look| attachment::detail(&file, look.size, look.extent),
     );
     let label = if attachment::opens(&file) {
-        "Open"
+        lang::common::open()
     } else {
-        "Show in Finder"
+        lang::common::show_in_finder()
     };
     let open = move |whole_card: bool, window: &mut Window, cx: &mut App| {
         window.dispatch_action(
@@ -1219,7 +1235,7 @@ fn clip_card(
         file_icon(attachment::Sort::Video),
         name,
         clip.detail.clone().into(),
-        "Open",
+        lang::common::open(),
         open,
         Some(keep),
         palette,
@@ -1361,14 +1377,9 @@ fn page_card(
                                 .text_color(palette.muted)
                                 .child(detail),
                         )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_none()
-                                .gap(px(6.))
-                                .child(keep)
-                                .child(card_button(block.at, "Open", &name, press, palette)),
-                        ),
+                        .child(div().flex().flex_none().gap(px(6.)).child(keep).child(
+                            card_button(block.at, lang::common::open(), &name, press, palette),
+                        )),
                 ),
         )
         .into_any_element()
@@ -1495,9 +1506,9 @@ fn keep_button(
 ) -> AnyElement {
     let kept = Kept::at(&clip.address, cx);
     let label = if kept.is_some() {
-        "In Links"
+        lang::reading::in_links()
     } else {
-        "Save to Links"
+        lang::common::save_to_links()
     };
     let action: Box<dyn gpui_kit::Action> = match &kept {
         Some(link) => Box::new(ShowKeptLink { link: link.clone() }),
@@ -2498,7 +2509,7 @@ pub fn image_with(
         }
         ImageTarget::Remote | ImageTarget::Other => ImageSource::Custom(Arc::new(|_, _| {
             Some(Err(ImageCacheError::Asset(
-                "this image is not a file in the notes folder".into(),
+                lang::reading::this_image_is_not_a_file().into(),
             )))
         })),
     }

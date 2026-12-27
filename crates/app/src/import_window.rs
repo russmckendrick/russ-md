@@ -7,6 +7,7 @@
 //! and `core::bookmarks`, off the main thread. An import that has started is finished even
 //! if the window is closed.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -28,7 +29,7 @@ use crate::actions::{
 };
 use crate::main_window;
 use crate::session::Session;
-use crate::settings_window::{button, caption, counted, setting_row};
+use crate::settings_window::{button, caption, setting_row};
 use crate::theme::{self, Palette, SANS};
 
 /// The key context of the window, for the keys that belong to it alone.
@@ -54,15 +55,15 @@ pub enum From {
 impl From {
     fn title(self) -> &'static str {
         match self {
-            From::Bear => "Import from Bear",
-            From::Links => "Import Links",
+            From::Bear => lang::importing::import_from_bear(),
+            From::Links => lang::importing::import_links(),
         }
     }
 
     fn counted(self, count: usize) -> String {
         match self {
-            From::Bear => counted(count, "note", "notes"),
-            From::Links => counted(count, "link", "links"),
+            From::Bear => lang::common::notes(count),
+            From::Links => lang::common::links(count),
         }
     }
 }
@@ -104,7 +105,7 @@ pub fn choose(from: From, cx: &mut App) {
         files: true,
         directories: from == From::Bear,
         multiple: from == From::Bear,
-        prompt: Some("Choose".into()),
+        prompt: Some(lang::importing::choose().into()),
     });
     cx.spawn(async move |cx| {
         if let Ok(Ok(Some(paths))) = chosen.await
@@ -218,7 +219,7 @@ impl ImportView {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            several => counted(several.len(), "item", "items"),
+            several => lang::importing::items(several.len()),
         };
         let session = Session::global(cx);
         let root = session
@@ -397,7 +398,7 @@ impl ImportView {
         let another = || {
             action(
                 "choose-another",
-                "Choose Another…",
+                lang::importing::choose_another(),
                 Some(match self.from {
                     From::Bear => Box::new(ImportFromBear) as Box<dyn Action>,
                     From::Links => Box::new(ImportLinks),
@@ -406,21 +407,29 @@ impl ImportView {
         };
         match &self.state {
             State::Reading => (
-                page("Reading…".into(), self.source.clone(), palette),
-                vec![cancel("Cancel")],
+                page(
+                    lang::importing::reading().into(),
+                    self.source.clone(),
+                    palette,
+                ),
+                vec![cancel(lang::common::cancel())],
             ),
             State::Failed(problem) => (
-                page("Nothing was imported".into(), problem.clone(), palette),
-                vec![another(), cancel("Close")],
+                page(
+                    lang::importing::nothing_was_imported().into(),
+                    problem.clone(),
+                    palette,
+                ),
+                vec![another(), cancel(lang::common::close())],
             ),
             State::Ready(Found::Links { bookmarks, saved }) => {
                 let amount = bookmarks.amount(saved, self.collections);
-                let with = listed(&[
-                    (amount.collections, "collection", "collections"),
-                    (amount.tags, "tag", "tags"),
+                let with = listed([
+                    (amount.collections, lang::importing::collections),
+                    (amount.tags, lang::importing::tags),
                 ]);
                 let about = match with {
-                    Some(with) => format!("{}, with {with}", self.source),
+                    Some(with) => lang::importing::source_with(&self.source, &with),
                     None => self.source.to_string(),
                 };
                 let mut page = page(
@@ -431,10 +440,12 @@ impl ImportView {
                 if bookmarks.has_folders() {
                     page = page.child(card(
                         div().child(setting_row(
-                            "Make collections from folders",
-                            "Without it every link goes in one place, for you to sort",
+                            lang::importing::make_collections_from_folders(),
+                            lang::importing::without_it_every_link_goes_in(),
                             Switch::new("import-collections")
-                                .accessibility_label("Make collections from folders")
+                                .accessibility_label(
+                                    lang::importing::make_collections_from_folders(),
+                                )
                                 .checked(self.collections)
                                 .color(palette.secondary)
                                 .on_click(|on, window, cx| {
@@ -448,49 +459,43 @@ impl ImportView {
                     ));
                 }
                 page = page.child(caption(
-                    format!(
-                        "Each link is a file in {}. No site is asked for anything, so they come \
-                         without pictures. Fetch Again in a link’s details brings its own.",
-                        self.folder
-                    ),
+                    lang::importing::each_link_is_a_file_in(&self.folder),
                     palette,
                 ));
-                let mut lines = Vec::new();
-                for (count, why) in [
-                    (amount.saved, " saved already"),
-                    (amount.twice, " in the file more than once"),
-                    (bookmarks.not_web, " not on the web, such as a script"),
-                ] {
-                    if count > 0 {
-                        lines.push(format!("{}{why}", self.from.counted(count)));
-                    }
-                }
+                let lines = told([
+                    (amount.saved, lang::importing::links_saved_already),
+                    (amount.twice, lang::importing::links_in_the_file_twice),
+                    (bookmarks.not_web, lang::importing::links_not_on_the_web),
+                ]);
                 if !lines.is_empty() {
-                    page = page.child(sentences("Left out", lines, palette));
+                    page = page.child(sentences(lang::importing::left_out(), lines, palette));
                 }
                 let start = (amount.links > 0).then(|| Box::new(StartImport) as Box<dyn Action>);
                 (
                     page,
-                    vec![cancel("Cancel"), action("import", "Import", start)],
+                    vec![
+                        cancel(lang::common::cancel()),
+                        action("import", lang::importing::import(), start),
+                    ],
                 )
             }
             State::Ready(Found::Bear(export)) => {
                 let amount = export.amount(self.choices);
-                let title = counted(amount.notes, "note", "notes");
-                let with = listed(&[
-                    (amount.images, "image", "images"),
-                    (amount.files, "other file", "other files"),
-                    (amount.tags, "tag", "tags"),
+                let title = lang::common::notes(amount.notes);
+                let with = listed([
+                    (amount.images, lang::importing::images),
+                    (amount.files, lang::importing::other_files),
+                    (amount.tags, lang::importing::tags),
                 ]);
                 let about = match with {
-                    Some(with) => format!("{}, with {with}", self.source),
+                    Some(with) => lang::importing::source_with(&self.source, &with),
                     None => self.source.to_string(),
                 };
                 let mut rows = div().flex().flex_col().gap(px(14.)).child(setting_row(
-                    "Make folders from tags",
-                    "A note goes in a folder named after its first tag. The tags stay in the note",
+                    lang::importing::make_folders_from_tags(),
+                    lang::importing::a_note_goes_in_a_folder(),
                     Switch::new("import-tag-folders")
-                        .accessibility_label("Make folders from tags")
+                        .accessibility_label(lang::importing::make_folders_from_tags())
                         .checked(self.choices.tag_folders)
                         .color(palette.secondary)
                         .on_click(|on, window, cx| {
@@ -500,10 +505,10 @@ impl ImportView {
                 ));
                 if export.archived() > 0 {
                     rows = rows.child(setting_row(
-                        "Bring archived notes",
-                        "They go in a folder of their own, called Archive",
+                        lang::importing::bring_archived_notes(),
+                        lang::importing::they_go_in_a_folder_of(),
                         Switch::new("import-archived")
-                            .accessibility_label("Bring archived notes")
+                            .accessibility_label(lang::importing::bring_archived_notes())
                             .checked(self.choices.archived)
                             .color(palette.secondary)
                             .on_click(|on, window, cx| {
@@ -515,10 +520,7 @@ impl ImportView {
                 let mut page = page(title.into(), about.into(), palette)
                     .child(card(rows, palette))
                     .child(caption(
-                        format!(
-                            "The notes go in a new folder called {}. Nothing already in your notes is changed.",
-                            self.folder
-                        ),
+                        lang::importing::the_notes_go_in_a_new(&self.folder),
                         palette,
                     ));
                 if let Some(left_out) = left_out(export.left_out(), palette) {
@@ -528,13 +530,16 @@ impl ImportView {
                     (amount.notes > 0).then(|| Box::new(StartImport) as Box<dyn Action>);
                 (
                     page,
-                    vec![cancel("Cancel"), action("import", "Import", start)],
+                    vec![
+                        cancel(lang::common::cancel()),
+                        action("import", lang::importing::import(), start),
+                    ],
                 )
             }
             State::Importing { written, of } => (
                 page(
-                    "Importing…".into(),
-                    format!("{written} of {}", self.from.counted(*of)).into(),
+                    lang::importing::importing().into(),
+                    lang::importing::written_of(self.from.counted(*of), written).into(),
                     palette,
                 )
                 .child(progress(*written, *of, palette)),
@@ -542,44 +547,60 @@ impl ImportView {
             ),
             State::Done(Done::Links(done)) => {
                 let place = match done.collections {
-                    0 => format!("In {}", self.folder),
-                    count => format!("In {}", counted(count, "collection", "collections")),
+                    0 => lang::importing::in_a_folder(&self.folder),
+                    count => lang::importing::in_collections(lang::importing::collections(count)),
                 };
                 let mut page = page(
-                    format!("{} imported", self.from.counted(done.links)).into(),
+                    lang::importing::imported(self.from.counted(done.links)).into(),
                     place.into(),
                     palette,
                 );
                 if !done.problems.is_empty() {
-                    page = page.child(sentences("Not imported", problems(&done.problems), palette));
+                    page = page.child(sentences(
+                        lang::importing::not_imported(),
+                        problems(&done.problems),
+                        palette,
+                    ));
                 }
                 (
                     page,
                     vec![
-                        action("show-links", "Show Links", Some(Box::new(ShowImported))),
-                        cancel("Done"),
+                        action(
+                            "show-links",
+                            lang::common::show_links(),
+                            Some(Box::new(ShowImported)),
+                        ),
+                        cancel(lang::common::done()),
                     ],
                 )
             }
             State::Done(Done::Bear(done)) => {
                 let with = if done.files > 0 {
-                    format!(", with {}", counted(done.files, "file", "files"))
+                    lang::importing::with(lang::common::files(done.files))
                 } else {
                     String::new()
                 };
                 let mut page = page(
-                    format!("{} imported", counted(done.notes, "note", "notes")).into(),
-                    format!("In the folder {}{with}", done.folder.display()).into(),
+                    lang::importing::imported(lang::common::notes(done.notes)).into(),
+                    lang::importing::in_the_folder(done.folder.display(), &with).into(),
                     palette,
                 );
                 if !done.problems.is_empty() {
-                    page = page.child(sentences("Not imported", problems(&done.problems), palette));
+                    page = page.child(sentences(
+                        lang::importing::not_imported(),
+                        problems(&done.problems),
+                        palette,
+                    ));
                 }
                 (
                     page,
                     vec![
-                        action("show-notes", "Show Notes", Some(Box::new(ShowImported))),
-                        cancel("Done"),
+                        action(
+                            "show-notes",
+                            lang::importing::show_notes(),
+                            Some(Box::new(ShowImported)),
+                        ),
+                        cancel(lang::common::done()),
                     ],
                 )
             }
@@ -685,7 +706,7 @@ fn progress(written: usize, of: usize, palette: &Palette) -> impl IntoElement {
     div()
         .id("import-progress")
         .role(Role::ProgressIndicator)
-        .aria_label("Imported so far")
+        .aria_label(lang::importing::imported_so_far())
         .w_full()
         .h(px(6.))
         .rounded(px(3.))
@@ -701,36 +722,23 @@ fn progress(written: usize, of: usize, palette: &Palette) -> impl IntoElement {
 
 /// What is in the export and will not be brought. `None` when that is nothing.
 fn left_out(left_out: &LeftOut, palette: &Palette) -> Option<Div> {
-    let mut lines = Vec::new();
-    let mut count = |count: usize, one: &str, many: &str, why: &str| {
-        if count > 0 {
-            lines.push(format!("{}{why}", counted(count, one, many)));
-        }
-    };
-    count(left_out.trashed, "note", "notes", " in Bear’s trash");
-    count(
-        left_out.locked,
-        "locked note",
-        "locked notes",
-        ", which Bear keeps encrypted",
-    );
-    count(left_out.empty, "empty note", "empty notes", "");
-    count(left_out.unused, "file", "files", " that no note shows");
-    count(
-        left_out.missing,
-        "image or file",
-        "images or files",
-        " that a note shows but the export does not have",
-    );
+    let said: [(usize, lang::Counted); 5] = [
+        (left_out.trashed, lang::importing::notes_in_bears_trash),
+        (left_out.locked, lang::importing::locked_notes),
+        (left_out.empty, lang::importing::empty_notes),
+        (left_out.unused, lang::importing::files_no_note_shows),
+        (left_out.missing, lang::importing::missing_files),
+    ];
+    let mut lines = told(said);
     lines.extend(problems(&left_out.problems));
-    (!lines.is_empty()).then(|| sentences("Left out", lines, palette))
+    (!lines.is_empty()).then(|| sentences(lang::importing::left_out(), lines, palette))
 }
 
 /// What went wrong, with a long list cut short and the rest counted.
 fn problems(all: &[String]) -> Vec<String> {
     let mut lines: Vec<String> = all.iter().take(MOST_PROBLEMS).cloned().collect();
     if all.len() > MOST_PROBLEMS {
-        lines.push(format!("And {} more", all.len() - MOST_PROBLEMS));
+        lines.push(lang::importing::and_more(all.len() - MOST_PROBLEMS));
     }
     lines
 }
@@ -750,18 +758,23 @@ fn sentences(title: &'static str, lines: Vec<String>, palette: &Palette) -> Div 
         .children(lines.into_iter().map(|line| caption(line, palette)))
 }
 
+/// Each count in words, without those there are none of.
+fn told<const N: usize>(counts: [(usize, lang::Counted); N]) -> Vec<String> {
+    counts
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, said)| said(count))
+        .collect()
+}
+
 /// `3 images, 1 other file and 12 tags`, without those there are none of.
-fn listed(counts: &[(usize, &str, &str)]) -> Option<String> {
-    let mut parts: Vec<String> = counts
-        .iter()
-        .filter(|(count, _, _)| *count > 0)
-        .map(|(count, one, many)| counted(*count, one, many))
-        .collect();
+fn listed<const N: usize>(counts: [(usize, lang::Counted); N]) -> Option<String> {
+    let mut parts = told(counts);
     let last = parts.pop()?;
     Some(if parts.is_empty() {
         last
     } else {
-        format!("{} and {last}", parts.join(", "))
+        lang::common::and_the_last(&last, parts.join(", "))
     })
 }
 
@@ -772,10 +785,10 @@ mod tests {
     #[test]
     fn what_comes_with_the_notes_reads_as_a_sentence() {
         let list = |images, files, tags| {
-            listed(&[
-                (images, "image", "images"),
-                (files, "other file", "other files"),
-                (tags, "tag", "tags"),
+            listed([
+                (images, lang::importing::images),
+                (files, lang::importing::other_files),
+                (tags, lang::importing::tags),
             ])
         };
         assert_eq!(list(0, 0, 0), None);

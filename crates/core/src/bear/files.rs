@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use unicode_normalization::UnicodeNormalization;
 use zip::ZipArchive;
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The most files that are looked at, and the largest one that is read. Both are far past
 /// any real backup; they stop a damaged or hostile one from taking all of the memory.
@@ -52,16 +52,17 @@ impl Files {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let at = format!("{number}/{name}");
-            let metadata =
-                std::fs::metadata(path).map_err(|error| Error::io("read", path, error))?;
+            let metadata = std::fs::metadata(path)
+                .map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
             if metadata.is_dir() {
                 files.add_folder(path, &at, 0)?;
             } else if is_zip(&name) {
-                let file = File::open(path).map_err(|error| Error::io("read", path, error))?;
+                let file = File::open(path)
+                    .map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
                 files
                     .add_zip(file, &at, 0)
                     .map_err(|detail| Error::Format {
-                        what: "the Bear backup",
+                        what: lang::importing::the_bear_backup(),
                         path: path.clone(),
                         detail,
                     })?;
@@ -84,11 +85,11 @@ impl Files {
     }
 
     fn add_folder(&mut self, folder: &Path, at: &str, depth: usize) -> Result<()> {
-        let entries =
-            std::fs::read_dir(folder).map_err(|error| Error::io("list", folder, error))?;
+        let entries = std::fs::read_dir(folder)
+            .map_err(|error| Error::io(lang::doing::to_list(), folder, error))?;
         let attached = in_a_note(at) || folder.with_added_extension("md").is_file();
         for entry in entries {
-            let entry = entry.map_err(|error| Error::io("list", folder, error))?;
+            let entry = entry.map_err(|error| Error::io(lang::doing::to_list(), folder, error))?;
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
             // A symbolic link is neither a file nor a folder here, and is not followed.
@@ -112,7 +113,7 @@ impl Files {
                         .and_then(|file| self.add_zip(file, &inside, 0));
                     if let Err(detail) = opened {
                         self.problems
-                            .push(format!("“{name}” was not read: {detail}"));
+                            .push(lang::importing::was_not_read(&detail, &name));
                     }
                 } else {
                     self.insert(inside, At::Disk(path));
@@ -136,7 +137,7 @@ impl Files {
         for (index, name) in names.into_iter().enumerate() {
             let Some(name) = name else {
                 self.problems
-                    .push("A file in the backup has a name that cannot be read".into());
+                    .push(lang::importing::a_file_in_the_backup_has().into());
                 continue;
             };
             // Nothing is ever written under a name from the zip as it stands, but one that
@@ -160,7 +161,7 @@ impl Files {
                     .and_then(|file| self.add_zip(file, &inside, depth + 1));
                 if let Err(detail) = opened {
                     self.problems
-                        .push(format!("“{name}” was not read: {detail}"));
+                        .push(lang::importing::was_not_read(&detail, &name));
                 }
             } else {
                 self.insert(
@@ -242,10 +243,10 @@ impl Files {
                     .map_err(|error| error.to_string())?;
                 read(&mut entry, &mut bytes)?;
             }
-            None => return Err("it is not there".into()),
+            None => return Err(lang::importing::it_is_not_there().into()),
         }
         if bytes.len() as u64 > LARGEST_FILE {
-            return Err("it is larger than 1 GB".into());
+            return Err(lang::importing::it_is_larger_than_1_gb().into());
         }
         Ok(bytes)
     }

@@ -30,7 +30,7 @@ use sha2::{Digest, Sha256};
 
 use crate::attachment::{self, Shown};
 use crate::index::{self, Index};
-use crate::{Error, Result, cloud, images, links};
+use crate::{Error, Result, cloud, images, lang, links};
 
 #[cfg(target_os = "macos")]
 pub mod system;
@@ -529,7 +529,7 @@ impl Store {
             .map_err(std::io::Error::from)
             .and_then(|()| packed.flush())
             .and_then(|()| packed.finish())
-            .map_err(|source| Error::io("write", &path, source))
+            .map_err(|source| Error::io(lang::doing::to_write(), &path, source))
             .and_then(|packed| {
                 crate::fs::write_atomic(&path, &packed)?;
                 Ok(packed.len() as u64)
@@ -574,18 +574,18 @@ impl Store {
         let kept = match fs::read_dir(&self.dir) {
             Ok(kept) => kept,
             Err(source) if source.kind() == ErrorKind::NotFound => return Ok(()),
-            Err(source) => return Err(Error::io("list", &self.dir, source)),
+            Err(source) => return Err(Error::io(lang::doing::to_list(), &self.dir, source)),
         };
         for file in kept {
             let path = file
-                .map_err(|source| Error::io("list", &self.dir, source))?
+                .map_err(|source| Error::io(lang::doing::to_list(), &self.dir, source))?
                 .path();
             if places.contains(&path) {
                 continue;
             }
             match fs::remove_file(&path) {
                 Err(source) if source.kind() != ErrorKind::NotFound => {
-                    return Err(Error::io("delete", &path, source));
+                    return Err(Error::io(lang::doing::to_delete(), &path, source));
                 }
                 _ => {}
             }
@@ -605,7 +605,7 @@ pub fn clear(caches: &Path) -> Result<()> {
     let dir = caches.join(FOLDER);
     match fs::remove_dir_all(&dir) {
         Err(source) if source.kind() != ErrorKind::NotFound => {
-            Err(Error::io("delete", &dir, source))
+            Err(Error::io(lang::doing::to_delete(), &dir, source))
         }
         _ => Ok(()),
     }
@@ -647,7 +647,7 @@ fn make_private(dir: &Path) -> Result<()> {
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder
         .create(dir)
-        .map_err(|source| Error::io("create the folder", dir, source))
+        .map_err(|source| Error::io(lang::doing::to_create_the_folder(), dir, source))
 }
 
 fn hex(bytes: &[u8]) -> String {

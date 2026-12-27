@@ -42,7 +42,9 @@ use crate::dates::{Date, LocalTime};
 use crate::library::SavedLink;
 use crate::retag::{NotExactly, Retag};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, article, fs, images, library, links, note, page, passage, tags, text};
+use crate::{
+    Error, Result, article, fs, images, lang, library, links, note, page, passage, tags, text,
+};
 
 /// The folder links are kept in, unless Settings names another.
 pub const LINKS_FOLDER: &str = "Links";
@@ -711,13 +713,13 @@ pub fn address(typed: &str) -> Result<String> {
         let name = host.split(':').next().unwrap_or_default();
         if !name.contains('.') || name.starts_with('.') || name.ends_with('.') || name.contains('@')
         {
-            return Err(refuse("it is not a web address"));
+            return Err(refuse(lang::links::it_is_not_a_web_address()));
         }
         format!("https://{typed}")
     };
     let whole = crate::fetch::address(&whole)?;
     if whole.contains(char::is_control) || page::host(&whole).is_none() {
-        return Err(refuse("it is not a web address"));
+        return Err(refuse(lang::links::it_is_not_a_web_address()));
     }
     Ok(whole)
 }
@@ -814,9 +816,9 @@ impl SortBy {
 
     pub fn label(self) -> &'static str {
         match self {
-            SortBy::Saved => "Date Saved",
-            SortBy::Title => "Title",
-            SortBy::Site => "Site",
+            SortBy::Saved => lang::links::date_saved(),
+            SortBy::Title => lang::common::title(),
+            SortBy::Site => lang::links::site(),
         }
     }
 
@@ -954,7 +956,8 @@ pub fn already<'a>(links: &'a [SavedLink], address: &str) -> Option<&'a SavedLin
 /// returns its path inside the notes folder. It is called "New Collection", to be named.
 pub fn new_collection(root: &Path, parent: &Path) -> Result<PathBuf> {
     let dir = vault::resolve(root, parent)?;
-    std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
     vault::create_folder_called(root, parent, "New Collection")
 }
 
@@ -1025,7 +1028,8 @@ pub fn create(root: &Path, folder: &Path, new: &New, when: LocalTime) -> Result<
         .unwrap_or_else(|| stand_in(&new.address));
     let stem = note::file_stem(&title).unwrap_or_else(|| "Link".to_owned());
     let dir = vault::resolve(root, folder)?;
-    std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
     let mut number = 1u32;
     loop {
         let name = match number {

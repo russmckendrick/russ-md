@@ -6,6 +6,7 @@
 //! The slash and what is typed after it are taken out again in the same change that puts
 //! the thing in, so undo takes back one step. Nothing here touches the disk or an editor.
 
+use crate::lang;
 use std::ops::Range;
 
 use crate::callout::{self, Callout};
@@ -82,23 +83,23 @@ impl Insertion {
     /// more ends in an ellipsis.
     pub fn name(self) -> String {
         match self {
-            Insertion::Heading(level) => format!("Heading {level}"),
-            Insertion::BulletedList => "Bulleted List".into(),
-            Insertion::NumberedList => "Numbered List".into(),
-            Insertion::Task => "Todo".into(),
-            Insertion::Quotation => "Quotation".into(),
-            Insertion::Table => "Table".into(),
-            Insertion::File => "Image or File…".into(),
-            Insertion::ImageAddress => "Image from Address…".into(),
-            Insertion::NoteLink => "Link to Note…".into(),
-            Insertion::Callout(callout) => format!("{} Callout", callout.label()),
+            Insertion::Heading(level) => lang::inserting::heading(level),
+            Insertion::BulletedList => lang::inserting::bulleted_list().into(),
+            Insertion::NumberedList => lang::inserting::numbered_list().into(),
+            Insertion::Task => lang::common::todo().into(),
+            Insertion::Quotation => lang::inserting::quotation().into(),
+            Insertion::Table => lang::common::table().into(),
+            Insertion::File => lang::inserting::image_or_file().into(),
+            Insertion::ImageAddress => lang::inserting::image_from_address().into(),
+            Insertion::NoteLink => lang::inserting::link_to_note().into(),
+            Insertion::Callout(callout) => lang::inserting::callout(callout.label()),
             Insertion::Diagram(family) => family.name().into(),
-            Insertion::CodeBlock => "Code Block".into(),
-            Insertion::Formula => "Formula".into(),
-            Insertion::Divider => "Divider".into(),
-            Insertion::Day => "Day".into(),
-            Insertion::Date => "Date".into(),
-            Insertion::Time => "Time".into(),
+            Insertion::CodeBlock => lang::inserting::code_block().into(),
+            Insertion::Formula => lang::inserting::formula().into(),
+            Insertion::Divider => lang::inserting::divider().into(),
+            Insertion::Day => lang::inserting::day().into(),
+            Insertion::Date => lang::inserting::date().into(),
+            Insertion::Time => lang::inserting::time().into(),
         }
     }
 

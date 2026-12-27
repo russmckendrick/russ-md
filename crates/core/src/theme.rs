@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::colour::{Rgb, Rgba};
 use crate::terrain::{COLOURS, Inks};
 use crate::theme_file::{self, ThemeFile};
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// Whether a theme is light or dark. A few derived colours depend on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,13 +53,13 @@ impl Accent {
     /// The name shown to the user.
     pub fn label(self) -> &'static str {
         match self {
-            Accent::InkBlue => "Ink blue",
-            Accent::Petrol => "Petrol",
-            Accent::Forest => "Forest",
-            Accent::Ochre => "Ochre",
-            Accent::Plum => "Plum",
-            Accent::Graphite => "Graphite",
-            Accent::Red => "Red",
+            Accent::InkBlue => lang::themes::ink_blue(),
+            Accent::Petrol => lang::themes::petrol(),
+            Accent::Forest => lang::themes::forest(),
+            Accent::Ochre => lang::themes::ochre(),
+            Accent::Plum => lang::themes::plum(),
+            Accent::Graphite => lang::themes::graphite(),
+            Accent::Red => lang::themes::red(),
         }
     }
 
@@ -289,7 +289,8 @@ A file that cannot be used is named in Settings with the reason.
 /// is the only thing the app ever writes into the themes folder.
 pub fn ensure_themes_folder(data_dir: &Path) -> Result<PathBuf> {
     let folder = themes_folder(data_dir);
-    fs::create_dir_all(&folder).map_err(|error| Error::io("create", &folder, error))?;
+    fs::create_dir_all(&folder)
+        .map_err(|error| Error::io(lang::doing::to_create(), &folder, error))?;
     let readme = folder.join(README_NAME);
     if !readme.exists() {
         crate::fs::write_atomic(&readme, README.as_bytes())?;
@@ -402,7 +403,7 @@ impl Themes {
             Err(error) => {
                 themes.problems.push(ThemeProblem {
                     file: folder.display().to_string(),
-                    reason: format!("The themes folder could not be read: {error}"),
+                    reason: lang::themes::the_themes_folder_could_not_be(&error),
                 });
                 Vec::new()
             }
@@ -413,7 +414,7 @@ impl Themes {
             if themes.added().count() >= MAX_ADDED {
                 themes.problems.push(ThemeProblem {
                     file,
-                    reason: format!("Only the first {MAX_ADDED} theme files are read"),
+                    reason: lang::themes::only_the_first_theme_files_are(MAX_ADDED),
                 });
                 break;
             }
@@ -432,7 +433,7 @@ impl Themes {
             .and_then(|stem| stem.to_str())
             .map(str::trim)
             .filter(|stem| !stem.is_empty())
-            .ok_or("The file's name cannot be used as a theme's name")?;
+            .ok_or(lang::themes::the_files_name_cannot_be_used())?;
         let canonical = id.to_ascii_lowercase();
         if let Some(taken) = self
             .entries
@@ -440,20 +441,18 @@ impl Themes {
             .find(|entry| entry.info.id.eq_ignore_ascii_case(current_id(&canonical)))
         {
             return Err(match taken.info.origin {
-                Origin::Added => format!("Another file is already the theme “{id}”"),
-                _ => {
-                    format!("Russ.MD already has a theme called “{id}”. Give the file another name")
-                }
+                Origin::Added => lang::themes::another_file_is_already_the_theme(id),
+                _ => lang::themes::russ_md_already_has_a_theme(id),
             });
         }
         let size = fs::metadata(path)
-            .map_err(|error| format!("The file could not be read: {error}"))?
+            .map_err(|error| lang::themes::the_file_could_not_be_read(&error))?
             .len();
         if size > MAX_FILE_BYTES {
-            return Err("The file is too large to be a theme".to_owned());
+            return Err(lang::themes::the_file_is_too_large_to().to_owned());
         }
         let text = fs::read_to_string(path)
-            .map_err(|error| format!("The file could not be read: {error}"))?;
+            .map_err(|error| lang::themes::the_file_could_not_be_read(&error))?;
         Ok(entry(id, theme_file::parse(id, &text)?, Origin::Added))
     }
 

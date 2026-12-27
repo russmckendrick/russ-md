@@ -7,6 +7,7 @@
 //! 25 seconds when it was measured, while macOS gets the model for [`Level::Accurate`]
 //! ready; the next run of the same build has it. [`Level::Fast`] has no such wait.
 
+use crate::lang;
 use std::path::Path;
 
 use objc2::AnyThread as _;
@@ -85,7 +86,7 @@ impl System {
     #[allow(unsafe_code)]
     fn pdf(&self, path: &Path, go_on: &dyn Fn() -> bool) -> Answer {
         let Some(url) = NSURL::from_file_path(path) else {
-            return Answer::Failed("its path cannot be given to macOS".to_owned());
+            return Answer::Failed(lang::files::its_path_cannot_be_given_to().to_owned());
         };
         // SAFETY: the document is made, used and let go of on this thread alone.
         let Some(document) = (unsafe { PDFDocument::initWithURL(PDFDocument::alloc(), &url) })

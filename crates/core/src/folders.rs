@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::theme::Accent;
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "folders.json";
 /// The longest description, in characters.
@@ -145,10 +145,10 @@ impl Folders {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Folders::default()),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         serde_json::from_str(&text).map_err(|error| Error::Format {
-            what: "the file of folder icons and descriptions",
+            what: lang::problems::the_file_of_folder_icons_and(),
             path,
             detail: error.to_string(),
         })
@@ -157,10 +157,10 @@ impl Folders {
     /// Writes the file into `dir`, creating the folder if it is not there. The write is
     /// atomic.
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = Folders::file(dir);
         let mut text = serde_json::to_string_pretty(self).map_err(|error| Error::Format {
-            what: "the folder icons and descriptions",
+            what: lang::problems::the_folder_icons_and_descriptions(),
             path: path.clone(),
             detail: error.to_string(),
         })?;

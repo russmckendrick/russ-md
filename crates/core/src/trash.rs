@@ -5,7 +5,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// Moves the file or folder at `path` to the Trash. The system gives it another name
 /// there if one of that name is in the Trash already.
@@ -13,13 +13,19 @@ use crate::{Error, Result};
 pub fn move_to_trash(path: &Path) -> Result<()> {
     use objc2_foundation::{NSFileManager, NSURL};
 
-    let failed = |detail: String| Error::io("move to the Trash", path, io::Error::other(detail));
+    let failed = |detail: String| {
+        Error::io(
+            lang::doing::to_move_to_the_trash(),
+            path,
+            io::Error::other(detail),
+        )
+    };
     let url = if path.is_dir() {
         NSURL::from_directory_path(path)
     } else {
         NSURL::from_file_path(path)
     }
-    .ok_or_else(|| failed("the path cannot be given to the system".to_owned()))?;
+    .ok_or_else(|| failed(lang::common::the_path_cannot_be_given_to().to_owned()))?;
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, None)
         .map_err(|error| failed(error.localizedDescription().to_string()))
@@ -29,11 +35,11 @@ pub fn move_to_trash(path: &Path) -> Result<()> {
 #[cfg(not(target_os = "macos"))]
 pub fn move_to_trash(path: &Path) -> Result<()> {
     Err(Error::io(
-        "move to the Trash",
+        lang::doing::to_move_to_the_trash(),
         path,
         io::Error::new(
             io::ErrorKind::Unsupported,
-            "the Trash is only known on macOS",
+            lang::trash::the_trash_is_only_known_on(),
         ),
     ))
 }

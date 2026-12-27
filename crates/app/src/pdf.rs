@@ -20,6 +20,7 @@
 //! made and then asked how it is getting on, a few times a second, from a GPUI task on
 //! the main thread. It never blocks.
 
+use russmd_core::lang;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -94,7 +95,7 @@ impl Job {
                     };
                 } else if now.duration_since(*since) > LOAD_LIMIT {
                     self.finish(Progress::Failed(
-                        "The page took too long to lay out".to_owned(),
+                        lang::exporting::the_page_took_too_long_to().to_owned(),
                     ));
                 }
             }
@@ -111,10 +112,12 @@ impl Job {
                 // Cancelled in the panel. A printer that fails is macOS's to report.
                 Some(false) if self.on_paper => self.finish(Progress::Done),
                 Some(false) => self.finish(Progress::Failed(
-                    "macOS could not print the page to a file".to_owned(),
+                    lang::exporting::macos_could_not_print_the_page().to_owned(),
                 )),
                 None if !self.on_paper && now.duration_since(*since) > PRINT_LIMIT => {
-                    self.finish(Progress::Failed("Printing took too long".to_owned()));
+                    self.finish(Progress::Failed(
+                        lang::exporting::printing_took_too_long().to_owned(),
+                    ));
                 }
                 None => {}
             },
@@ -148,6 +151,7 @@ mod native {
         NSCopying, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString, NSURL,
     };
     use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+    use russmd_core::lang;
 
     struct Ivars {
         /// Whether the printing has ended, and whether it worked.
@@ -202,17 +206,17 @@ mod native {
     impl Printer {
         pub(super) fn new(html: &str, to: Option<&Path>, margin: f64) -> Result<Self, String> {
             let mtm = MainThreadMarker::new()
-                .ok_or_else(|| "A PDF can only be made from the main thread".to_owned())?;
-            let url = match to {
-                Some(to) if !to.is_absolute() => {
-                    return Err("The PDF needs a full path to be written to".to_owned());
-                }
-                Some(to) => Some(
-                    NSURL::from_file_path(to)
-                        .ok_or_else(|| "The PDF's path cannot be given to the system".to_owned())?,
-                ),
-                None => None,
-            };
+                .ok_or_else(|| lang::exporting::a_pdf_can_only_be_made().to_owned())?;
+            let url =
+                match to {
+                    Some(to) if !to.is_absolute() => {
+                        return Err(lang::exporting::the_pdf_needs_a_full_path().to_owned());
+                    }
+                    Some(to) => Some(NSURL::from_file_path(to).ok_or_else(|| {
+                        lang::exporting::the_pdfs_path_cannot_be_given().to_owned()
+                    })?),
+                    None => None,
+                };
 
             // The view's size on screen. Printing lays the page out again for the paper.
             let frame = NSRect::new(NSPoint::new(0., 0.), NSSize::new(640., 800.));
@@ -296,7 +300,7 @@ mod native {
                 let mtm = MainThreadMarker::from(&*self.window);
                 NSApplication::sharedApplication(mtm)
                     .mainWindow()
-                    .ok_or_else(|| "There is no window to ask in".to_owned())?
+                    .ok_or_else(|| lang::exporting::there_is_no_window_to_ask().to_owned())?
             } else {
                 self.window.clone()
             };

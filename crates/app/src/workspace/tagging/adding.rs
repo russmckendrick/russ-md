@@ -18,7 +18,7 @@ use gpui_kit::{
 use russmd_core::rank;
 use russmd_core::retag::Retag;
 use russmd_core::theme::Status;
-use russmd_core::{tags, vault};
+use russmd_core::{lang, tags, vault};
 
 use super::{in_a_row, named, trouble};
 use crate::actions::{
@@ -28,7 +28,7 @@ use crate::actions::{
 use crate::assets::Icon;
 use crate::menus::Entry;
 use crate::motion;
-use crate::settings_window::{button_labelled, counted};
+use crate::settings_window::button_labelled;
 use crate::theme::{Palette, SANS};
 use crate::workspace::filing::{Job, stem_of};
 use crate::workspace::{Workspace, icon};
@@ -97,7 +97,7 @@ impl Workspace {
             .collect();
         entries.push(Entry::Separator);
         entries.push(Entry::item(
-            "Add Tag…",
+            lang::common::add_tag(),
             AddTagTo {
                 notes: notes.to_vec(),
             },
@@ -128,7 +128,8 @@ impl Workspace {
             Some(open) => open.back_to,
             None => window.focused(cx),
         };
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Name of the tag"));
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(lang::tags::name_of_the_tag()));
         input.update(cx, |input, cx| input.focus(window, cx));
         let subscription = cx.subscribe_in(
             &input,
@@ -339,19 +340,15 @@ impl Workspace {
         };
         let mut said = Vec::new();
         if !left.is_empty() {
-            said.push(format!(
-                "{} could not be changed without changing more than the tag.",
-                names(left)
-            ));
+            said.push(lang::tags::could_not_be_changed_without_changing(names(
+                left,
+            )));
         }
         if !away.is_empty() {
-            let verb = if away.len() == 1 { "has" } else { "have" };
-            said.push(format!("{} {verb} not been downloaded.", names(away)));
+            said.push(lang::tags::not_been_downloaded(away.len(), names(away)));
         }
-        let title = format!(
-            "The tag was not changed in {}",
-            counted(left.len() + away.len(), "note", "notes")
-        );
+        let title =
+            lang::tags::the_tag_was_not_changed_in(lang::common::notes(left.len() + away.len()));
         self.call_out(Status::Warning, title, said.join(" "), None, cx);
     }
 
@@ -363,8 +360,8 @@ impl Workspace {
     ) -> Option<impl IntoElement + use<>> {
         let panel = self.add_tag.as_ref()?;
         let title = match panel.notes.as_slice() {
-            [_] => "Add a tag".to_owned(),
-            notes => format!("Add a tag to {} notes", notes.len()),
+            [_] => lang::common::add_a_tag().to_owned(),
+            notes => lang::tags::add_a_tag_to_notes(notes.len()),
         };
         let typed = named(&panel.input.read(cx).value()).to_owned();
         let tag = self.new_tag(cx);
@@ -373,7 +370,7 @@ impl Workspace {
             .is_some_and(|tag| self.tags.iter().any(|other| other.key == tags::key(tag)));
         let said = match &tag {
             _ if typed.is_empty() || known => None,
-            Some(tag) => Some(format!("#{tag} is a new tag")),
+            Some(tag) => Some(lang::tags::is_a_new_tag(tag)),
             None => trouble(&typed, "").map(str::to_owned),
         };
         let field = div()
@@ -391,7 +388,7 @@ impl Workspace {
             .child(
                 div().flex_1().min_w_0().text_color(palette.fg).child(
                     Input::new(&panel.input)
-                        .aria_label("Name of the tag")
+                        .aria_label(lang::tags::name_of_the_tag())
                         .appearance(false)
                         .bordered(false)
                         .px_0()
@@ -442,13 +439,13 @@ impl Workspace {
             .mt(px(14.))
             .child(button_labelled(
                 "add-tag-cancel",
-                "Cancel".into(),
+                lang::common::cancel().into(),
                 Some(Box::new(CloseAddTag)),
                 palette,
             ))
             .child(button_labelled(
                 "add-tag-save",
-                "Add".into(),
+                lang::common::add().into(),
                 tag.map(|_| Box::new(SaveNewTag) as _),
                 palette,
             ));

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::daily;
 use crate::vault;
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The instructions note's file name, in the assistant's folder.
 pub const INSTRUCTIONS: &str = "Instructions.md";
@@ -62,7 +62,8 @@ pub fn starting_instructions(folder: &str, daily: &str) -> String {
 pub fn ensure_instructions(root: &Path, folder: &str, daily: &str) -> Result<bool> {
     let path = vault::resolve(root, &instructions_rel(folder))?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| Error::io(lang::doing::to_create(), parent, error))?;
     }
     crate::fs::create_atomic(&path, starting_instructions(folder, daily).as_bytes())
 }

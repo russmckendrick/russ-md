@@ -24,7 +24,7 @@ use russmd_core::callout::Callout;
 use russmd_core::clip::{self, Clip};
 use russmd_core::library::{Folder, Library, SavedLink};
 use russmd_core::link::{self, New, Place};
-use russmd_core::{dates, page, vault};
+use russmd_core::{dates, lang, page, vault};
 
 use super::super::Workspace;
 use super::super::list_header::folder_name;
@@ -151,15 +151,15 @@ impl LinkBox {
     pub fn new(start: Start, shelf: Shelf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let address = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Paste an address")
+                .placeholder(lang::links::paste_an_address())
                 .default_value(start.address.clone())
         });
-        let tag = cx.new(|cx| InputState::new(window, cx).placeholder("Add a tag"));
+        let tag = cx.new(|cx| InputState::new(window, cx).placeholder(lang::common::add_a_tag()));
         let words = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder("Why you kept it")
+                .placeholder(lang::links::why_you_kept_it())
                 .default_value(start.words.clone())
         });
         let focus = cx.focus_handle();
@@ -453,7 +453,7 @@ impl LinkBox {
         });
         entries.push(Entry::Separator);
         entries.push(Entry::item(
-            "New Collection",
+            lang::links::new_collection(),
             SetNewLinkFolder { folder: None },
         ));
         menus::show(entries, window.mouse_position(), window, cx);
@@ -470,7 +470,9 @@ impl LinkBox {
         if let Some(folder) = &action.folder {
             self.folder = folder.clone();
         } else {
-            let name = cx.new(|cx| InputState::new(window, cx).placeholder("Name the collection"));
+            let name = cx.new(|cx| {
+                InputState::new(window, cx).placeholder(lang::links::name_the_collection())
+            });
             name.update(cx, |name, cx| name.focus(window, cx));
             self._subscriptions.push(cx.subscribe_in(
                 &name,
@@ -495,7 +497,7 @@ impl LinkBox {
         if folder != self.shelf.folder && folder.starts_with(&self.shelf.folder) {
             folder_name(folder)
         } else {
-            "Unsorted".into()
+            lang::links::unsorted().into()
         }
     }
 
@@ -546,14 +548,14 @@ impl LinkBox {
         let typed = self.address.read(cx).value().to_string();
         let known = self.known(&typed, cx);
         let (save, ready) = match &known {
-            Known::Already(_) => ("Show It", true),
-            Known::Nothing | Known::NotAnAddress => ("Save", false),
-            _ => ("Save", !self.saving),
+            Known::Already(_) => (lang::links::show_it(), true),
+            Known::Nothing | Known::NotAnAddress => (lang::common::save(), false),
+            _ => (lang::common::save(), !self.saving),
         };
         let says = match (&self.refused, &known) {
             (Some(refused), _) => Some((refused.clone(), palette.callout(Callout::Warning).mark)),
             (None, Known::Asking) => {
-                Some((format!("Asking {}…", host_of(&typed)).into(), palette.muted))
+                Some((lang::links::asking(host_of(&typed)).into(), palette.muted))
             }
             _ => None,
         };
@@ -564,12 +566,12 @@ impl LinkBox {
                 .pt(px(16.))
                 .text_size(px(11.5))
                 .text_color(palette.muted)
-                .child("From your browser")
+                .child(lang::links::from_your_browser())
         });
         let above = if self.start.sent { 4. } else { 20. };
         let address = div().px(px(24.)).pt(px(above)).pb(px(14.)).child(
             Input::new(&self.address)
-                .aria_label("Address")
+                .aria_label(lang::links::address())
                 .appearance(false)
                 .bordered(false)
                 .px_0()
@@ -597,7 +599,7 @@ impl LinkBox {
                     .when(focused, |field| field.shadow(palette.drop_ring_shadow()))
                     .child(
                         Input::new(name)
-                            .aria_label("Name the collection")
+                            .aria_label(lang::links::name_the_collection())
                             .appearance(false)
                             .bordered(false)
                             .px_0()
@@ -624,13 +626,13 @@ impl LinkBox {
                 div()
                     .id("how-to-bookmark")
                     .role(Role::Button)
-                    .aria_label("Save from Your Browser…")
+                    .aria_label(lang::common::save_from_your_browser())
                     .text_color(palette.muted)
                     .hover({
                         let fg = palette.fg;
                         move |style| style.text_color(fg)
                     })
-                    .child("Save from Your Browser…")
+                    .child(lang::common::save_from_your_browser())
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowBookmark), cx))
                     .into_any_element(),
             ),
@@ -651,24 +653,24 @@ impl LinkBox {
                         div()
                             .flex_none()
                             .w(px(200.))
-                            .child(label("Collection", palette))
+                            .child(label(lang::links::collection(), palette))
                             .child(collection),
                     )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(label("Tags", palette))
+                            .child(label(lang::common::tags(), palette))
                             .child(self.tags.render(palette, window, cx)),
                     ),
             )
             .child(
                 div()
                     .px(px(16.))
-                    .child(label("Your note", palette))
+                    .child(label(lang::links::your_note(), palette))
                     .child(text_field(
                         &self.words,
-                        "Your note",
+                        lang::links::your_note(),
                         30.,
                         palette,
                         window,
@@ -679,7 +681,7 @@ impl LinkBox {
                 footer(left, palette)
                     .child(button(
                         "cancel-link",
-                        "Cancel",
+                        lang::common::cancel(),
                         Some(Box::new(CloseAddLink)),
                         palette,
                     ))
@@ -709,7 +711,7 @@ impl LinkBox {
         };
         let left = self
             .copied
-            .then(|| div().child("Copied").into_any_element());
+            .then(|| div().child(lang::common::copied()).into_any_element());
         div()
             .flex()
             .flex_col()
@@ -722,23 +724,20 @@ impl LinkBox {
                     .gap(px(12.))
                     .text_size(px(13.))
                     .line_height(px(20.))
-                    .child(link_title(19.).child("Save from your browser"))
-                    .child(div().text_color(palette.secondary).child(
-                        "A bookmark that sends the page you are on to Russ.MD, with its title. \
-                         Words you have selected come along as your note. Nothing is saved until \
-                         you say so.",
-                    ))
+                    .child(link_title(19.).child(lang::links::save_from_your_browser()))
+                    .child(
+                        div()
+                            .text_color(palette.secondary)
+                            .child(lang::links::a_bookmark_that_sends_the_page()),
+                    )
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(px(4.))
-                            .child(step("1", "Copy the bookmark"))
-                            .child(step(
-                                "2",
-                                "Add a bookmark in your browser, and paste it as the address",
-                            ))
-                            .child(step("3", "Click it on any page you want to keep")),
+                            .child(step("1", lang::links::copy_the_bookmark()))
+                            .child(step("2", lang::links::add_a_bookmark_in_your_browser()))
+                            .child(step("3", lang::links::click_it_on_any_page_you())),
                     )
                     .child(
                         div()
@@ -756,13 +755,13 @@ impl LinkBox {
                 footer(left, palette)
                     .child(button(
                         "close-bookmark",
-                        "Close",
+                        lang::common::close(),
                         Some(Box::new(CloseAddLink)),
                         palette,
                     ))
                     .child(button(
                         "copy-bookmark",
-                        "Copy the Bookmark",
+                        lang::links::copy_the_bookmark_label(),
                         Some(Box::new(CopyBookmark)),
                         palette,
                     )),
@@ -782,8 +781,8 @@ impl LinkBox {
         let (title, about, says) = match known {
             Known::Nothing | Known::NotAnAddress => {
                 let says = match known {
-                    Known::Nothing => "The page’s title and picture appear here",
-                    _ => "That is not a web address yet",
+                    Known::Nothing => lang::links::the_pages_title_and_picture_appear(),
+                    _ => lang::links::that_is_not_a_web_address(),
                 };
                 return frame(palette)
                     .items_center()
@@ -798,39 +797,46 @@ impl LinkBox {
                     let today = Session::global(cx).clock.today();
                     let day = had
                         .when()
-                        .map(
-                            |when| match dates::relative_day(when.date, today).as_str() {
-                                "Today" => "today".to_owned(),
-                                "Yesterday" => "yesterday".to_owned(),
-                                day => format!("on {day}"),
-                            },
-                        )
+                        .map(|when| {
+                            let day = dates::relative_day(when.date, today);
+                            if day == lang::common::today() {
+                                lang::links::today().to_owned()
+                            } else if day == lang::common::yesterday() {
+                                lang::links::yesterday().to_owned()
+                            } else {
+                                lang::links::on(&day)
+                            }
+                        })
                         .unwrap_or_default();
                     let folder = self.collection_name(had.folder());
                     (
                         had.page.title.clone(),
                         had.page.about.clone(),
-                        format!("Already saved {day}, in {folder}"),
+                        lang::links::already_saved_in(&day, &folder),
                     )
                 }
-                None => (host.clone(), String::new(), "Already saved".to_owned()),
+                None => (
+                    host.clone(),
+                    String::new(),
+                    lang::links::already_saved().to_owned(),
+                ),
             },
             Known::Waits => match self.sent_title(typed) {
                 Some(title) => (
                     title,
                     String::new(),
-                    format!("{host} · The rest comes when you save"),
+                    lang::links::the_rest_comes_when_you_save(&host),
                 ),
                 None => (
                     host.clone(),
                     String::new(),
-                    "Its title and picture come when you save".to_owned(),
+                    lang::links::its_title_and_picture_come_when().to_owned(),
                 ),
             },
             Known::NeverAsked => (
                 self.sent_title(typed).unwrap_or_else(|| host.clone()),
                 String::new(),
-                "Saved as it is. Russ.MD does not contact this address".to_owned(),
+                lang::links::saved_as_it_is_russ_md().to_owned(),
             ),
             Known::Asking => (host.clone(), String::new(), String::new()),
             Known::Came(Some(clip)) => {
@@ -846,7 +852,7 @@ impl LinkBox {
             Known::Came(None) => (
                 host.clone(),
                 String::new(),
-                "The page did not answer. You can write a title after saving".to_owned(),
+                lang::links::the_page_did_not_answer_you().to_owned(),
             ),
         };
         let title = if title.is_empty() { host } else { title };
@@ -902,9 +908,15 @@ impl Render for LinkBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
         let (name, inside) = if self.start.bookmark {
-            ("Save from your browser", self.render_bookmark(&palette))
+            (
+                lang::links::save_from_your_browser(),
+                self.render_bookmark(&palette),
+            )
         } else {
-            ("Add a link", self.render_fields(&palette, window, cx))
+            (
+                lang::common::add_a_link_label(),
+                self.render_fields(&palette, window, cx),
+            )
         };
         div()
             .id("add-link-box")
@@ -1134,7 +1146,7 @@ impl Workspace {
                 if let Some(details) = &mut self.saved.details
                     && details.link == link
                 {
-                    details.said = Some("Its page did not answer".into());
+                    details.said = Some(lang::links::its_page_did_not_answer().into());
                 }
             }
         }

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The folder, in the app's own, for text that could not be saved to its file.
 const UNSAVED: &str = "unsaved";
@@ -47,20 +47,22 @@ pub fn save(path: &Path, contents: &str, expected: Option<&str>) -> Result<Saved
                 return Ok(Saved::Gone);
             }
             if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+                fs::create_dir_all(parent)
+                    .map_err(|error| Error::io(lang::doing::to_create(), parent, error))?;
             }
             crate::fs::write_atomic(path, contents.as_bytes())?;
             return Ok(Saved::Written);
         }
-        Err(error) => return Err(Error::io("find", path, error)),
+        Err(error) => return Err(Error::io(lang::doing::to_find(), path, error)),
     };
     if let Some(expected) = expected {
-        let bytes = fs::read(&target).map_err(|error| Error::io("read", path, error))?;
+        let bytes =
+            fs::read(&target).map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
         if bytes != expected.as_bytes() {
             let on_disk = String::from_utf8(bytes).map_err(|_| Error::Format {
-                what: "the file",
+                what: lang::common::the_file(),
                 path: path.to_path_buf(),
-                detail: "it is no longer UTF-8 text, so nothing was written to it".into(),
+                detail: lang::problems::it_is_no_longer_utf_8().into(),
             })?;
             return Ok(Saved::Changed { on_disk });
         }
@@ -70,8 +72,9 @@ pub fn save(path: &Path, contents: &str, expected: Option<&str>) -> Result<Saved
     fs::File::options()
         .write(true)
         .open(&target)
-        .map_err(|error| Error::io("write", path, error))?;
-    replace(&target, contents.as_bytes()).map_err(|error| Error::io("write", path, error))?;
+        .map_err(|error| Error::io(lang::doing::to_write(), path, error))?;
+    replace(&target, contents.as_bytes())
+        .map_err(|error| Error::io(lang::doing::to_write(), path, error))?;
     Ok(Saved::Written)
 }
 
@@ -80,7 +83,7 @@ pub fn save(path: &Path, contents: &str, expected: Option<&str>) -> Result<Saved
 fn replace(target: &Path, contents: &[u8]) -> std::io::Result<()> {
     let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
         return Err(std::io::Error::other(
-            "the path has no parent folder or no file name",
+            lang::problems::the_path_has_no_parent_folder_or_no_file_name(),
         ));
     };
     let temporary = parent.join(crate::fs::temporary_name(name, crate::fs::REPLACING));
@@ -112,7 +115,7 @@ fn put_in_place(temporary: &Path, target: &Path) -> std::io::Result<()> {
         NSURL::from_file_path(temporary),
     ) else {
         return Err(std::io::Error::other(
-            "the path cannot be given to the system",
+            lang::common::the_path_cannot_be_given_to(),
         ));
     };
     NSFileManager::defaultManager()
@@ -162,7 +165,8 @@ fn unsaved_path(data_dir: &Path, path: &Path) -> PathBuf {
 pub fn keep_unsaved(data_dir: &Path, path: &Path, contents: &str) -> Result<PathBuf> {
     let kept = unsaved_path(data_dir, path);
     if let Some(folder) = kept.parent() {
-        fs::create_dir_all(folder).map_err(|error| Error::io("create", folder, error))?;
+        fs::create_dir_all(folder)
+            .map_err(|error| Error::io(lang::doing::to_create(), folder, error))?;
     }
     crate::fs::write_atomic(&kept, contents.as_bytes())?;
     Ok(kept)
@@ -177,7 +181,9 @@ pub fn unsaved(data_dir: &Path, path: &Path) -> Option<String> {
 pub fn forget_unsaved(data_dir: &Path, path: &Path) -> Result<()> {
     let kept = unsaved_path(data_dir, path);
     match fs::remove_file(&kept) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(Error::io("remove", &kept, error)),
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err(Error::io(lang::doing::to_remove(), &kept, error))
+        }
         _ => Ok(()),
     }
 }

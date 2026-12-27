@@ -52,7 +52,7 @@ use gpui_kit::{
 };
 use russmd_core::link as saved_link;
 use russmd_core::theme::Status;
-use russmd_core::{clip, daily, draft, images, library, links, markdown, todo};
+use russmd_core::{clip, daily, draft, images, lang, library, links, markdown, todo};
 
 use crate::actions::{
     CaptureToInbox, CaptureToToday, CloseCapture, Destination, IgnoreSpelling, SaveQuickEntry,
@@ -147,10 +147,10 @@ impl Form {
     /// Window menu, where a panel does not belong.
     fn title(self) -> &'static str {
         match self {
-            Form::Panel => "Quick capture",
-            Form::Box => "Quick entry",
-            Form::Todo => "Add a todo",
-            Form::Link => "Add a link",
+            Form::Panel => lang::common::quick_capture_label(),
+            Form::Box => lang::capture::quick_entry(),
+            Form::Todo => lang::common::add_a_todo_label(),
+            Form::Link => lang::common::add_a_link_label(),
         }
     }
 
@@ -637,7 +637,7 @@ impl CaptureView {
             let kept = cx.default_global::<Draft>().title.clone();
             cx.new(|cx| {
                 let mut title = InputState::new(window, cx)
-                    .placeholder("Title")
+                    .placeholder(lang::common::title())
                     .default_value(kept);
                 // A title has no place in today's note or its todos.
                 title.set_disabled(!to.has_title(), cx);
@@ -648,7 +648,7 @@ impl CaptureView {
             let kept = cx.default_global::<Draft>().todo.clone();
             cx.new(|cx| {
                 let mut line = InputState::new(window, cx)
-                    .placeholder("Add a todo for today")
+                    .placeholder(lang::common::add_a_todo_for_today())
                     .default_value(kept.clone());
                 // As in the panel, what was kept is carried on from.
                 line.set_selected_range(kept.len()..kept.len(), cx);
@@ -892,7 +892,7 @@ impl CaptureView {
             return;
         }
         let Some(root) = Session::global(cx).notes_folder().map(PathBuf::from) else {
-            self.problem = Some("There is no notes folder to save to".into());
+            self.problem = Some(lang::common::there_is_no_notes_folder_to().into());
             cx.notify();
             return;
         };
@@ -972,10 +972,10 @@ impl CaptureView {
         cx: &mut App,
     ) -> Result<Task<Result<PathBuf, SharedString>>, SharedString> {
         let Some((address, words)) = saved_link::from_words(typed) else {
-            return Err("Type or paste the address of a web page".into());
+            return Err(lang::capture::type_or_paste_the_address_of().into());
         };
         if keeping::Kept::at(&address, cx).is_some() {
-            return Err("That page is in Links already".into());
+            return Err(lang::capture::that_page_is_in_links_already().into());
         }
         let new = saved_link::New {
             address,
@@ -1165,7 +1165,10 @@ impl CaptureView {
         let mut entries = Vec::new();
         if let Some(misspelling) = input.context_menu_misspelling(cx) {
             if misspelling.guesses.is_empty() {
-                entries.push(Entry::disabled("No Guesses Found", IgnoreSpelling));
+                entries.push(Entry::disabled(
+                    lang::common::no_guesses_found(),
+                    IgnoreSpelling,
+                ));
             }
             for guess in &misspelling.guesses {
                 entries.push(Entry::item(
@@ -1177,10 +1180,10 @@ impl CaptureView {
             }
             entries.push(Entry::Separator);
             entries.push(Entry::item(
-                "Learn Spelling",
+                lang::common::learn_spelling(),
                 gpui_kit::component::input::LearnSpelling,
             ));
-            entries.push(Entry::item("Ignore Spelling", IgnoreSpelling));
+            entries.push(Entry::item(lang::common::ignore_spelling(), IgnoreSpelling));
             entries.push(Entry::Separator);
         }
         let selected = !input.selected_range().is_empty();
@@ -1191,11 +1194,11 @@ impl CaptureView {
                 disabled: !enabled,
                 ticked: false,
             };
-        entries.push(item("Cut", selected, Box::new(Cut)));
-        entries.push(item("Copy", selected, Box::new(Copy)));
-        entries.push(item("Paste", true, Box::new(Paste)));
+        entries.push(item(lang::common::cut(), selected, Box::new(Cut)));
+        entries.push(item(lang::common::copy(), selected, Box::new(Copy)));
+        entries.push(item(lang::common::paste(), true, Box::new(Paste)));
         entries.push(Entry::Separator);
-        entries.push(item("Select All", true, Box::new(SelectAll)));
+        entries.push(item(lang::common::select_all(), true, Box::new(SelectAll)));
         entries
     }
 }
@@ -1214,7 +1217,7 @@ impl Wait {
     /// The note that was saved to, or why it could not be.
     async fn outcome(self) -> NewNote {
         // A job that went away without an answer: the text is still in the panel.
-        let lost = || Err(SharedString::from("That could not be saved"));
+        let lost = || Err(SharedString::from(lang::capture::that_could_not_be_saved()));
         match self {
             Wait::Today(saved, note) => match saved.recv().await {
                 Ok(Ok(())) => Ok(Some(note)),
@@ -1352,7 +1355,7 @@ impl Render for CaptureView {
                 .px(px(pad_x - TITLE_PAD_X))
                 .child(
                     Input::new(line)
-                        .aria_label("Todo")
+                        .aria_label(lang::common::todo())
                         .on_paste(move |item, window, cx| {
                             weak.update(cx, |this, cx| this.pasted(item, window, cx))
                                 .unwrap_or(false)
@@ -1372,7 +1375,7 @@ impl Render for CaptureView {
                 .py(px(pad_y - INPUT_PAD_Y))
                 .child(
                     Textarea::new(&self.input)
-                        .aria_label("Capture")
+                        .aria_label(lang::capture::capture())
                         .context_menu(move |menu, _, cx| {
                             let entries = weak
                                 .read_with(cx, |this, cx| this.menu(cx))
@@ -1388,7 +1391,7 @@ impl Render for CaptureView {
                         })
                         .appearance(false)
                         .bordered(false)
-                        .aria_label("Capture")
+                        .aria_label(lang::capture::capture())
                         .font_family(SANS)
                         .text_size(px(form.text_size()))
                         .line_height(relative(LINE_HEIGHT))
@@ -1410,11 +1413,11 @@ impl Render for CaptureView {
                 .opacity(if unused { UNUSED } else { 1. })
                 .child(
                     Input::new(title)
-                        .aria_label("Title")
+                        .aria_label(lang::common::title())
                         .appearance(false)
                         .bordered(false)
                         .disabled(unused)
-                        .aria_label("Title")
+                        .aria_label(lang::common::title())
                         .font_family(SANS)
                         .text_size(px(form.text_size()))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -1454,14 +1457,14 @@ impl Render for CaptureView {
                 .child(
                     div().ml_auto().flex_none().child(
                         Checkbox::new("open-after-saving")
-                            .accessibility_label("Open in Russ.MD after saving")
+                            .accessibility_label(lang::common::open_in_russ_md_after_saving())
                             .checked(open_after)
                             // The label is drawn here: GPUI Kit's own is in `fg`.
                             .child(
                                 div()
                                     .text_size(px(12.))
                                     .text_color(palette.secondary)
-                                    .child("Open in Russ.MD after saving"),
+                                    .child(lang::common::open_in_russ_md_after_saving()),
                             )
                             .on_click(|on, window, cx| {
                                 window
@@ -1504,17 +1507,24 @@ impl Render for CaptureView {
             ),
             None => match (form, self.to) {
                 (Form::Panel, _) => footer
-                    .child(hint("⌘↩", "Add to today"))
-                    .child(hint("⌥⌘↩", "New note in Inbox")),
-                (Form::Box, To::Inbox) => footer.child(hint("⌘↩", "Save to Inbox")),
-                (Form::Box, To::Today) => footer.child(hint("⌘↩", "Add to today")),
-                (Form::Box, To::Todo) => footer.child(hint("⌘↩", "Add to today’s todos")),
-                (Form::Box, To::Link) => footer.child(hint("⌘↩", "Save to Links")),
+                    .child(hint("⌘↩", lang::capture::add_to_today()))
+                    .child(hint("⌥⌘↩", lang::capture::new_note_in_inbox())),
+                (Form::Box, To::Inbox) => footer.child(hint("⌘↩", lang::capture::save_to_inbox())),
+                (Form::Box, To::Today) => footer.child(hint("⌘↩", lang::capture::add_to_today())),
+                (Form::Box, To::Todo) => {
+                    footer.child(hint("⌘↩", lang::capture::add_to_todays_todos()))
+                }
+                (Form::Box, To::Link) => footer.child(hint("⌘↩", lang::common::save_to_links())),
                 (Form::Link, _) => footer,
-                (Form::Todo, _) => footer.child(hint("↩", "Add to today’s todos")),
+                (Form::Todo, _) => footer.child(hint("↩", lang::capture::add_to_todays_todos())),
             },
         };
-        let footer = footer.child(div().ml_auto().flex_none().child(hint("esc", "Close")));
+        let footer = footer.child(
+            div()
+                .ml_auto()
+                .flex_none()
+                .child(hint("esc", lang::common::close())),
+        );
 
         // The panel is as tall as what is in it. The text area grows with the text, so
         // the window is made to fit after each layout.

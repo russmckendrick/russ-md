@@ -1,6 +1,7 @@
 //! The choice of a notes folder, as rows: the locations found on this Mac, then
 //! "Choose…". First run and the Settings window both show it (the plan, section 3.4).
 
+use russmd_core::lang;
 use std::path::Path;
 
 use gpui_kit::{
@@ -32,8 +33,8 @@ pub fn rows(locations: Option<&[Location]>, home: &Path, palette: &Palette) -> D
     }
     rows.child(row(
         usize::MAX,
-        "Choose…".into(),
-        "Any folder, including an existing folder of markdown files".into(),
+        lang::settings::choose().into(),
+        lang::settings::any_folder_including_an_existing_folder().into(),
         Box::new(ChooseNotesFolder),
         palette,
     ))

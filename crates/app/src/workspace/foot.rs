@@ -6,6 +6,7 @@ use gpui_kit::{
     Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement,
     Styled, div, px,
 };
+use russmd_core::lang;
 
 use super::{Workspace, icon};
 use crate::actions::OpenSettings;
@@ -21,7 +22,7 @@ impl Workspace {
         div()
             .id("settings-button")
             .role(Role::Button)
-            .aria_label("Settings")
+            .aria_label(lang::common::settings_label())
             .absolute()
             .top(px(11.))
             .right(px(8.))
@@ -32,7 +33,7 @@ impl Workspace {
             .rounded(px(7.))
             .hover(move |style| style.bg(hover))
             .child(icon(Icon::Settings, 16., palette.secondary))
-            .tooltip(tip::keyed("Settings", OpenSettings))
+            .tooltip(tip::keyed(lang::common::settings_label(), OpenSettings))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx))
     }
 

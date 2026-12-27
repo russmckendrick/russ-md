@@ -16,6 +16,7 @@ Find what you are adding in section 2, its icon in 3, its reactions in 4 to 7 an
 - [ ] It works from the keyboard. `esc` steps back out of it, and the keyboard goes back to where it was.
 - [ ] A button that acts on selected text keeps the selection. A page or a list says something when it is empty, is loading or has failed.
 - [ ] It has the same name in the menu, the palette, the tooltip, the terminal version and the user's guide.
+- [ ] Its words are in the language file and not in the code (section 8).
 - [ ] It has a role and a spoken label. It has been looked at in a light and a dark theme, and with Reduce Motion on.
 - [ ] A new key is in [keyboard-shortcuts.md](../guide/keyboard-shortcuts.md), and one of the terminal version in [from-a-terminal.md](../guide/from-a-terminal.md) and behind its `?`.
 
@@ -213,11 +214,12 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 ## 8. Words
 
+- **The words are in one file,** `crates/core/lang/en-GB.toml`, for the app and the terminal version both. Use the words that are there before you write new ones: `[common]` has what is said in more than one place ([language.md](language.md)).
 - **Commands and buttons have capitals,** as macOS's menus do: New Note, Move to Trash, Open in Browser. **Everything else is in sentence case:** places, headings, settings, tooltips, placeholders, messages (proposed, as the reading of "sentence case" in [AGENTS.md](../../AGENTS.md)).
 - No full stop at the end of a label, a tooltip, a title or the line under a setting. An alert's text and a paragraph that stands by itself are sentences and have them.
 - An ellipsis (`…`) means that something is still to be typed, chosen or confirmed: Rename Tag…, Export as PDF…, Clear History…. What is made and then named in place has none: New Folder, Rename.
 - Keys are glyphs: `⌘ ⌥ ⌃ ⇧ ↩ ⌫`. Where we write them, `esc`, `space` and `tab` are words. In a tooltip GPUI Kit draws them.
-- Counts are said in full, with `counted`: "1 note", "12 notes". A failure says what did not happen and what can be done, not what the code was doing.
+- Counts are said in full, with the two forms of a counted text: "1 note", "12 notes". A failure says what did not happen and what can be done, not what the code was doing.
 
 | Say | For | Not |
 |-----|-----|-----|

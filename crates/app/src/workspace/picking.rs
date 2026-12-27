@@ -5,6 +5,7 @@
 //! [`Picked`], and while they are no note is open: the sheet says how many there are, and
 //! what is done to a note is done to all of them.
 
+use russmd_core::lang;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -319,9 +320,9 @@ impl Workspace {
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_size(px(20.))
                     .text_color(palette.secondary)
-                    .child(format!("{} notes selected", self.picked.notes.len())),
+                    .child(lang::notes::notes_selected(self.picked.notes.len())),
             )
-            .child("Move, pin, duplicate or delete them together")
+            .child(lang::notes::move_pin_duplicate_or_delete_them())
     }
 }
 

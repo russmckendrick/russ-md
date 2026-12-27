@@ -8,6 +8,7 @@
 //! long as the app is running. An app that has been quit says nothing; what it missed that
 //! day it says when it is opened.
 
+use russmd_core::lang;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -327,7 +328,7 @@ fn tick(todo: SetTodo, cx: &mut App) {
             if let Ok(Err(problem)) = outcome {
                 notices::alert(
                     Level::Warning,
-                    "The todo could not be changed",
+                    lang::common::the_todo_could_not_be_changed(),
                     problem.to_string(),
                     &[],
                     cx,
@@ -342,16 +343,16 @@ fn tick(todo: SetTodo, cx: &mut App) {
 /// Gives a reminder now, so that the user can see one, and macOS can ask whether the app
 /// may.
 pub fn try_one(cx: &mut App) {
-    let title = "This is a reminder";
-    let body = "Todos that are due are said like this";
+    let title = lang::reminders::this_is_a_reminder();
+    let body = lang::reminders::todos_that_are_due_are_said();
     if notices::post(format!("{TAG}try"), title, body, &[], cx) {
         return;
     }
     notices::alert(
         Level::Info,
-        "Reminders need the installed app",
-        "macOS shows notifications only for an app that runs from its bundle.",
-        &[Answer::Default("OK")],
+        lang::reminders::reminders_need_the_installed_app(),
+        lang::reminders::macos_shows_notifications_only_for_an(),
+        &[Answer::Default(lang::common::ok())],
         cx,
         |_, _| {},
     );

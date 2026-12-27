@@ -20,7 +20,7 @@ use gpui_kit::{
 use russmd_core::formatting::Change;
 use russmd_core::library::{Folder, INBOX_FOLDER};
 use russmd_core::template::{self, Part, Template};
-use russmd_core::{rank, vault};
+use russmd_core::{lang, rank, vault};
 
 use super::customise::{field, plain_input};
 use super::list_header::folder_name;
@@ -83,7 +83,7 @@ enum Choice {
 impl Choice {
     fn name(&self) -> &str {
         match self {
-            Choice::Empty => "Empty note",
+            Choice::Empty => lang::templates::empty_note(),
             Choice::Yours(template) => &template.name,
             Choice::Ready(name) => name,
         }
@@ -101,22 +101,25 @@ fn sections(templates: &[Template], typed: &str) -> Vec<Section> {
     let mut yours = vec![Choice::Empty];
     yours.extend(templates.iter().cloned().map(Choice::Yours));
     let ready = template::ready(templates).map(Choice::Ready).collect();
-    [("Your templates", yours), ("Ready-made", ready)]
-        .into_iter()
-        .map(|(heading, choices)| Section {
-            heading,
-            choices: if typed.is_empty() {
-                choices
-            } else {
-                let named = choices.iter().map(|choice| (choice, choice.name()));
-                rank::rank(typed, named, choices.len())
-                    .into_iter()
-                    .map(|(choice, _)| choice.clone())
-                    .collect()
-            },
-        })
-        .filter(|section| !section.choices.is_empty())
-        .collect()
+    [
+        (lang::common::your_templates(), yours),
+        (lang::templates::ready_made(), ready),
+    ]
+    .into_iter()
+    .map(|(heading, choices)| Section {
+        heading,
+        choices: if typed.is_empty() {
+            choices
+        } else {
+            let named = choices.iter().map(|choice| (choice, choice.name()));
+            rank::rank(typed, named, choices.len())
+                .into_iter()
+                .map(|(choice, _)| choice.clone())
+                .collect()
+        },
+    })
+    .filter(|section| !section.choices.is_empty())
+    .collect()
 }
 
 /// The card `down` rows and `across` cards from the one at `at`. The rows of a section
@@ -294,7 +297,8 @@ impl Workspace {
         }
         let folder = self.folder_for_copy(action.folder.as_ref());
         let back_to = window.focused(cx);
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search templates"));
+        let search = cx
+            .new(|cx| InputState::new(window, cx).placeholder(lang::templates::search_templates()));
         search.update(cx, |search, cx| search.focus(window, cx));
         let typed = cx.subscribe_in(
             &search,
@@ -514,13 +518,13 @@ impl Workspace {
         let folders = match folders.as_slice() {
             [] => None,
             [folder] => Some(folder_name(folder).to_string()),
-            several => Some(format!("{} folders", several.len())),
+            several => Some(lang::templates::folders(several.len())),
         };
         match (daily, folders) {
             (false, None) => None,
-            (true, None) => Some("For daily notes".to_owned()),
-            (false, Some(folders)) => Some(format!("For {folders}")),
-            (true, Some(folders)) => Some(format!("For daily notes and {folders}")),
+            (true, None) => Some(lang::common::for_daily_notes().to_owned()),
+            (false, Some(folders)) => Some(lang::templates::for_it(&folders)),
+            (true, Some(folders)) => Some(lang::templates::for_daily_notes_and(&folders)),
         }
     }
 
@@ -530,7 +534,7 @@ impl Workspace {
         let within = template.strip_prefix(&self.templates_folder).ok();
         let mut entries = vec![
             Entry::ticked(
-                "Daily Notes",
+                lang::templates::daily_notes(),
                 daily,
                 SetDailyTemplate {
                     template: within.filter(|_| !daily).map(Path::to_path_buf),
@@ -572,37 +576,43 @@ impl Workspace {
         let notes = vec![note.clone()];
         vec![
             Entry::item(
-                "New Note",
+                lang::common::new_note(),
                 NewFromTemplate {
                     template: note.clone(),
                     folder: Some(folder.to_path_buf()),
                 },
             ),
-            Entry::item("Edit Template", OpenNote { note: note.clone() }),
-            Entry::Separator,
-            Entry::submenu("Use For", self.use_for_menu(template, cx)),
-            Entry::Separator,
-            Entry::item("Rename", RenameNote { note: note.clone() }),
             Entry::item(
-                "Duplicate",
+                lang::common::edit_template(),
+                OpenNote { note: note.clone() },
+            ),
+            Entry::Separator,
+            Entry::submenu(lang::templates::use_for(), self.use_for_menu(template, cx)),
+            Entry::Separator,
+            Entry::item(lang::common::rename(), RenameNote { note: note.clone() }),
+            Entry::item(
+                lang::common::duplicate(),
                 DuplicateNotes {
                     notes: notes.clone(),
                 },
             ),
             Entry::item(
-                "Show in Finder",
+                lang::common::show_in_finder(),
                 RevealInFinder {
                     path: self.root.join(&note),
                 },
             ),
             Entry::Separator,
-            Entry::item("Move to Trash", TrashNotes { notes }),
+            Entry::item(lang::common::move_to_trash(), TrashNotes { notes }),
         ]
     }
 
     /// The menu of the button for a new note: an empty one, or one of the templates.
     pub(super) fn show_new_note_menu(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
-        let mut entries = vec![Entry::item("New Note", NewNote), Entry::Separator];
+        let mut entries = vec![
+            Entry::item(lang::common::new_note(), NewNote),
+            Entry::Separator,
+        ];
         let templates = self.templates();
         entries.extend(templates.iter().take(IN_MENU).map(|template| {
             Entry::item(
@@ -617,7 +627,7 @@ impl Workspace {
             entries.push(Entry::Separator);
         }
         entries.push(Entry::item(
-            "New Note from Template…",
+            lang::common::new_note_from_template(),
             ChooseTemplate::default(),
         ));
         menus::show(entries, at, window, cx);
@@ -703,7 +713,7 @@ impl Workspace {
         let sheet = div()
             .id("templates-panel")
             .role(Role::Group)
-            .aria_label("New note from a template")
+            .aria_label(lang::templates::new_note_from_a_template())
             .key_context(TEMPLATES_CONTEXT)
             // From the field, whose own these keys are.
             .on_action(|_: &Escape, window, cx| {
@@ -759,7 +769,7 @@ impl Workspace {
                             .font_family(SANS)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(17.))
-                            .child(format!("New note in {place}")),
+                            .child(lang::templates::new_note_in(&place)),
                     ),
             )
             .child(
@@ -767,7 +777,10 @@ impl Workspace {
                     field(palette)
                         .h(px(28.))
                         .child(icon(Icon::Search, 14., palette.muted))
-                        .child(plain_input(&chooser.search, "Search templates")),
+                        .child(plain_input(
+                            &chooser.search,
+                            lang::templates::search_templates(),
+                        )),
                 ),
             )
             .child(
@@ -789,7 +802,7 @@ impl Workspace {
                             .justify_center()
                             .text_size(px(13.))
                             .text_color(palette.muted)
-                            .child("No templates match")
+                            .child(lang::templates::no_templates_match())
                     })),
             )
             .child(
@@ -803,14 +816,14 @@ impl Workspace {
                     .gap(px(8.))
                     .child(button(
                         "chooser-new-template",
-                        "New Template",
+                        lang::common::new_template(),
                         Some(Box::new(NewTemplate)),
                         palette,
                     ))
                     .child(div().flex_1())
                     .child(button(
                         "chooser-cancel",
-                        "Cancel",
+                        lang::common::cancel(),
                         Some(Box::new(CloseTemplates)),
                         palette,
                     )),
@@ -860,8 +873,8 @@ impl Workspace {
         template_card::card(("template-choice", nth), page, &name, palette)
             .role(Role::Button)
             .aria_label(match choice {
-                Choice::Empty => "New empty note".to_owned(),
-                _ => format!("New note from {name}"),
+                Choice::Empty => lang::templates::new_empty_note().to_owned(),
+                _ => lang::templates::new_note_from(&name),
             })
             .aria_selected(selected)
             .when(selected, |card| card.bg(palette.selection))
@@ -881,14 +894,14 @@ impl Workspace {
                         Choice::Yours(template) => this.template_menu(&template.rel, &folder, cx),
                         Choice::Ready(name) => vec![
                             Entry::item(
-                                "New Note",
+                                lang::common::new_note(),
                                 NewFromStarter {
                                     name: (*name).into(),
                                     folder: Some(folder.clone()),
                                 },
                             ),
                             Entry::item(
-                                "Add to Your Templates",
+                                lang::templates::add_to_your_templates(),
                                 AddStarterTemplate {
                                     name: (*name).into(),
                                 },
@@ -945,7 +958,7 @@ impl Workspace {
             let page = template_card::page(&self.parts_of(choice, cx), palette);
             template_card::card(("template-offer", nth), page, choice.name(), palette)
                 .role(Role::Button)
-                .aria_label(format!("Begin from {}", choice.name()))
+                .aria_label(lang::templates::begin_from(choice.name()))
                 .on_click(move |_, window, cx| window.dispatch_action(begin.boxed_clone(), cx))
         });
         let hover = palette.fg;
@@ -961,7 +974,7 @@ impl Workspace {
                 .gap(px(14.))
                 .text_size(px(12.5))
                 .text_color(palette.muted)
-                .child("Or begin from a template")
+                .child(lang::templates::or_begin_from_a_template())
                 .child(
                     div()
                         .flex()
@@ -973,13 +986,13 @@ impl Workspace {
                     div()
                         .id("all-templates")
                         .role(Role::Button)
-                        .aria_label("All templates")
+                        .aria_label(lang::templates::all_templates())
                         .hover(move |style| style.text_color(hover))
                         .tooltip(tip::keyed(
-                            "New note from template",
+                            lang::templates::new_note_from_template(),
                             ChooseTemplate::default(),
                         ))
-                        .child("All templates…")
+                        .child(lang::templates::all_templates_dots())
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(ChooseTemplate::default()), cx);
                         }),
@@ -1000,7 +1013,7 @@ impl Workspace {
         }
         let about = self
             .used_for(&open, cx)
-            .unwrap_or_else(|| "New notes can begin as a copy of this".to_owned());
+            .unwrap_or_else(|| lang::templates::new_notes_can_begin_as_a().to_owned());
         let chevron = |label: &'static str, id: &'static str| {
             button_labelled(id, label.into(), None, palette)
                 .text_color(palette.fg)
@@ -1008,14 +1021,14 @@ impl Workspace {
                 .child(icon(Icon::ChevronDown, 10., palette.secondary))
         };
         let words = (self.mode == Mode::Edit).then(|| {
-            chevron("Insert", "template-insert")
-                .aria_label("Insert a word that is filled in")
+            chevron(lang::common::insert(), "template-insert")
+                .aria_label(lang::templates::insert_a_word_that_is_filled())
                 .on_click(|event, window, cx| {
                     menus::show(words_menu(cx), event.position(), window, cx);
                 })
         });
         let template = open.clone();
-        let uses = chevron("Use For", "template-use").on_click(cx.listener(
+        let uses = chevron(lang::templates::use_for(), "template-use").on_click(cx.listener(
             move |this, event: &gpui_kit::ClickEvent, window, cx| {
                 let entries = this.use_for_menu(&template, cx);
                 menus::show(entries, event.position(), window, cx);
@@ -1025,7 +1038,7 @@ impl Workspace {
             div()
                 .id("template-bar")
                 .role(Role::Group)
-                .aria_label("Template")
+                .aria_label(lang::templates::template())
                 .flex_none()
                 .h(px(42.))
                 .px(px(16.))
@@ -1040,7 +1053,7 @@ impl Workspace {
                     div()
                         .flex_none()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("Template"),
+                        .child(lang::templates::template()),
                 )
                 .child(
                     div()
@@ -1054,7 +1067,7 @@ impl Workspace {
                 .child(uses)
                 .child(button(
                     "template-new-note",
-                    "New Note",
+                    lang::common::new_note(),
                     Some(Box::new(NewFromTemplate {
                         template: open,
                         folder: None,
@@ -1092,7 +1105,7 @@ fn words_menu(cx: &App) -> Vec<Entry> {
             let mut label = name[..1].to_uppercase() + &name[1..];
             label.push_str(": ");
             label.push_str(&match word {
-                "{{title}}" => "where you start typing".to_owned(),
+                "{{title}}" => lang::templates::where_you_start_typing().to_owned(),
                 _ => template::example(word, now),
             });
             Entry::item(label, InsertTemplateWord { word: word.into() })

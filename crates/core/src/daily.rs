@@ -28,7 +28,7 @@ use jiff::civil::Date;
 use crate::dates::{self, LocalTime};
 use crate::library::{self, INBOX_FOLDER};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, note, template, text};
+use crate::{Error, Result, lang, note, template, text};
 
 /// The extension of a note the app creates.
 const EXTENSION: &str = "md";
@@ -108,7 +108,8 @@ pub fn ensure(root: &Path, days: impl Into<Days>, date: Date) -> Result<bool> {
     }
     let text = first_text(root, &days, date);
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| Error::io(lang::doing::to_create(), parent, error))?;
     }
     crate::fs::create_atomic(&path, text.as_bytes())
 }
@@ -258,9 +259,9 @@ pub fn capture_by(
         }
     }
     Err(Error::io(
-        "add to",
+        lang::doing::to_add_to(),
         &path,
-        std::io::Error::other("the note kept changing while it was being written"),
+        std::io::Error::other(lang::common::the_note_kept_changing_while_it()),
     ))
 }
 
@@ -312,7 +313,7 @@ pub fn capture_in(root: &Path, folder: &Path, title: &str, typed: &str) -> Resul
         .and_then(|title| note::file_stem(&title))
         .unwrap_or_else(|| vault::UNTITLED.to_owned());
     let dir = vault::resolve(root, folder)?;
-    fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    fs::create_dir_all(&dir).map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
     let mut number = 1u32;
     loop {
         let name = if number == 1 {

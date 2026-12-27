@@ -14,12 +14,12 @@ use std::path::Path;
 
 use gpui_kit::SharedString;
 use russmd_core::library::{self, Library, Places};
-use russmd_core::{Error, Result, cloud};
+use russmd_core::{Error, Result, cloud, lang};
 
 use crate::document::sentence;
 
 /// What the sheet says while a note is being fetched.
-pub(super) const FETCHING: &str = "Downloading this note from the cloud…";
+pub(super) const FETCHING: &str = lang::notes::downloading_this_note_from_the_cloud();
 
 /// Reads the notes folder. A note that has not been downloaded is listed and not read.
 /// `places` are the folders Settings names.
@@ -49,9 +49,7 @@ pub(super) fn read(path: &Path) -> Result<String> {
 pub(super) fn not_fetched(error: &Error) -> SharedString {
     eprintln!("russmd: {error}");
     match error {
-        Error::Io { source, .. } => {
-            format!("This note could not be downloaded from the cloud. {source}.").into()
-        }
+        Error::Io { source, .. } => lang::notes::this_note_could_not_be_downloaded(source).into(),
         // It arrived, and is not something the app can show.
         other => sentence(other),
     }

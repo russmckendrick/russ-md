@@ -13,6 +13,7 @@ use gpui_kit::{
     Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use russmd_core::dates::LocalTime;
+use russmd_core::lang;
 use russmd_core::slash::{self, Insertion, Typing};
 
 use super::format_bar::{Side, pinned};
@@ -289,7 +290,7 @@ impl Workspace {
         });
         let list = inline::floating("slash", palette)
             .role(Role::ListBox)
-            .aria_label("Insert")
+            .aria_label(lang::common::insert())
             .flex()
             .flex_col()
             .min_w(px(260.))

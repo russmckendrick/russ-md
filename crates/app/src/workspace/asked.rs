@@ -1,6 +1,7 @@
 //! What is asked for from outside the window: an address of the app, a file opened from
 //! Finder, and a note handed to another app (the plan, section 3.17).
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 
 use std::time::Duration;
@@ -65,8 +66,8 @@ impl Workspace {
                 }
                 self.call_out(
                     Status::Info,
-                    "There is no note at this link",
-                    format!("“{name}” is not in the notes folder."),
+                    lang::common::there_is_no_note_at_this(),
+                    lang::folders::is_not_in_the_notes_folder(name),
                     None,
                     cx,
                 );
@@ -124,8 +125,8 @@ impl Workspace {
                 if !left.is_empty() {
                     this.call_out(
                         Status::Info,
-                        "Some files were not copied",
-                        format!("Still where they were: {}", left.join(", ")),
+                        lang::folders::some_files_were_not_copied(),
+                        lang::folders::still_where_they_were(left.join(", ")),
                         None,
                         cx,
                     );

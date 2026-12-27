@@ -19,7 +19,7 @@ use russmd_core::reading::{self, LinkTarget};
 use russmd_core::recent::View;
 use russmd_core::theme::Status;
 use russmd_core::watch::{self, FolderWatcher};
-use russmd_core::{library, outside, passage, settings::EditorStyle, text};
+use russmd_core::{lang, library, outside, passage, settings::EditorStyle, text};
 
 use super::finding::Jump;
 use super::inline::Anchor;
@@ -199,8 +199,8 @@ impl Workspace {
                         if !writable {
                             this.call_out(
                                 Status::Info,
-                                "This file is read-only",
-                                "Changes made here cannot be saved to it.",
+                                lang::opening::this_file_is_read_only(),
+                                lang::opening::changes_made_here_cannot_be_saved(),
                                 None,
                                 cx,
                             );
@@ -583,9 +583,12 @@ impl Workspace {
             cx.update(|cx| {
                 notices::alert(
                     Level::Warning,
-                    format!("Your changes to “{name}” were not saved"),
-                    "Russ.MD has kept them, and offers them when the file is opened again.",
-                    &[Answer::Default("OK"), Answer::Other("Show Them in Finder")],
+                    lang::opening::your_changes_to_were_not_saved(&name),
+                    lang::opening::russ_md_has_kept_them_and(),
+                    &[
+                        Answer::Default(lang::common::ok()),
+                        Answer::Other(lang::opening::show_them_in_finder()),
+                    ],
                     cx,
                     move |answer, cx| {
                         if answer == 1 {
@@ -626,25 +629,25 @@ impl Workspace {
         {
             return;
         }
-        let keep = || Offer::act("Keep Mine", KeepMyText);
-        let theirs = || Offer::act("Use the File’s", UseFileText);
+        let keep = || Offer::act(lang::opening::keep_mine(), KeepMyText);
+        let theirs = || Offer::act(lang::opening::use_the_files(), UseFileText);
         let (title, words, offers) = match &outside.clash {
             Some(Clash::Changed(_)) => (
-                "This file was changed by something else",
-                "You have changes that are not saved. Nothing is written until you choose.",
+                lang::opening::this_file_was_changed_by_something(),
+                lang::opening::you_have_changes_that_are_not(),
                 [keep(), theirs()],
             ),
             Some(Clash::Unsaved(_)) => (
-                "Your last changes to this file were not saved",
-                "They are shown here. Keep them, or go back to what the file holds.",
+                lang::opening::your_last_changes_to_this_file(),
+                lang::opening::they_are_shown_here_keep_them(),
                 [keep(), theirs()],
             ),
             Some(Clash::Gone) => (
-                "This file has been moved or deleted",
-                "Save it again where it was, or close the window.",
+                lang::opening::this_file_has_been_moved_or(),
+                lang::opening::save_it_again_where_it_was(),
                 [
-                    Offer::act("Save It Again", KeepMyText),
-                    Offer::act("Close Window", CloseWindow),
+                    Offer::act(lang::opening::save_it_again(), KeepMyText),
+                    Offer::act(lang::common::close_window(), CloseWindow),
                 ],
             ),
             None => return,
@@ -825,8 +828,8 @@ impl Workspace {
             }
             LinkTarget::Note(path) | LinkTarget::File(path) => self.call_out(
                 Status::Info,
-                "There is nothing at that link",
-                format!("“{}” could not be found.", path.display()),
+                lang::opening::there_is_nothing_at_that_link(),
+                lang::opening::could_not_be_found(path.display()),
                 None,
                 cx,
             ),
@@ -835,8 +838,8 @@ impl Workspace {
             }
             LinkTarget::Other => self.call_out(
                 Status::Info,
-                "This link cannot be followed",
-                format!("“{}” is not a web address or a file.", action.address),
+                lang::opening::this_link_cannot_be_followed(),
+                lang::opening::is_not_a_web_address_or(&action.address),
                 None,
                 cx,
             ),
@@ -864,7 +867,7 @@ impl Workspace {
                 div()
                     .id("outside-path")
                     .role(Role::Button)
-                    .aria_label("Show the file in Finder")
+                    .aria_label(lang::opening::show_the_file_in_finder())
                     .flex()
                     .min_w_0()
                     .px(px(5.))
@@ -879,7 +882,7 @@ impl Workspace {
                             .font_weight(FontWeight::MEDIUM)
                             .child(outside.name()),
                     )
-                    .tooltip(crate::tip::plain("Show in Finder"))
+                    .tooltip(crate::tip::plain(lang::common::show_in_finder()))
                     .on_click(move |_, window, cx| {
                         window.dispatch_action(Box::new(RevealInFinder { path: path.clone() }), cx);
                     }),
@@ -888,7 +891,7 @@ impl Workspace {
                 div()
                     .id("add-file-to-inbox")
                     .role(Role::Button)
-                    .aria_label("Add a copy to the Inbox")
+                    .aria_label(lang::opening::add_a_copy_to_the_inbox())
                     .flex_none()
                     .px(px(8.))
                     .py(px(2.))
@@ -896,8 +899,12 @@ impl Workspace {
                     .bg(palette.field)
                     .text_color(palette.fg)
                     .hover(move |style| style.bg(hover))
-                    .child(if compact { "To Inbox" } else { "Add to Inbox" })
-                    .tooltip(crate::tip::plain("Add a copy to the Inbox"))
+                    .child(if compact {
+                        lang::opening::to_inbox()
+                    } else {
+                        lang::opening::add_to_inbox()
+                    })
+                    .tooltip(crate::tip::plain(lang::opening::add_a_copy_to_the_inbox()))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(AddFileToInbox), cx);
                     }),
@@ -909,8 +916,8 @@ impl Workspace {
     pub(super) fn say_no_images_here(&mut self, cx: &mut Context<Self>) {
         self.call_out(
             Status::Info,
-            "Images and files are not added here",
-            "This file is outside your notes folder. Add a copy to the Inbox to add them.",
+            lang::opening::images_and_files_are_not_added(),
+            lang::opening::this_file_is_outside_your_notes(),
             None,
             cx,
         );

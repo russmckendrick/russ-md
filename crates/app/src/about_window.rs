@@ -8,6 +8,7 @@
 //! copy of each. The notebook is drawn as it is. The word mark is drawn in the theme:
 //! the lettering takes the text colour and the small cover takes the accent.
 
+use russmd_core::lang;
 use std::sync::Arc;
 
 use gpui_kit::{
@@ -28,7 +29,7 @@ pub const WEBSITE: &str = "https://russ.md/";
 
 /// The copyright line. It is the bundle's `NSHumanReadableCopyright` too; a test keeps
 /// the two the same.
-const COPYRIGHT: &str = "Copyright © 2026 Russ McKendrick. Released under the MIT licence.";
+const COPYRIGHT: &str = lang::about::copyright();
 
 const WIDTH: f32 = 300.;
 const HEIGHT: f32 = 392.;
@@ -85,7 +86,7 @@ fn open_now(cx: &mut App) {
             cx,
         ))),
         titlebar: Some(TitlebarOptions {
-            title: Some("About Russ.MD".into()),
+            title: Some(lang::common::about_russ_md().into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(13.), px(12.))),
         }),
@@ -234,7 +235,7 @@ impl Render for AboutView {
                     .mt(px(10.))
                     .text_size(px(12.))
                     .text_color(palette.secondary)
-                    .child(format!("Version {}", env!("CARGO_PKG_VERSION"))),
+                    .child(lang::about::version(env!("CARGO_PKG_VERSION"))),
             )
             .child(div().mt(px(6.)).child(link))
             .child(

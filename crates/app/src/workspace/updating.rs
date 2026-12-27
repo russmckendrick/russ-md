@@ -12,6 +12,7 @@ use gpui_kit::{
     Action, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
+use russmd_core::lang;
 
 use super::{RowStyle, icon};
 use crate::actions::{RestartToUpdate, ShowUpdate};
@@ -33,7 +34,7 @@ fn row(phase: &Phase) -> Option<Row> {
             return None;
         }
         Phase::Available(release) => Row {
-            label: "Update available",
+            label: lang::updates::update_available(),
             end: Some(release.version.to_string()),
             glyph: Icon::Update,
             click: Some(Box::new(ShowUpdate)),
@@ -41,23 +42,23 @@ fn row(phase: &Phase) -> Option<Row> {
         Phase::Downloading {
             received, total, ..
         } => Row {
-            label: "Downloading",
+            label: lang::updates::downloading(),
             end: Some(match updates::percent(*received, *total) {
                 Some(percent) => format!("{percent}%"),
-                None => format!("{} MB", received.div_ceil(1024 * 1024)),
+                None => lang::common::mb(received.div_ceil(1024 * 1024)),
             }),
             glyph: Icon::Update,
             click: None,
         },
         Phase::Installing(_) => Row {
-            label: "Installing",
+            label: lang::updates::installing(),
             end: None,
             glyph: Icon::Update,
             click: None,
         },
         // The version is left off: the words are what matter now, and they need the room.
         Phase::Ready(_) => Row {
-            label: "Restart to update",
+            label: lang::updates::restart_to_update(),
             end: None,
             glyph: Icon::Update,
             click: Some(Box::new(RestartToUpdate)),
@@ -65,7 +66,7 @@ fn row(phase: &Phase) -> Option<Row> {
         Phase::Failed {
             release: Some(_), ..
         } => Row {
-            label: "Update failed",
+            label: lang::updates::update_failed(),
             end: None,
             glyph: Icon::Warning,
             click: Some(Box::new(ShowUpdate)),

@@ -33,6 +33,7 @@
 //! The thirteen themes the app is shipped with are files of this kind, in
 //! `crates/core/themes/`, read by this same code.
 
+use crate::lang;
 use serde::Deserialize;
 
 use crate::colour::Rgb;
@@ -63,18 +64,18 @@ struct Raw {
 /// the theme's name when the file gives none. The error is a sentence for the user.
 pub fn parse(stem: &str, text: &str) -> Result<ThemeFile, String> {
     let raw: Raw = serde_json::from_str(text)
-        .map_err(|error| format!("The file is not JSON that can be read: {error}"))?;
+        .map_err(|error| lang::themes::the_file_is_not_json_that(&error))?;
     let colours = raw
         .colours
-        .ok_or("The file has no “colours”, which is where a theme's nine colours go")?;
+        .ok_or(lang::themes::the_file_has_no_colours_which())?;
     let colour = |name: &str| -> Result<Rgb, String> {
         let value = colours
             .get(name)
-            .ok_or_else(|| format!("“{name}” is missing from the colours"))?;
+            .ok_or_else(|| lang::themes::is_missing_from_the_colours(name))?;
         value
             .as_str()
             .and_then(|text| Rgb::parse(text.trim()))
-            .ok_or_else(|| format!("“{name}” is not a colour written like #1a2b3c"))
+            .ok_or_else(|| lang::themes::is_not_a_colour_written_like(name))
     };
     let nine = Nine {
         bg: colour("bg")?,
@@ -92,9 +93,7 @@ pub fn parse(stem: &str, text: &str) -> Result<ThemeFile, String> {
         Some(named) if named.eq_ignore_ascii_case("light") => Appearance::Light,
         Some(named) if named.eq_ignore_ascii_case("dark") => Appearance::Dark,
         Some(other) => {
-            return Err(format!(
-                "“appearance” is “{other}”, and can only be light or dark"
-            ));
+            return Err(lang::themes::appearance_is_and_can_only_be(other));
         }
     };
     let name = raw

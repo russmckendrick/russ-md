@@ -15,7 +15,7 @@ use crate::due;
 use crate::library::{Order, Scope, SortBy};
 use crate::shortcut::Shortcut;
 use crate::theme::{self, Accent, Appearance, ThemeInfo, Themes};
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "settings.json";
 
@@ -79,9 +79,9 @@ impl NoteFont {
     /// What Settings calls it.
     pub fn label(self) -> &'static str {
         match self {
-            NoteFont::System => "System",
-            NoteFont::Serif => "Serif",
-            NoteFont::Mono => "Monospaced",
+            NoteFont::System => lang::settings::system(),
+            NoteFont::Serif => lang::settings::serif(),
+            NoteFont::Mono => lang::settings::monospaced(),
         }
     }
 
@@ -118,8 +118,8 @@ impl EditorStyle {
     /// Its label in the note switcher.
     pub fn label(self) -> &'static str {
         match self {
-            EditorStyle::Source => "Source",
-            EditorStyle::Inline => "Inline",
+            EditorStyle::Source => lang::common::source(),
+            EditorStyle::Inline => lang::settings::inline(),
         }
     }
 
@@ -162,10 +162,10 @@ impl KeptFor {
     /// What Settings calls it.
     pub fn label(self) -> &'static str {
         match self {
-            KeptFor::Month => "One month",
-            KeptFor::HalfYear => "Six months",
-            KeptFor::Year => "One year",
-            KeptFor::Forever => "Forever",
+            KeptFor::Month => lang::settings::one_month(),
+            KeptFor::HalfYear => lang::settings::six_months(),
+            KeptFor::Year => lang::settings::one_year(),
+            KeptFor::Forever => lang::settings::forever(),
         }
     }
 
@@ -210,8 +210,8 @@ impl Collections {
     /// What Settings calls it.
     pub fn label(self) -> &'static str {
         match self {
-            Collections::Top => "Along the top",
-            Collections::Sidebar => "In the sidebar",
+            Collections::Top => lang::settings::along_the_top(),
+            Collections::Sidebar => lang::settings::in_the_sidebar(),
         }
     }
 
@@ -256,10 +256,10 @@ impl QuickEntryDestination {
     /// What the box and Settings call it.
     pub fn label(self) -> &'static str {
         match self {
-            QuickEntryDestination::Today => "Today’s note",
-            QuickEntryDestination::Todo => "Todo",
-            QuickEntryDestination::Inbox => "Inbox",
-            QuickEntryDestination::Link => "Link",
+            QuickEntryDestination::Today => lang::settings::todays_note(),
+            QuickEntryDestination::Todo => lang::common::todo(),
+            QuickEntryDestination::Inbox => lang::common::inbox(),
+            QuickEntryDestination::Link => lang::common::link(),
         }
     }
 
@@ -313,10 +313,10 @@ impl Hotkey {
     /// What the shortcut does, as the Shortcuts pane names it.
     pub fn label(self) -> &'static str {
         match self {
-            Hotkey::Capture => "Quick capture",
-            Hotkey::Today => "Show today’s note",
-            Hotkey::Todo => "Add a todo",
-            Hotkey::Link => "Save a link",
+            Hotkey::Capture => lang::common::quick_capture_label(),
+            Hotkey::Today => lang::settings::show_todays_note(),
+            Hotkey::Todo => lang::common::add_a_todo_label(),
+            Hotkey::Link => lang::settings::save_a_link(),
         }
     }
 }
@@ -570,12 +570,12 @@ impl SidebarRow {
 
     pub fn label(self) -> &'static str {
         match self {
-            SidebarRow::Today => "Today",
-            SidebarRow::AllNotes => "All notes",
-            SidebarRow::Inbox => "Inbox",
-            SidebarRow::Todo => "Todo",
-            SidebarRow::Links => "Links",
-            SidebarRow::Explore => "Explore",
+            SidebarRow::Today => lang::common::today(),
+            SidebarRow::AllNotes => lang::common::all_notes(),
+            SidebarRow::Inbox => lang::common::inbox(),
+            SidebarRow::Todo => lang::common::todo(),
+            SidebarRow::Links => lang::common::links_label(),
+            SidebarRow::Explore => lang::common::explore(),
         }
     }
 
@@ -1034,21 +1034,19 @@ impl Settings {
         let name = crate::vault::folder_name(name)?;
         let taken = |other: &str| name.to_lowercase() == other.to_lowercase();
         if taken(crate::library::INBOX_FOLDER) {
-            return Err(
-                "the Inbox holds what was captured, so the days need a folder of their own",
-            );
+            return Err(lang::settings::the_inbox_holds_what_was_captured());
         }
         if taken(crate::images::ASSETS_FOLDER) {
-            return Err("that folder holds the notes' images");
+            return Err(lang::settings::that_folder_holds_the_notes_images());
         }
         if taken(self.ai_folder()) {
-            return Err("that is the assistant's folder");
+            return Err(lang::settings::that_is_the_assistants_folder());
         }
         if taken(self.links_folder()) {
-            return Err("that folder holds your links");
+            return Err(lang::settings::that_folder_holds_your_links());
         }
         if taken(self.templates_folder()) {
-            return Err("that folder holds your templates");
+            return Err(lang::settings::that_folder_holds_your_templates());
         }
         let changed = self.daily_folder() != name;
         self.daily_folder = name.to_owned();
@@ -1076,19 +1074,19 @@ impl Settings {
         let name = crate::vault::folder_name(name)?;
         let taken = |other: &str| name.to_lowercase() == other.to_lowercase();
         if taken(crate::library::INBOX_FOLDER) {
-            return Err("the Inbox holds what was captured, so links need a folder of their own");
+            return Err(lang::settings::the_inbox_holds_what_was_captured_so_links_need_a());
         }
         if taken(crate::images::ASSETS_FOLDER) {
-            return Err("that folder holds the notes' images");
+            return Err(lang::settings::that_folder_holds_the_notes_images());
         }
         if taken(self.ai_folder()) {
-            return Err("that is the assistant's folder");
+            return Err(lang::settings::that_is_the_assistants_folder());
         }
         if taken(self.daily_folder()) {
-            return Err("that folder holds the daily notes");
+            return Err(lang::settings::that_folder_holds_the_daily_notes());
         }
         if taken(self.templates_folder()) {
-            return Err("that folder holds your templates");
+            return Err(lang::settings::that_folder_holds_your_templates());
         }
         let changed = self.links_folder() != name;
         self.links_folder = name.to_owned();
@@ -1118,21 +1116,19 @@ impl Settings {
         let name = crate::vault::folder_name(name)?;
         let taken = |other: &str| name.to_lowercase() == other.to_lowercase();
         if taken(crate::library::INBOX_FOLDER) {
-            return Err(
-                "the Inbox holds what was captured, so templates need a folder of their own",
-            );
+            return Err(lang::settings::the_inbox_holds_what_was_captured_so_templates_need_a());
         }
         if taken(crate::images::ASSETS_FOLDER) {
-            return Err("that folder holds the notes' images");
+            return Err(lang::settings::that_folder_holds_the_notes_images());
         }
         if taken(self.ai_folder()) {
-            return Err("that is the assistant's folder");
+            return Err(lang::settings::that_is_the_assistants_folder());
         }
         if taken(self.daily_folder()) {
-            return Err("that folder holds the daily notes");
+            return Err(lang::settings::that_folder_holds_the_daily_notes());
         }
         if taken(self.links_folder()) {
-            return Err("that folder holds your links");
+            return Err(lang::settings::that_folder_holds_your_links());
         }
         let changed = self.templates_folder() != name;
         self.templates_folder = name.to_owned();
@@ -1273,11 +1269,11 @@ impl Settings {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Settings::default()),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         let mut settings: Settings =
             serde_json::from_str(&text).map_err(|error| Error::Format {
-                what: "the settings file",
+                what: lang::settings::the_settings_file(),
                 path,
                 detail: error.to_string(),
             })?;
@@ -1305,10 +1301,10 @@ impl Settings {
 
     /// Writes the settings into `dir`, creating the folder if it is not there.
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = dir.join(FILE_NAME);
         let mut text = serde_json::to_string_pretty(self).map_err(|error| Error::Format {
-            what: "the settings",
+            what: lang::settings::the_settings(),
             path: path.clone(),
             detail: error.to_string(),
         })?;

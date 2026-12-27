@@ -5,6 +5,7 @@
 //! page over a card with its name, and a video as a still from it; an image macOS can read and the app cannot, such as a
 //! photo from an iPhone, is drawn as an image; anything else is the card alone.
 
+use crate::lang;
 use std::time::Duration;
 
 use crate::images;
@@ -60,8 +61,8 @@ impl Extent {
     /// `3 pages`, or `1:23`.
     pub fn label(self) -> String {
         match self {
-            Extent::Pages(1) => "1 page".into(),
-            Extent::Pages(pages) => format!("{pages} pages"),
+            Extent::Pages(1) => lang::files::one_page().into(),
+            Extent::Pages(pages) => lang::files::pages(pages),
             Extent::Time(time) => {
                 // Nothing that plays is said to last no time at all.
                 let seconds = (time.as_secs_f64().round() as u64).max(1);
@@ -180,35 +181,35 @@ pub fn describe(name: &str) -> (Sort, String) {
     let extension = extension(name);
     let upper = extension.to_ascii_uppercase();
     let (sort, called) = match extension.as_str() {
-        "pdf" => (Sort::Text, "PDF".to_owned()),
-        "doc" | "docx" => (Sort::Text, "Word document".into()),
-        "pages" => (Sort::Text, "Pages document".into()),
-        "txt" => (Sort::Text, "Plain text".into()),
-        "md" | "markdown" => (Sort::Text, "Markdown".into()),
-        "rtf" | "odt" | "epub" => (Sort::Text, format!("{upper} document")),
-        "ppt" | "pptx" => (Sort::Text, "PowerPoint presentation".into()),
-        "key" => (Sort::Text, "Keynote presentation".into()),
-        "xls" | "xlsx" => (Sort::Sheet, "Excel workbook".into()),
-        "numbers" => (Sort::Sheet, "Numbers spreadsheet".into()),
-        "csv" | "tsv" => (Sort::Sheet, format!("{upper} table")),
+        "pdf" => (Sort::Text, lang::common::pdf().to_owned()),
+        "doc" | "docx" => (Sort::Text, lang::files::word_document().into()),
+        "pages" => (Sort::Text, lang::files::pages_document().into()),
+        "txt" => (Sort::Text, lang::files::plain_text().into()),
+        "md" | "markdown" => (Sort::Text, lang::common::markdown().into()),
+        "rtf" | "odt" | "epub" => (Sort::Text, lang::files::document(&upper)),
+        "ppt" | "pptx" => (Sort::Text, lang::files::powerpoint_presentation().into()),
+        "key" => (Sort::Text, lang::files::keynote_presentation().into()),
+        "xls" | "xlsx" => (Sort::Sheet, lang::files::excel_workbook().into()),
+        "numbers" => (Sort::Sheet, lang::files::numbers_spreadsheet().into()),
+        "csv" | "tsv" => (Sort::Sheet, lang::files::table(&upper)),
         "zip" | "gz" | "tgz" | "tar" | "7z" | "rar" | "bz2" | "xz" | "zst" => {
-            (Sort::Archive, format!("{upper} archive"))
+            (Sort::Archive, lang::files::archive(&upper))
         }
-        "dmg" | "iso" => (Sort::Archive, "Disk image".into()),
+        "dmg" | "iso" => (Sort::Archive, lang::files::disk_image().into()),
         "mp3" | "m4a" | "wav" | "aac" | "flac" | "aif" | "aiff" | "ogg" | "opus" => {
-            (Sort::Audio, format!("{upper} audio"))
+            (Sort::Audio, lang::files::audio(&upper))
         }
         "mp4" | "mov" | "m4v" | "3gp" | "mkv" | "webm" | "avi" | "mpg" | "mpeg" | "wmv" => {
-            (Sort::Video, format!("{upper} video"))
+            (Sort::Video, lang::files::video(&upper))
         }
-        "html" | "htm" => (Sort::Code, "Web page".into()),
+        "html" | "htm" => (Sort::Code, lang::files::web_page().into()),
         "json" | "yaml" | "yml" | "toml" | "xml" | "plist" | "js" | "ts" | "css" | "py" | "rs"
         | "swift" | "sh" | "go" | "rb" | "c" | "h" | "cpp" | "sql" | "tf" | "entitlements" => {
-            (Sort::Code, format!("{upper} file"))
+            (Sort::Code, lang::files::file(&upper))
         }
-        "" => (Sort::Other, "File".into()),
-        _ if extension.len() > 5 => (Sort::Other, "File".into()),
-        _ => (Sort::Other, format!("{upper} file")),
+        "" => (Sort::Other, lang::common::file().into()),
+        _ if extension.len() > 5 => (Sort::Other, lang::common::file().into()),
+        _ => (Sort::Other, lang::files::file(&upper)),
     };
     (sort, called)
 }
@@ -224,11 +225,11 @@ pub fn detail(name: &str, size: u64, extent: Option<Extent>) -> String {
 /// A size as Finder writes it, in thousands.
 pub fn size_label(size: u64) -> String {
     match size {
-        1 => "1 byte".into(),
-        0..1_000 => format!("{size} bytes"),
-        1_000..999_500 => format!("{:.0} KB", size as f64 / 1e3),
-        999_500..999_950_000 => format!("{:.1} MB", size as f64 / 1e6),
-        _ => format!("{:.2} GB", size as f64 / 1e9),
+        1 => lang::files::one_byte().into(),
+        0..1_000 => lang::files::bytes(size),
+        1_000..999_500 => lang::files::kb(format_args!("{:.0}", size as f64 / 1e3)),
+        999_500..999_950_000 => lang::common::mb(format_args!("{:.1}", size as f64 / 1e6)),
+        _ => lang::files::gb(format_args!("{:.2}", size as f64 / 1e9)),
     }
 }
 

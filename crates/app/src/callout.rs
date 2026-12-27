@@ -9,6 +9,7 @@
 //! GPUI Kit's `Alert` is the same idea and is not used: it has no place for a button, and
 //! it brings the Kit's own icons and status colours where the design has its own.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -76,7 +77,7 @@ impl Offer {
     pub fn label(&self) -> &'static str {
         match self {
             Offer::Open { label, .. } | Offer::Act { label, .. } => label,
-            Offer::Compare { .. } => "Compare",
+            Offer::Compare { .. } => lang::notices::compare(),
         }
     }
 
@@ -93,7 +94,7 @@ impl Offer {
     pub fn conflict(copy: PathBuf) -> [Offer; 2] {
         [
             Offer::Compare { copy: copy.clone() },
-            Offer::open("Show My Version", copy),
+            Offer::open(lang::notices::show_my_version(), copy),
         ]
     }
 
@@ -127,10 +128,10 @@ fn glyph(status: Status) -> Icon {
 /// What a screen reader says before the title.
 fn spoken(status: Status) -> &'static str {
     match status {
-        Status::Info => "Information",
-        Status::Success => "Done",
-        Status::Warning => "Warning",
-        Status::Error => "Error",
+        Status::Info => lang::notices::information(),
+        Status::Success => lang::common::done(),
+        Status::Warning => lang::common::warning(),
+        Status::Error => lang::notices::error(),
     }
 }
 
@@ -196,7 +197,7 @@ impl Callout {
         let close = div()
             .id(("callout-close", id))
             .role(Role::Button)
-            .aria_label("Dismiss")
+            .aria_label(lang::notices::dismiss())
             .flex_none()
             .size(px(22.))
             .mt(px(-2.))

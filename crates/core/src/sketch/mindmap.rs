@@ -1,5 +1,6 @@
 //! Mind maps: an outline, where how far in a line is says what it is under.
 
+use crate::lang;
 use std::ops::Range;
 
 use super::text::{self, Edits, Statement, statements};
@@ -15,13 +16,13 @@ const BRACKETS: &[(&str, &str, &str)] = &[
 ];
 
 const SHAPES: &[Choice] = &[
-    choice("plain", "Plain"),
-    choice("rounded", "Rounded"),
-    choice("box", "Box"),
-    choice("circle", "Circle"),
-    choice("hexagon", "Hexagon"),
-    choice("cloud", "Cloud"),
-    choice("bang", "Bang"),
+    choice("plain", lang::diagrams::plain()),
+    choice("rounded", lang::diagrams::rounded()),
+    choice("box", lang::diagrams::square()),
+    choice("circle", lang::diagrams::circle()),
+    choice("hexagon", lang::diagrams::hexagon()),
+    choice("cloud", lang::diagrams::cloud()),
+    choice("bang", lang::diagrams::bang()),
 ];
 
 struct Idea {
@@ -191,7 +192,7 @@ impl Reading for MindMap {
     fn choices(&self, part: Option<&Part>) -> Vec<Choices> {
         part.and_then(|part| self.at(part))
             .map(|ix| Choices {
-                title: "Shape",
+                title: lang::diagrams::shape(),
                 chosen: Some(self.ideas[ix].shape),
                 options: SHAPES,
             })
@@ -201,12 +202,12 @@ impl Reading for MindMap {
 
     fn additions(&self, part: Option<&Part>) -> Vec<Choice> {
         match part.and_then(|part| self.at(part)) {
-            Some(0) => vec![choice("under", "Branch")],
+            Some(0) => vec![choice("under", lang::diagrams::branch())],
             Some(_) => vec![
-                choice("under", "Under this"),
-                choice("after", "Beside this"),
+                choice("under", lang::diagrams::under_this()),
+                choice("after", lang::diagrams::beside_this()),
             ],
-            None => vec![choice("under", "Branch")],
+            None => vec![choice("under", lang::diagrams::branch())],
         }
     }
 

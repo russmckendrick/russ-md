@@ -21,6 +21,7 @@ mod sequence;
 mod state;
 mod text;
 
+use crate::lang;
 pub use areas::{Area, Arrangement, Spot};
 
 use std::ops::Range;
@@ -55,12 +56,12 @@ impl Family {
 
     pub fn name(self) -> &'static str {
         match self {
-            Family::Flowchart => "Flowchart",
-            Family::Sequence => "Sequence Diagram",
-            Family::State => "State Diagram",
-            Family::Class => "Class Diagram",
-            Family::Entity => "Entity Relationship Diagram",
-            Family::MindMap => "Mind Map",
+            Family::Flowchart => lang::diagrams::flowchart(),
+            Family::Sequence => lang::diagrams::sequence_diagram(),
+            Family::State => lang::diagrams::state_diagram(),
+            Family::Class => lang::diagrams::class_diagram(),
+            Family::Entity => lang::diagrams::entity_relationship_diagram(),
+            Family::MindMap => lang::diagrams::mind_map(),
         }
     }
 

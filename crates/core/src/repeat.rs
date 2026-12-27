@@ -19,7 +19,7 @@ use jiff::civil::{Date, Weekday};
 
 use crate::formatting::{self, Change};
 use crate::passage::{self, Task};
-use crate::{dates, due};
+use crate::{dates, due, lang};
 
 /// What stands before how often.
 const MARK: &str = "every:";
@@ -93,17 +93,13 @@ impl Every {
 
     /// How it is said: `Every week`, `Every 2 weeks`, `Every Friday`.
     pub fn label(self) -> String {
-        let counted = |count: u16, unit: &str| match count {
-            1 => format!("Every {unit}"),
-            count => format!("Every {count} {unit}s"),
-        };
         match self {
-            Every::Days(count) => counted(count, "day"),
-            Every::Weekday => "Every weekday".to_owned(),
-            Every::On(day) => format!("Every {}", name(day)),
-            Every::Weeks(count) => counted(count, "week"),
-            Every::Months(count) => counted(count, "month"),
-            Every::Years(count) => counted(count, "year"),
+            Every::Days(count) => lang::dates::every_day(count.into()),
+            Every::Weekday => lang::dates::every_weekday().to_owned(),
+            Every::On(day) => lang::dates::every(dates::weekday_name(day)),
+            Every::Weeks(count) => lang::dates::every_week(count.into()),
+            Every::Months(count) => lang::dates::every_month(count.into()),
+            Every::Years(count) => lang::dates::every_year(count.into()),
         }
     }
 
@@ -178,6 +174,7 @@ const WEEK: [Weekday; 7] = [
     Weekday::Sunday,
 ];
 
+/// The word for a day in a note, which stays as it is in any language.
 fn name(day: Weekday) -> &'static str {
     match day {
         Weekday::Monday => "Monday",

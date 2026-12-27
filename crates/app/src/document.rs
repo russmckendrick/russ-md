@@ -18,7 +18,7 @@ use russmd_core::history::{self, By, History};
 use russmd_core::library::Places;
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
-use russmd_core::{Result, note, outside};
+use russmd_core::{Result, lang, note, outside};
 use russmd_core::{clip, daily, todo};
 
 use crate::session::Session;
@@ -144,7 +144,7 @@ pub fn brief(error: &russmd_core::Error) -> SharedString {
                 .unwrap_or_else(|| path.display().to_string());
             let reason = source.to_string();
             let reason = reason.split(" (os error").next().unwrap_or_default();
-            format!("Could not {action} “{name}”: {reason}").into()
+            lang::notices::could_not_with_reason(action, &name, reason).into()
         }
         other => sentence(other),
     }

@@ -24,6 +24,7 @@
 //! the feature.
 
 use gpui_kit::{App, AppContext, BorrowAppContext, Global, SharedString, Task};
+use russmd_core::lang;
 use russmd_core::login::{self, LoginItem};
 
 /// What Settings shows of opening at login.
@@ -133,7 +134,7 @@ fn change_to(on: bool) -> Result<(), String> {
         return result;
     }
     if unavailable().is_some() {
-        return Err("This copy of Russ.MD cannot be opened at login".to_owned());
+        return Err(lang::settings::this_copy_of_russ_md_cannot().to_owned());
     }
     let result = system::register(on);
     match result {

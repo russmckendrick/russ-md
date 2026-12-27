@@ -3,6 +3,7 @@
 //! `crate::pins`; this is the list's rows, the two commands, and the hooks that carry a
 //! pin with its note.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -95,14 +96,14 @@ pub(super) fn rows(
     let mut rows = Vec::with_capacity(notes + 2);
     if pinned > 0 {
         rows.push(Row::Label {
-            text: "PINNED".into(),
+            text: lang::notes::pinned().into(),
             second: false,
         });
         rows.extend((0..pinned).map(Row::Note));
     }
     let mut last = None;
     for at in pinned..notes {
-        let group = group(at).or_else(|| (pinned > 0).then(|| "NOTES".into()));
+        let group = group(at).or_else(|| (pinned > 0).then(|| lang::common::notes_caps().into()));
         if group != last {
             if let Some(text) = &group {
                 rows.push(Row::Label {
@@ -122,7 +123,7 @@ pub(super) fn rows(
 pub(super) fn month_group(daily: Option<Date>) -> SharedString {
     match daily {
         Some(day) => dates::month_label(day).to_uppercase().into(),
-        None => "OTHER NOTES".into(),
+        None => lang::notes::other_notes().into(),
     }
 }
 

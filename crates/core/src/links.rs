@@ -29,7 +29,7 @@ use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use crate::dates::{self, Date};
 use crate::library::Library;
 use crate::vault::{self, Saved};
-use crate::{Error, Result, daily, marker, note};
+use crate::{Error, Result, daily, lang, marker, note};
 
 /// How many times a rewrite is tried again when something else writes the note between
 /// reading it and writing it. Each try reads the note afresh, so nothing is overwritten.
@@ -645,14 +645,15 @@ pub fn create(root: &Path, new: &NewNote, days: &daily::Days) -> Result<PathBuf>
         return Ok(daily::rel(&days.folder, day));
     }
     let stem = note::file_stem(&new.title).ok_or_else(|| Error::Format {
-        what: "the link",
+        what: lang::problems::the_link(),
         path: new.folder.join(&new.title),
-        detail: "it names nothing a file can be called".into(),
+        detail: lang::problems::it_names_nothing_a_file_can().into(),
     })?;
     let rel = new.folder.join(format!("{stem}.md"));
     let path = vault::resolve(root, &rel)?;
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| Error::io(lang::doing::to_create(), parent, error))?;
     }
     crate::fs::create_atomic(&path, format!("# {}\n\n", new.title).as_bytes())?;
     Ok(rel)
@@ -1335,9 +1336,9 @@ fn rewrite_note(root: &Path, rel: &Path, renames: &Renames) -> Result<bool> {
         }
     }
     Err(Error::Format {
-        what: "the note",
+        what: lang::common::the_note(),
         path,
-        detail: "it kept changing while its links were being updated".into(),
+        detail: lang::problems::it_kept_changing_while_its_links().into(),
     })
 }
 

@@ -48,7 +48,7 @@ use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::template::{self, Part, Template};
 use russmd_core::theme::{Accent, Appearance, Status};
 use russmd_core::update::{Install, UPGRADE_COMMAND};
-use russmd_core::{library, text, vault};
+use russmd_core::{lang, library, text, vault};
 
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates, ClearHistory,
@@ -141,7 +141,7 @@ fn open_now(cx: &mut App) {
             cx,
         ))),
         titlebar: Some(TitlebarOptions {
-            title: Some("Settings".into()),
+            title: Some(lang::common::settings_label().into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(13.), px(12.))),
         }),
@@ -543,12 +543,8 @@ impl SettingsView {
                     .hotkey_taken_by(hotkey, &shortcut);
                 if let Some(other) = other {
                     self.refused = Some(
-                        format!(
-                            "{} is the shortcut for “{}”",
-                            shortcut.glyphs(),
-                            other.label()
-                        )
-                        .into(),
+                        lang::settings::is_the_shortcut_for(shortcut.glyphs(), other.label())
+                            .into(),
                     );
                     cx.notify();
                 } else {
@@ -1102,80 +1098,107 @@ impl Render for SettingsView {
             }))
         };
 
-        let general = SettingPage::new("General")
+        let general = SettingPage::new(lang::settings::general())
             .icon(pane_icon(Icon::Settings))
             .resettable(false)
-            .group(group("When Russ.MD opens".into(), start_up))
-            .group(group("Daily notes".into(), daily_notes))
-            .group(group("Search".into(), search))
-            .group(group("History".into(), history))
-            .group(group("Updates".into(), updates_group));
-        let appearance = SettingPage::new("Appearance")
+            .group(group(lang::settings::when_russ_md_opens().into(), start_up))
+            .group(group(lang::common::daily_notes().into(), daily_notes))
+            .group(group(lang::common::search().into(), search))
+            .group(group(lang::common::history().into(), history))
+            .group(group(lang::settings::updates().into(), updates_group));
+        let appearance = SettingPage::new(lang::settings::appearance())
             .icon(IconName::Palette)
             .resettable(false)
-            .group(group("Theme".into(), theme_picker))
-            .group(group("Your own themes".into(), own_themes))
-            .group(group("Accent".into(), accent_row))
-            .group(group("Sidebar icons".into(), sidebar_icons))
-            .group(group("Window".into(), window_controls))
-            .group(group("Exports".into(), exports));
-        let editor = SettingPage::new("Editor")
+            .group(group(lang::settings::theme().into(), theme_picker))
+            .group(group(lang::settings::your_own_themes().into(), own_themes))
+            .group(group(lang::settings::accent().into(), accent_row))
+            .group(group(lang::settings::sidebar_icons().into(), sidebar_icons))
+            .group(group(lang::common::window().into(), window_controls))
+            .group(group(lang::settings::exports().into(), exports));
+        let editor = SettingPage::new(lang::settings::editor())
             .icon(IconName::FileText)
             .resettable(false)
-            .group(group("Text".into(), note_text))
-            .group(group("Source".into(), source_settings))
-            .group(group("Spelling".into(), spelling));
-        let shortcuts = SettingPage::new("Shortcuts")
+            .group(group(lang::settings::text().into(), note_text))
+            .group(group(lang::common::source().into(), source_settings))
+            .group(group(lang::settings::spelling().into(), spelling));
+        let shortcuts = SettingPage::new(lang::settings::shortcuts())
             .icon(pane_icon(Icon::Keyboard))
             .resettable(false)
-            .group(group("Anywhere on this Mac".into(), shortcuts))
-            .group(group("Menu bar".into(), menu_bar));
-        let quick_add = SettingPage::new("Quick add")
+            .group(group(
+                lang::settings::anywhere_on_this_mac().into(),
+                shortcuts,
+            ))
+            .group(group(lang::settings::menu_bar().into(), menu_bar));
+        let quick_add = SettingPage::new(lang::settings::quick_add())
             .icon(IconName::Plus)
             .resettable(false)
-            .group(group("When the quick entry box opens".into(), quick_add));
-        let todos = SettingPage::new("Todos")
+            .group(group(
+                lang::settings::when_the_quick_entry_box_opens().into(),
+                quick_add,
+            ));
+        let todos = SettingPage::new(lang::settings::todos())
             .icon(pane_icon(Icon::Todo))
             .resettable(false)
-            .group(group("Reminders".into(), todo_reminders))
-            .group(group("What to write".into(), todo_words));
-        let links = SettingPage::new("Links")
+            .group(group(lang::settings::reminders().into(), todo_reminders))
+            .group(group(lang::settings::what_to_write().into(), todo_words));
+        let links = SettingPage::new(lang::common::links_label())
             .icon(pane_icon(Icon::Links))
             .resettable(false)
-            .group(group("On the Links page".into(), links_page))
-            .group(group("Saving links".into(), links_saving))
-            .group(group("Where links are kept".into(), links_kept));
-        let templates = SettingPage::new("Templates")
+            .group(group(
+                lang::settings::on_the_links_page().into(),
+                links_page,
+            ))
+            .group(group(lang::settings::saving_links().into(), links_saving))
+            .group(group(
+                lang::settings::where_links_are_kept().into(),
+                links_kept,
+            ));
+        let templates = SettingPage::new(lang::settings::templates())
             .icon(pane_icon(Icon::Template))
             .resettable(false)
-            .group(group("Your templates".into(), templates_list))
-            .group(group("Daily notes".into(), templates_daily))
-            .group(group("Where templates are kept".into(), templates_kept));
-        let notes_folder = SettingPage::new("Notes folder")
+            .group(group(lang::common::your_templates().into(), templates_list))
+            .group(group(lang::common::daily_notes().into(), templates_daily))
+            .group(group(
+                lang::settings::where_templates_are_kept().into(),
+                templates_kept,
+            ));
+        let notes_folder = SettingPage::new(lang::common::notes_folder())
             .icon(IconName::Folder)
             .resettable(false)
-            .group(group("Current folder".into(), folder))
+            .group(group(lang::settings::current_folder().into(), folder))
             .group(group(
-                format!("{}’s own files", russmd_core::APP_NAME).into(),
+                lang::settings::own_files(russmd_core::APP_NAME).into(),
                 own_files,
             ));
-        let terminal = SettingPage::new("Terminal")
+        let terminal = SettingPage::new(lang::settings::terminal())
             .icon(IconName::SquareTerminal)
             .resettable(false)
-            .group(group("The russmd command".into(), terminal_command))
-            .group(group("Columns".into(), terminal_columns))
-            .group(group("Theme".into(), terminal_theme));
-        let ai_access = SettingPage::new("AI access")
+            .group(group(
+                lang::settings::the_russmd_command().into(),
+                terminal_command,
+            ))
+            .group(group(lang::settings::columns().into(), terminal_columns))
+            .group(group(lang::settings::theme().into(), terminal_theme));
+        let ai_access = SettingPage::new(lang::settings::ai_access())
             .icon(IconName::Bot)
             .resettable(false)
-            .group(group("Assistants".into(), ai_switch))
+            .group(group(lang::settings::assistants().into(), ai_switch))
             // Setting up is done once and this is come back to, so it is near the top. It
             // is one line until there is something in it.
-            .group(group("Changes made by assistants".into(), log::pane))
-            .group(group("What an assistant can do".into(), ai_level))
-            .group(group("Private folders".into(), ai_private))
-            .group(group("The assistant’s folder".into(), ai_folder))
-            .group(group("Connect".into(), ai_connect));
+            .group(group(
+                lang::settings::changes_made_by_assistants().into(),
+                log::pane,
+            ))
+            .group(group(
+                lang::settings::what_an_assistant_can_do().into(),
+                ai_level,
+            ))
+            .group(group(lang::settings::private_folders().into(), ai_private))
+            .group(group(
+                lang::settings::the_assistants_folder().into(),
+                ai_folder,
+            ))
+            .group(group(lang::settings::connect().into(), ai_connect));
 
         // The window's own title bar is transparent, so the title is drawn here, over
         // the sheet colour, with the traffic lights at its left.
@@ -1189,7 +1212,7 @@ impl Render for SettingsView {
             .border_color(palette.hairline)
             .text_color(palette.secondary)
             .font_weight(FontWeight::SEMIBOLD)
-            .child("Settings");
+            .child(lang::common::settings_label());
 
         div()
             .id("settings")
@@ -1256,7 +1279,7 @@ fn theme_picker(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let follow = model.follow_system;
     let switch = Switch::new("follow-system")
-        .accessibility_label("Follow the system")
+        .accessibility_label(lang::settings::follow_the_system())
         .checked(follow)
         // The accent is not used for controls (the design document, section 5.5).
         .color(palette.secondary)
@@ -1264,8 +1287,8 @@ fn theme_picker(model: &Model) -> AnyElement {
             window.dispatch_action(Box::new(SetFollowSystem { follow: *follow }), cx);
         });
     let heading = setting_row(
-        "Follow the system",
-        "Use one theme while macOS is light and another while it is dark",
+        lang::settings::follow_the_system(),
+        lang::settings::use_one_theme_while_macos_is(),
         switch,
         palette,
     );
@@ -1285,7 +1308,7 @@ fn theme_picker(model: &Model) -> AnyElement {
         };
         picker = picker
             .child(set(
-                "When macOS is light",
+                lang::settings::when_macos_is_light(),
                 row(
                     ThemeSlot::Light,
                     &model.light_theme,
@@ -1293,7 +1316,7 @@ fn theme_picker(model: &Model) -> AnyElement {
                 ),
             ))
             .child(set(
-                "When macOS is dark",
+                lang::settings::when_macos_is_dark(),
                 row(ThemeSlot::Dark, &model.dark_theme, Some(Appearance::Dark)),
             ));
     } else {
@@ -1326,7 +1349,7 @@ fn own_themes(model: &Model) -> AnyElement {
     let warning = palette.status(Status::Warning).mark;
     let open = button(
         "open-themes-folder",
-        "Open Folder",
+        lang::settings::open_folder(),
         Some(Box::new(OpenThemesFolder)),
         palette,
     );
@@ -1348,9 +1371,8 @@ fn own_themes(model: &Model) -> AnyElement {
         .flex()
         .flex_col()
         .child(setting_row(
-            "Themes folder",
-            "A theme is a small file of nine colours. One put in this folder is listed \
-             above when this window next comes forward",
+            lang::settings::themes_folder(),
+            lang::settings::a_theme_is_a_small_file(),
             open,
             palette,
         ))
@@ -1504,7 +1526,7 @@ fn accent_row(model: &Model) -> AnyElement {
             ),
         )
         .child(caption(
-            "The first is the theme’s own. Any other is used in every theme",
+            lang::settings::the_first_is_the_themes_own(),
             palette,
         ))
         .into_any_element()
@@ -1596,7 +1618,7 @@ fn sidebar_icons(model: &Model) -> AnyElement {
                 .child(swatches(
                     format!("sidebar-{}", row.label()),
                     chosen,
-                    (usual, "Default"),
+                    (usual, lang::common::default()),
                     model,
                     move |colour| Box::new(SetSidebarColour { row, colour }),
                 ))
@@ -1607,14 +1629,14 @@ fn sidebar_icons(model: &Model) -> AnyElement {
         .gap(px(8.))
         .children(rows)
         .child(caption(
-            "The first is the usual colour. A folder’s icon has its colour in Customise Folder…",
+            lang::settings::the_first_is_the_usual_colour(),
             palette,
         ))
         .into_any_element()
 }
 
 fn accent_label(accent: Option<Accent>) -> &'static str {
-    accent.map_or("Theme default", Accent::label)
+    accent.map_or(lang::settings::theme_default(), Accent::label)
 }
 
 /// What the window itself is made of. One row per setting, so that the next one is
@@ -1632,7 +1654,7 @@ fn window_controls(model: &Model) -> AnyElement {
         .child(
             div().w(px(SLIDER_WIDTH)).child(
                 Slider::new(&model.glass)
-                    .accessibility_label("Glass")
+                    .accessibility_label(lang::settings::glass())
                     .disabled(solid),
             ),
         )
@@ -1647,20 +1669,25 @@ fn window_controls(model: &Model) -> AnyElement {
         )
         .child(button(
             "reset-glass",
-            "Reset",
+            lang::settings::reset(),
             (!at_default && !solid).then(|| Box::new(ResetGlass) as Box<dyn Action>),
             palette,
         ));
     let explanation = if solid {
-        "Reduce Transparency is on"
+        lang::settings::reduce_transparency_is_on()
     } else {
-        "100% is a solid window"
+        lang::settings::hundred_is_a_solid_window()
     };
     div()
         .flex()
         .flex_col()
         .gap(px(14.))
-        .child(setting_row("Glass", explanation, control, palette))
+        .child(setting_row(
+            lang::settings::glass(),
+            explanation,
+            control,
+            palette,
+        ))
         .into_any_element()
 }
 
@@ -1668,15 +1695,15 @@ fn window_controls(model: &Model) -> AnyElement {
 fn exports(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("export-in-current-theme")
-        .accessibility_label("Export in the current theme")
+        .accessibility_label(lang::settings::export_in_the_current_theme())
         .checked(model.export_in_current_theme)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
             window.dispatch_action(Box::new(SetExportInCurrentTheme { on: *on }), cx);
         });
     setting_row(
-        "Export in the current theme",
-        "When this is off, a web page or a PDF is exported in Pro Light, whatever theme the app is in",
+        lang::settings::export_in_the_current_theme(),
+        lang::settings::when_this_is_off_a_web(),
         switch,
         palette,
     )
@@ -1687,7 +1714,7 @@ fn exports(model: &Model) -> AnyElement {
 fn start_up(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let reopen = Switch::new("reopen-last-note")
-        .accessibility_label("Reopen the last note")
+        .accessibility_label(lang::settings::reopen_the_last_note())
         .checked(model.reopen_last_note)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1697,31 +1724,28 @@ fn start_up(model: &Model) -> AnyElement {
     let warning = palette.status(Status::Warning).mark;
     let (about, colour): (SharedString, _) = match (&model.login_problem, model.login) {
         (Some(problem), _) => (
-            format!("macOS did not make the change: {problem}").into(),
+            lang::settings::macos_did_not_make_the_change(problem).into(),
             warning,
         ),
         (None, LoginItem::NeedsApproval) => (
-            "macOS is waiting for you to allow this in System Settings → General → Login Items"
-                .into(),
+            lang::settings::macos_is_waiting_for_you_to().into(),
             warning,
         ),
         (None, LoginItem::NotInstalled) => (
-            "Only the installed app can be opened at login".into(),
+            lang::settings::only_the_installed_app_can_be().into(),
             palette.secondary,
         ),
         (None, LoginItem::Translocated) => (
-            "macOS is running this copy from a temporary place. Move Russ.MD to your \
-             Applications folder and open it from there to use this"
-                .into(),
+            lang::settings::macos_is_running_this_copy_from().into(),
             warning,
         ),
         (None, LoginItem::Off | LoginItem::On) => (
-            "Starts Russ.MD when you log in, so capture is ready from the start".into(),
+            lang::settings::starts_russ_md_when_you_log().into(),
             palette.secondary,
         ),
     };
     let at_login = Switch::new("open-at-login")
-        .accessibility_label("Open at login")
+        .accessibility_label(lang::settings::open_at_login())
         .checked(model.login.registered())
         .color(palette.secondary)
         .disabled(!model.login.can_change())
@@ -1731,7 +1755,7 @@ fn start_up(model: &Model) -> AnyElement {
     let approve = (model.login == LoginItem::NeedsApproval).then(|| {
         button(
             "open-login-items",
-            "Login Items…",
+            lang::settings::login_items(),
             Some(Box::new(OpenLoginItems)),
             palette,
         )
@@ -1741,7 +1765,7 @@ fn start_up(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(labelled_row(
-            "Open at login",
+            lang::settings::open_at_login(),
             caption(about, palette).text_color(colour),
             div()
                 .flex()
@@ -1751,8 +1775,8 @@ fn start_up(model: &Model) -> AnyElement {
                 .child(at_login),
         ))
         .child(setting_row(
-            "Reopen the last note",
-            "When this is off, Russ.MD opens on today’s note, making it if there is none yet",
+            lang::settings::reopen_the_last_note(),
+            lang::settings::when_this_is_off_russ_md(),
             reopen,
             palette,
         ))
@@ -1765,7 +1789,7 @@ fn start_up(model: &Model) -> AnyElement {
 fn search(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("search-files")
-        .accessibility_label("Search the text in PDFs and images")
+        .accessibility_label(lang::settings::search_the_text_in_pdfs_and())
         .checked(model.search_files)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1776,13 +1800,13 @@ fn search(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Search the text in PDFs and images",
-            "Read on this Mac. Nothing is sent anywhere",
+            lang::settings::search_the_text_in_pdfs_and(),
+            lang::settings::read_on_this_mac_nothing_is(),
             switch,
             palette,
         ))
         .child(labelled_row(
-            "Files read",
+            lang::settings::files_read(),
             caption(
                 files_read(model.search_files, model.files.as_ref()),
                 palette,
@@ -1794,14 +1818,13 @@ fn search(model: &Model) -> AnyElement {
 
 fn files_read(on: bool, files: Option<&Standing>) -> SharedString {
     match files {
-        _ if !on => "None. The text that was kept has been deleted".into(),
+        _ if !on => lang::settings::none_the_text_that_was_kept().into(),
         None => "".into(),
-        Some(files) if files.files == 0 => "There are none in your notes".into(),
-        Some(files) => format!(
-            "{} of {}. Their text takes {} on this Mac",
+        Some(files) if files.files == 0 => lang::settings::there_are_none_in_your_notes().into(),
+        Some(files) => lang::settings::of_their_text_takes_on_this(
             grouped(files.read),
+            size_label(files.takes),
             grouped(files.files),
-            size_label(files.takes)
         )
         .into(),
     }
@@ -1810,7 +1833,7 @@ fn files_read(on: bool, files: Option<&Standing>) -> SharedString {
 fn history(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let keep = Switch::new("keep-history")
-        .accessibility_label("Keep earlier versions of notes")
+        .accessibility_label(lang::settings::keep_earlier_versions_of_notes())
         .checked(model.keep_history)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1831,32 +1854,34 @@ fn history(model: &Model) -> AnyElement {
         }));
     let (space, any) = match model.history_size {
         None => ("".into(), false),
-        Some(0) => ("There are none on this Mac".into(), false),
-        Some(size) => (format!("They take {} on this Mac", size_label(size)), true),
+        Some(0) => (lang::settings::there_are_none_on_this_mac().into(), false),
+        Some(size) => (
+            lang::settings::they_take_on_this_mac(size_label(size)),
+            true,
+        ),
     };
     div()
         .flex()
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Keep earlier versions of notes",
-            "Copies of a note from before each change, on this Mac only. Note info shows them \
-             under History",
+            lang::settings::keep_earlier_versions_of_notes(),
+            lang::settings::copies_of_a_note_from_before(),
             keep,
             palette,
         ))
         .child(setting_row(
-            "Keep them for",
-            "After a week, the last of each day",
+            lang::settings::keep_them_for(),
+            lang::settings::after_a_week_the_last_of(),
             kept_for,
             palette,
         ))
         .child(labelled_row(
-            "Space used",
+            lang::settings::space_used(),
             caption(space, palette),
             button(
                 "clear-history",
-                "Clear History…",
+                lang::settings::clear_history(),
                 any.then(|| Box::new(ClearHistory) as Box<dyn Action>),
                 palette,
             ),
@@ -1873,17 +1898,14 @@ fn updates_group(model: &Model) -> AnyElement {
     let homebrew = matches!(updates.install, Install::Homebrew(_));
 
     let about_automatic: SharedString = match &updates.install {
-        Install::NotInstalled => "Only the installed app looks for updates".into(),
-        Install::Translocated => "macOS is running this copy from a temporary place. Move \
-                                  Russ.MD to your Applications folder and open it from there \
-                                  to update it"
-            .into(),
+        Install::NotInstalled => lang::settings::only_the_installed_app_looks_for().into(),
+        Install::Translocated => lang::common::macos_is_running_this_copy_from().into(),
         Install::Direct(_) | Install::Homebrew(_) => {
-            "Looks for a new release when Russ.MD opens and once a day after that".into()
+            lang::settings::looks_for_a_new_release_when().into()
         }
     };
     let automatic = Switch::new("check-for-updates")
-        .accessibility_label("Check for updates automatically")
+        .accessibility_label(lang::settings::check_for_updates_automatically())
         .checked(updates.automatic && can_check)
         .color(palette.secondary)
         .disabled(!can_check)
@@ -1893,13 +1915,19 @@ fn updates_group(model: &Model) -> AnyElement {
 
     let (status, colour): (String, _) = match &updates.phase {
         Phase::Idle => (
-            "Not looked for since Russ.MD opened".into(),
+            lang::settings::not_looked_for_since_russ_md().into(),
             palette.secondary,
         ),
-        Phase::Checking => ("Looking for a new release…".into(), palette.secondary),
-        Phase::Latest => ("This is the latest version".into(), palette.secondary),
+        Phase::Checking => (
+            lang::settings::looking_for_a_new_release().into(),
+            palette.secondary,
+        ),
+        Phase::Latest => (
+            lang::settings::this_is_the_latest_version().into(),
+            palette.secondary,
+        ),
         Phase::Available(release) => (
-            format!("Russ.MD {} is available", release.version),
+            lang::common::russ_md_is_available(release.version),
             palette.fg,
         ),
         Phase::Downloading {
@@ -1907,25 +1935,18 @@ fn updates_group(model: &Model) -> AnyElement {
             received,
             total,
         } => (
-            format!(
-                "Downloading Russ.MD {}: {}",
+            lang::settings::downloading_russ_md(
+                crate::update_notices::progress(*received, *total),
                 release.version,
-                crate::update_notices::progress(*received, *total)
             ),
             palette.secondary,
         ),
         Phase::Installing(release) => (
-            format!(
-                "Checking Russ.MD {} and putting it in place…",
-                release.version
-            ),
+            lang::settings::checking_russ_md_and_putting_it(release.version),
             palette.secondary,
         ),
         Phase::Ready(release) => (
-            format!(
-                "Russ.MD {} is installed. Restart to start using it",
-                release.version
-            ),
+            lang::settings::russ_md_is_installed_restart_to(release.version),
             palette.fg,
         ),
         Phase::Failed { problem, .. } => {
@@ -1938,7 +1959,7 @@ fn updates_group(model: &Model) -> AnyElement {
         }
     };
     let status = if homebrew {
-        format!("{status}. Homebrew installed this copy, so it is updated with {UPGRADE_COMMAND}")
+        lang::settings::homebrew_installed_this_copy_so_it(&status, UPGRADE_COMMAND)
     } else {
         status
     };
@@ -1947,13 +1968,13 @@ fn updates_group(model: &Model) -> AnyElement {
     let primary = match (&updates.phase, homebrew) {
         (Phase::Available(_), true) => Some(button(
             "copy-upgrade-command",
-            "Copy Command",
+            lang::common::copy_command(),
             Some(Box::new(CopyUpgradeCommand)),
             palette,
         )),
         (Phase::Available(_), false) => Some(button(
             "install-update",
-            "Install Update",
+            lang::common::install_update(),
             Some(Box::new(InstallUpdate)),
             palette,
         )),
@@ -1964,13 +1985,13 @@ fn updates_group(model: &Model) -> AnyElement {
             false,
         ) => Some(button(
             "install-update",
-            "Try Again",
+            lang::common::try_again(),
             Some(Box::new(InstallUpdate)),
             palette,
         )),
         (Phase::Ready(_), _) => Some(button(
             "restart-to-update",
-            "Restart",
+            lang::common::restart(),
             Some(Box::new(RestartToUpdate)),
             palette,
         )),
@@ -1979,14 +2000,14 @@ fn updates_group(model: &Model) -> AnyElement {
     let notes = matches!(updates.phase, Phase::Available(_) | Phase::Ready(_)).then(|| {
         button(
             "release-notes",
-            "Release Notes",
+            lang::common::release_notes(),
             Some(Box::new(OpenReleasePage)),
             palette,
         )
     });
     let check_now = button(
         "check-for-updates-now",
-        "Check Now",
+        lang::settings::check_now(),
         (can_check && !busy).then(|| Box::new(CheckForUpdates) as Box<dyn Action>),
         palette,
     );
@@ -1996,7 +2017,7 @@ fn updates_group(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(labelled_row(
-            "Check for updates automatically",
+            lang::settings::check_for_updates_automatically(),
             caption(about_automatic, palette),
             automatic,
         ))
@@ -2005,7 +2026,7 @@ fn updates_group(model: &Model) -> AnyElement {
                 .flex()
                 .flex_col()
                 .gap(px(2.))
-                .child(div().child(format!("Russ.MD {}", updates.current)))
+                .child(div().child(lang::settings::russ_md(&updates.current)))
                 .child(caption(status, palette).text_color(colour))
                 .child(
                     div()
@@ -2028,17 +2049,12 @@ fn daily_notes(model: &Model) -> AnyElement {
     let (about, colour): (SharedString, _) = match &model.daily_refused {
         Some(refused) => (refused.clone(), warning),
         None => (
-            format!(
-                "Daily notes are read from this folder and made in it: today’s is {}. \
-                 A new name does not rename or move the notes that are already there",
-                model.daily_today
-            )
-            .into(),
+            lang::settings::daily_notes_are_read_from_this(&model.daily_today).into(),
             palette.secondary,
         ),
     };
     labelled_row(
-        "Folder name",
+        lang::common::folder_name(),
         caption(about, palette).text_color(colour),
         name_field(&model.daily_input, palette),
     )
@@ -2064,29 +2080,30 @@ fn links_page(model: &Model) -> AnyElement {
             })
             .into_any_element()
     });
-    let views = [("Cards", false), ("List", true)].map(|(label, on)| {
-        segment_shape(label, on == model.links_as_list, palette)
-            .on_click(move |_, window, cx| {
-                window.dispatch_action(Box::new(SetLinksAsList { on }), cx);
-            })
-            .into_any_element()
-    });
+    let views =
+        [(lang::common::cards(), false), (lang::common::list(), true)].map(|(label, on)| {
+            segment_shape(label, on == model.links_as_list, palette)
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(SetLinksAsList { on }), cx);
+                })
+                .into_any_element()
+        });
     div()
         .flex()
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Collections",
+            lang::common::collections(),
             match model.collections {
-                Collections::Top => "Above the links. The sidebar keeps Folders",
-                Collections::Sidebar => "In place of Folders, while Links is on show",
+                Collections::Top => lang::settings::above_the_links_the_sidebar_keeps(),
+                Collections::Sidebar => lang::settings::in_place_of_folders_while_links(),
             },
             switch(places.into()),
             palette,
         ))
         .child(setting_row(
-            "Show links as",
-            "The two buttons at the top of the page choose this as well",
+            lang::settings::show_links_as(),
+            lang::settings::the_two_buttons_at_the_top(),
             switch(views.into()),
             palette,
         ))
@@ -2102,7 +2119,7 @@ fn links_saving(model: &Model) -> AnyElement {
         .find(|row| row.hotkey == Hotkey::Link)
         .and_then(|row| row.keys.clone());
     let keep_text = Switch::new("keep-page-text")
-        .accessibility_label("Save the page’s text")
+        .accessibility_label(lang::settings::save_the_pages_text())
         .checked(model.links_keep_text)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -2113,40 +2130,40 @@ fn links_saving(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Save the page’s text",
-            "As markdown in the link’s file, to read here. When this is off, it is saved the first time you read the page",
+            lang::settings::save_the_pages_text(),
+            lang::settings::as_markdown_in_the_links_file(),
             keep_text,
             palette,
         ))
         .child(setting_row(
-            "From a browser",
-            "A bookmark that sends the page you are on",
+            lang::settings::from_a_browser(),
+            lang::settings::a_bookmark_that_sends_the_page(),
             button(
                 "show-bookmark",
-                "Save from Your Browser…",
+                lang::common::save_from_your_browser(),
                 Some(Box::new(ShowBookmark)),
                 palette,
             ),
             palette,
         ))
         .child(setting_row(
-            "From another app",
-            "The bookmarks a browser or Raindrop exports, as HTML or CSV",
+            lang::settings::from_another_app(),
+            lang::settings::the_bookmarks_a_browser_or_raindrop(),
             button(
                 "import-links",
-                "Import Links…",
+                lang::common::import_links(),
                 Some(Box::new(ImportLinks)),
                 palette,
             ),
             palette,
         ))
         .child(setting_row(
-            "From any app",
-            "Opens a box with the address you copied. Change it in Shortcuts",
+            lang::settings::from_any_app(),
+            lang::settings::opens_a_box_with_the_address(),
             div()
                 .text_size(px(13.))
                 .text_color(palette.secondary)
-                .child(shortcut.unwrap_or_else(|| "Off".into())),
+                .child(shortcut.unwrap_or_else(|| lang::settings::off().into())),
             palette,
         ))
         .into_any_element()
@@ -2160,22 +2177,18 @@ fn links_kept(model: &Model) -> AnyElement {
         Some(refused) => (refused.clone(), palette.status(Status::Warning).mark),
         None => {
             let kept = match model.links_count {
-                0 => "Each link is a file in this folder, inside the notes folder.".to_owned(),
-                1 => "The 1 link you have saved is a file in this folder.".to_owned(),
-                many => format!("The {many} links you have saved are files in this folder."),
+                0 => lang::settings::each_link_is_a_file_in().to_owned(),
+                1 => lang::settings::the_1_link_you_have_saved().to_owned(),
+                many => lang::settings::the_links_you_have_saved_are(many),
             };
             (
-                format!(
-                    "{kept} A new name does not rename the folder or move them: links left \
-                     in the old folder become ordinary notes"
-                )
-                .into(),
+                lang::settings::a_new_name_does_not_rename(&kept).into(),
                 palette.secondary,
             )
         }
     };
     labelled_row(
-        "Folder name",
+        lang::common::folder_name(),
         caption(about, palette).text_color(colour),
         name_field(&model.links_input, palette),
     )
@@ -2204,17 +2217,17 @@ fn templates_list(model: &Model) -> AnyElement {
         let within = note.strip_prefix(&folder).ok().map(Path::to_path_buf);
         template_card::card(("template", at), page, &template.name, palette)
             .role(Role::Link)
-            .aria_label(format!("Open the template {}", template.name))
-            .children(daily.then(|| caption("For daily notes", palette)))
+            .aria_label(lang::settings::open_the_template(&template.name))
+            .children(daily.then(|| caption(lang::common::for_daily_notes(), palette)))
             .on_mouse_down(MouseButton::Right, {
                 let (open, new) = (open.clone(), new.clone());
                 move |event, window, cx| {
                     let entries = vec![
-                        Entry::item("New Note", new.clone()),
-                        Entry::item("Edit Template", open.clone()),
+                        Entry::item(lang::common::new_note(), new.clone()),
+                        Entry::item(lang::common::edit_template(), open.clone()),
                         Entry::Separator,
                         Entry::ticked(
-                            "Use for Daily Notes",
+                            lang::settings::use_for_daily_notes(),
                             daily,
                             SetDailyTemplate {
                                 template: within.clone().filter(|_| !daily),
@@ -2231,9 +2244,9 @@ fn templates_list(model: &Model) -> AnyElement {
     });
     let new = model.folder.is_some().then(|| {
         let page = template_card::blank_page(palette);
-        template_card::card("new-template", page, "New Template", palette)
+        template_card::card("new-template", page, lang::common::new_template(), palette)
             .role(Role::Button)
-            .aria_label("New Template")
+            .aria_label(lang::common::new_template())
             .on_click(|_, window, cx| window.dispatch_action(Box::new(NewTemplate), cx))
             .into_any_element()
     });
@@ -2242,7 +2255,7 @@ fn templates_list(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(caption(
-            "Click one to change it. To begin a note from one, press ⌥⌘N in the main window",
+            lang::settings::click_one_to_change_it_to(),
             palette,
         ))
         .child(
@@ -2259,23 +2272,23 @@ fn templates_list(model: &Model) -> AnyElement {
 /// Which template new daily notes begin from.
 fn templates_daily(model: &Model) -> AnyElement {
     let palette = &model.palette;
-    let own = format!("{}’s own", russmd_core::APP_NAME);
+    let own = lang::settings::the_apps_own(russmd_core::APP_NAME);
     let folder = PathBuf::from(&model.templates_folder);
     let (label, about) = match &model.daily_template {
         None => (
             own.clone(),
-            "The date, then a Todo section. The notes you have stay as they are".to_owned(),
+            lang::settings::the_date_then_a_todo_section().to_owned(),
         ),
         Some(chosen) => {
             let found = model.templates.iter().find(|had| had.rel == *chosen);
             match found {
                 Some(found) => (
                     found.name.clone(),
-                    "The notes you have stay as they are".to_owned(),
+                    lang::settings::the_notes_you_have_stay_as().to_owned(),
                 ),
                 None => (
                     note_name(chosen.strip_prefix(&folder).unwrap_or(chosen)),
-                    format!("This template is not there now, so a new daily note is {own}"),
+                    lang::settings::this_template_is_not_there_now(&own),
                 ),
             }
         }
@@ -2284,7 +2297,7 @@ fn templates_daily(model: &Model) -> AnyElement {
     let templates = model.templates.clone();
     let can_make = model.folder.is_some();
     let choose = button_labelled("daily-template", label.clone().into(), None, palette)
-        .aria_label(format!("New daily notes start as: {label}"))
+        .aria_label(lang::settings::new_daily_notes_start_as(&label))
         .text_color(palette.fg)
         .flex()
         .items_center()
@@ -2305,13 +2318,18 @@ fn templates_daily(model: &Model) -> AnyElement {
             if can_make {
                 entries.push(Entry::Separator);
                 entries.push(Entry::item(
-                    format!("New Template from {own}"),
+                    lang::settings::new_template_from(&own),
                     MakeDailyTemplate,
                 ));
             }
             menus::show(entries, event.position(), window, cx);
         });
-    labelled_row("New daily notes start as", caption(about, palette), choose).into_any_element()
+    labelled_row(
+        lang::settings::new_daily_notes_start_as_label(),
+        caption(about, palette),
+        choose,
+    )
+    .into_any_element()
 }
 
 /// A word that can be written, with what it does under it. A click copies it.
@@ -2320,8 +2338,8 @@ fn copied_word(word: &'static str, about: String, palette: &Palette) -> Stateful
     div()
         .id(word)
         .role(Role::Button)
-        .aria_label(format!("Copy {word}: {about}"))
-        .tooltip(tip::plain("Copy"))
+        .aria_label(lang::settings::copy(&about, word))
+        .tooltip(tip::plain(lang::common::copy()))
         .w(relative(0.5))
         .px(px(6.))
         .py(px(4.))
@@ -2358,12 +2376,12 @@ fn templates_kept(model: &Model) -> AnyElement {
     let (about, colour): (SharedString, _) = match &model.templates_refused {
         Some(refused) => (refused.clone(), palette.status(Status::Warning).mark),
         None => (
-            "Every note in this folder is a template. A new name here moves nothing".into(),
+            lang::settings::every_note_in_this_folder_is().into(),
             palette.secondary,
         ),
     };
     labelled_row(
-        "Folder name",
+        lang::common::folder_name(),
         caption(about, palette).text_color(colour),
         name_field(&model.templates_input, palette),
     )
@@ -2382,7 +2400,7 @@ fn name_field(input: &Entity<InputState>, palette: &Palette) -> Div {
         .bg(palette.field)
         .child(
             Input::new(input)
-                .aria_label("Folder name")
+                .aria_label(lang::common::folder_name())
                 .appearance(false)
                 .bordered(false)
                 .px_0()
@@ -2433,19 +2451,19 @@ fn note_text(model: &Model) -> AnyElement {
                     .text_color(palette.secondary)
                     .child(value),
             )
-            .child(button(id, "Reset", reset, palette))
+            .child(button(id, lang::settings::reset(), reset, palette))
     };
     let size = slider(
         &model.text_size_slider,
-        "Size",
-        format!("{} pt", model.text_size),
+        lang::settings::size(),
+        lang::settings::points(model.text_size),
         (model.text_size != TEXT_SIZE_DEFAULT).then(|| Box::new(ResetTextSize) as Box<dyn Action>),
         "reset-text-size",
     );
     let width = slider(
         &model.line_width_slider,
-        "Line width",
-        format!("{} pt", model.line_width),
+        lang::settings::line_width(),
+        lang::settings::points(model.line_width),
         (model.line_width != LINE_WIDTH_DEFAULT)
             .then(|| Box::new(ResetLineWidth) as Box<dyn Action>),
         "reset-line-width",
@@ -2455,22 +2473,22 @@ fn note_text(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Font",
-            "For Inline and Read. Headings use the system font and code uses monospace",
+            lang::settings::font(),
+            lang::settings::for_inline_and_read_headings_use(),
             font,
             palette,
         ))
         .child(setting_row(
-            "Size",
-            "Of the body in the read view. Everything else in a note keeps its proportion",
+            lang::settings::size(),
+            lang::settings::of_the_body_in_the_read(),
             size,
             palette,
         ))
         .child(setting_row(
-            "Use full width",
-            "Fill the available space in Inline and Read",
+            lang::settings::use_full_width(),
+            lang::settings::fill_the_available_space_in_inline(),
             Switch::new("full-width")
-                .accessibility_label("Use full width")
+                .accessibility_label(lang::settings::use_full_width())
                 .checked(model.full_width)
                 .color(palette.secondary)
                 .on_click(|_, window, cx| {
@@ -2480,8 +2498,8 @@ fn note_text(model: &Model) -> AnyElement {
         ))
         .children((!model.full_width).then(|| {
             setting_row(
-                "Line width",
-                "The widest the note’s column grows in a wide window",
+                lang::settings::line_width(),
+                lang::settings::the_widest_the_notes_column_grows(),
                 width,
                 palette,
             )
@@ -2523,8 +2541,8 @@ fn source_settings(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Font",
-            "For Markdown source only",
+            lang::settings::font(),
+            lang::settings::for_markdown_source_only(),
             choices(vec![
                 ("SF Mono", SourceSettings { menlo: false, ..s }),
                 ("Menlo", SourceSettings { menlo: true, ..s }),
@@ -2532,8 +2550,8 @@ fn source_settings(model: &Model) -> AnyElement {
             p,
         ))
         .child(setting_row(
-            "Size",
-            "In points",
+            lang::settings::size(),
+            lang::settings::in_points(),
             choices(
                 [("12", 12), ("14", 14), ("16", 16), ("18", 18)]
                     .map(|(label, size)| (label, SourceSettings { size, ..s }))
@@ -2542,13 +2560,13 @@ fn source_settings(model: &Model) -> AnyElement {
             p,
         ))
         .child(setting_row(
-            "Appearance",
-            "Use the window theme or a Pro theme",
+            lang::settings::appearance(),
+            lang::settings::use_the_window_theme_or_a(),
             choices(
                 [
-                    ("Window", None),
-                    ("Light", Some(false)),
-                    ("Dark", Some(true)),
+                    (lang::common::window(), None),
+                    (lang::settings::light(), Some(false)),
+                    (lang::settings::dark(), Some(true)),
                 ]
                 .map(|(label, dark)| (label, SourceSettings { dark, ..s }))
                 .to_vec(),
@@ -2556,15 +2574,19 @@ fn source_settings(model: &Model) -> AnyElement {
             p,
         ))
         .child(setting_row(
-            "Line numbers",
-            "Count each wrapped line once",
-            toggle("Line numbers", s.line_numbers, |s, v| s.line_numbers = v),
+            lang::settings::line_numbers(),
+            lang::settings::count_each_wrapped_line_once(),
+            toggle(lang::settings::line_numbers(), s.line_numbers, |s, v| {
+                s.line_numbers = v
+            }),
             p,
         ))
         .child(setting_row(
-            "Cursor position",
-            "Show the line and column below the text",
-            toggle("Cursor position", s.status, |s, v| s.status = v),
+            lang::settings::cursor_position(),
+            lang::settings::show_the_line_and_column_below(),
+            toggle(lang::settings::cursor_position(), s.status, |s, v| {
+                s.status = v
+            }),
             p,
         ))
         .into_any_element()
@@ -2574,15 +2596,15 @@ fn source_settings(model: &Model) -> AnyElement {
 fn spelling(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("spell-check")
-        .accessibility_label("Check spelling while typing")
+        .accessibility_label(lang::settings::check_spelling_while_typing())
         .checked(model.spell_check)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
             window.dispatch_action(Box::new(SetSpellChecking { on: *on }), cx);
         });
     setting_row(
-        "Check spelling while typing",
-        "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked",
+        lang::settings::check_spelling_while_typing(),
+        lang::settings::uses_the_macos_spelling_checker_and(),
         switch,
         palette,
     )
@@ -2593,15 +2615,15 @@ fn spelling(model: &Model) -> AnyElement {
 fn menu_bar(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("menu-bar-icon")
-        .accessibility_label("Show Russ.MD in the menu bar")
+        .accessibility_label(lang::settings::show_russ_md_in_the_menu())
         .checked(model.menu_bar_icon)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
             window.dispatch_action(Box::new(SetMenuBarIcon { on: *on }), cx);
         });
     setting_row(
-        "Show Russ.MD in the menu bar",
-        "A click opens a quick entry box. A right click shows a menu",
+        lang::settings::show_russ_md_in_the_menu(),
+        lang::settings::a_click_opens_a_quick_entry(),
         switch,
         palette,
     )
@@ -2626,7 +2648,7 @@ fn quick_add(model: &Model) -> AnyElement {
             )
         }));
     let open_after = Switch::new("open-after-quick-entry")
-        .accessibility_label("Open in Russ.MD after saving")
+        .accessibility_label(lang::common::open_in_russ_md_after_saving())
         .checked(model.open_after_quick_entry)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -2637,14 +2659,14 @@ fn quick_add(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Save to",
-            "Where the box saves to when it opens",
+            lang::settings::save_to(),
+            lang::settings::where_the_box_saves_to_when(),
             destinations,
             palette,
         ))
         .child(setting_row(
-            "Open in Russ.MD after saving",
-            "Whether the box starts with this ticked",
+            lang::common::open_in_russ_md_after_saving(),
+            lang::settings::whether_the_box_starts_with_this(),
             open_after,
             palette,
         ))
@@ -2654,10 +2676,10 @@ fn quick_add(model: &Model) -> AnyElement {
 /// How long before its time a todo's reminder is, in words.
 fn ahead_label(minutes: u16) -> String {
     match minutes {
-        0 => "At its time".to_owned(),
-        1 => "1 minute before".to_owned(),
-        60 => "1 hour before".to_owned(),
-        minutes => format!("{minutes} minutes before"),
+        0 => lang::settings::at_its_time().to_owned(),
+        1 => lang::settings::one_minute_before().to_owned(),
+        60 => lang::settings::one_hour_before().to_owned(),
+        minutes => lang::settings::minutes_before(minutes),
     }
 }
 
@@ -2665,7 +2687,7 @@ fn ahead_label(minutes: u16) -> String {
 fn todo_reminders(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let on = Switch::new("todo-reminders")
-        .accessibility_label("Remind me of todos that are due")
+        .accessibility_label(lang::settings::remind_me_of_todos_that_are())
         .checked(model.todo_reminders)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -2673,7 +2695,7 @@ fn todo_reminders(model: &Model) -> AnyElement {
         });
     let now = model.reminder_time;
     let time = button_labelled("reminder-time", due::clock(now).into(), None, palette)
-        .aria_label(format!("The day’s todos at {}", due::clock(now)))
+        .aria_label(lang::settings::the_days_todos_at(due::clock(now)))
         .text_color(palette.fg)
         .flex()
         .items_center()
@@ -2697,7 +2719,7 @@ fn todo_reminders(model: &Model) -> AnyElement {
         });
     let before = model.reminder_ahead;
     let ahead = button_labelled("reminder-ahead", ahead_label(before).into(), None, palette)
-        .aria_label(format!("A todo with a time, {}", ahead_label(before)))
+        .aria_label(lang::settings::a_todo_with_a_time(ahead_label(before)))
         .text_color(palette.fg)
         .flex()
         .items_center()
@@ -2720,7 +2742,7 @@ fn todo_reminders(model: &Model) -> AnyElement {
         });
     let try_one = button(
         "try-reminder",
-        "Try It",
+        lang::settings::try_it(),
         Some(Box::new(TryReminder)),
         palette,
     );
@@ -2729,31 +2751,31 @@ fn todo_reminders(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Remind me of todos that are due",
-            "In a notification, while the app is running. macOS asks once whether it may",
+            lang::settings::remind_me_of_todos_that_are(),
+            lang::settings::in_a_notification_while_the_app(),
             on,
             palette,
         ))
         .children(model.todo_reminders.then(|| {
             setting_row(
-                "The day’s todos at",
-                "One reminder for everything due that day and overdue",
+                lang::settings::the_days_todos_at_label(),
+                lang::settings::one_reminder_for_everything_due_that(),
                 time,
                 palette,
             )
         }))
         .children(model.todo_reminders.then(|| {
             setting_row(
-                "A todo with a time",
-                "Has a reminder of its own, which can be put off for 10 minutes or an hour",
+                lang::settings::a_todo_with_a_time_label(),
+                lang::settings::has_a_reminder_of_its_own(),
                 ahead,
                 palette,
             )
         }))
         .children(model.todo_reminders.then(|| {
             setting_row(
-                "See a reminder",
-                "If nothing appears, look in System Settings → Notifications",
+                lang::settings::see_a_reminder(),
+                lang::settings::if_nothing_appears_look_in_system(),
                 try_one,
                 palette,
             )
@@ -2765,17 +2787,17 @@ fn todo_reminders(model: &Model) -> AnyElement {
 fn todo_words(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let words = [
-        ("due:friday", "The day it is due"),
-        ("at:15:30", "A time, with a reminder then"),
-        ("every:week", "Again each time it is done"),
-        ("every:2-months", "And so on, for days to years"),
+        ("due:friday", lang::settings::the_day_it_is_due()),
+        ("at:15:30", lang::settings::a_time_with_a_reminder_then()),
+        ("every:week", lang::settings::again_each_time_it_is_done()),
+        ("every:2-months", lang::settings::and_so_on_for_days_to()),
     ];
     div()
         .flex()
         .flex_col()
         .gap(px(8.))
         .child(caption(
-            "Write these at the end of a todo. Click one to copy it",
+            lang::settings::write_these_at_the_end_of(),
             palette,
         ))
         .child(
@@ -2792,10 +2814,10 @@ fn todo_words(model: &Model) -> AnyElement {
 /// What each system-wide shortcut is for, under its name.
 fn hotkey_purpose(hotkey: Hotkey) -> &'static str {
     match hotkey {
-        Hotkey::Capture => "Opens the capture panel over any app",
-        Hotkey::Today => "Brings up today’s note, ready to type",
-        Hotkey::Todo => "Opens a box that adds a todo to today’s note",
-        Hotkey::Link => "Opens a box with the address you copied, over any app",
+        Hotkey::Capture => lang::settings::opens_the_capture_panel_over_any(),
+        Hotkey::Today => lang::settings::brings_up_todays_note_ready_to(),
+        Hotkey::Todo => lang::settings::opens_a_box_that_adds_a(),
+        Hotkey::Link => lang::settings::opens_a_box_with_the_address_you_copied_over_any(),
     }
 }
 
@@ -2813,7 +2835,7 @@ fn shortcuts(model: &Model) -> AnyElement {
             (refused.clone(), warning)
         } else if row.recording {
             (
-                "Press the new shortcut. ⌫ turns it off, esc cancels".into(),
+                lang::settings::press_the_new_shortcut_turns_it().into(),
                 palette.secondary,
             )
         } else if let Some(problem) = row.problem.clone().filter(|_| row.keys.is_some()) {
@@ -2822,14 +2844,16 @@ fn shortcuts(model: &Model) -> AnyElement {
             (hotkey_purpose(hotkey).into(), palette.secondary)
         };
         let keys: SharedString = if row.recording {
-            "Press keys…".into()
+            lang::settings::press_keys().into()
         } else {
-            row.keys.clone().unwrap_or_else(|| "Off".into())
+            row.keys
+                .clone()
+                .unwrap_or_else(|| lang::settings::off().into())
         };
         let recorder = div()
             .id(("hotkey", index))
             .role(Role::Button)
-            .aria_label(format!("{}, shortcut", hotkey.label()))
+            .aria_label(lang::settings::said_shortcut(hotkey.label()))
             .aria_value(keys.clone())
             .flex_none()
             .h(px(26.))
@@ -2887,15 +2911,17 @@ fn shortcuts(model: &Model) -> AnyElement {
                         .items_center()
                         .gap(px(8.))
                         .child(recorder)
-                        .child(button(("hotkey-reset", index), "Reset", reset, palette)),
+                        .child(button(
+                            ("hotkey-reset", index),
+                            lang::settings::reset(),
+                            reset,
+                            palette,
+                        )),
                 ),
         );
     }
     if !model.hotkeys_in_use {
-        rows = rows.child(caption(
-            "This run of the app is not using the system-wide shortcuts.",
-            palette,
-        ));
+        rows = rows.child(caption(lang::settings::this_run_of_the_app_is(), palette));
     }
     rows.into_any_element()
 }
@@ -2906,12 +2932,11 @@ fn folder(model: &Model) -> AnyElement {
     match &model.folder {
         Some(folder) => {
             let holds = match model.counts {
-                Some((notes, folders)) => format!(
-                    "{} in {}",
-                    counted(notes, "note", "notes"),
-                    counted(folders, "folder", "folders")
+                Some((notes, folders)) => lang::common::notes_in_folders(
+                    lang::settings::folders(folders),
+                    lang::common::notes(notes),
                 ),
-                None => "Counting…".to_owned(),
+                None => lang::settings::counting().to_owned(),
             };
             pane = pane.child(
                 div()
@@ -2928,7 +2953,7 @@ fn folder(model: &Model) -> AnyElement {
                     .gap(px(8.))
                     .child(button(
                         "reveal-notes-folder",
-                        "Show in Finder",
+                        lang::common::show_in_finder(),
                         Some(Box::new(RevealInFinder {
                             path: folder.clone(),
                         })),
@@ -2937,9 +2962,9 @@ fn folder(model: &Model) -> AnyElement {
                     .child(button(
                         "change-notes-folder",
                         if model.choosing {
-                            "Cancel"
+                            lang::common::cancel()
                         } else {
-                            "Change…"
+                            lang::settings::change()
                         },
                         Some(Box::new(ChangeNotesFolder)),
                         palette,
@@ -2947,12 +2972,14 @@ fn folder(model: &Model) -> AnyElement {
             );
         }
         None => {
-            pane = pane.child(caption("No folder has been chosen yet", palette));
+            pane = pane.child(caption(
+                lang::settings::no_folder_has_been_chosen_yet(),
+                palette,
+            ));
         }
     }
     pane = pane.child(caption(
-        "Changing the folder never moves or copies notes. \
-         The notes in the old folder stay where they are.",
+        lang::settings::changing_the_folder_never_moves_or(),
         palette,
     ));
     if model.choosing || model.folder.is_none() {
@@ -2997,11 +3024,13 @@ fn own_files(model: &Model) -> AnyElement {
                     .flex_col()
                     .gap(px(2.))
                     .child(path_text(id, folder))
-                    .children((!exists).then(|| caption("Not created yet", palette))),
+                    .children(
+                        (!exists).then(|| caption(lang::settings::not_created_yet(), palette)),
+                    ),
             )
             .child(button(
                 (id, 1usize),
-                "Show in Finder",
+                lang::common::show_in_finder(),
                 exists.then(|| {
                     Box::new(RevealInFinder {
                         path: folder.to_path_buf(),
@@ -3014,13 +3043,14 @@ fn own_files(model: &Model) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(12.))
-        .child(row("settings-path", "Settings", &model.data_dir))
-        .child(row("cache-path", "Cache", &model.cache_dir))
+        .child(row(
+            "settings-path",
+            lang::common::settings_label(),
+            &model.data_dir,
+        ))
+        .child(row("cache-path", lang::settings::cache(), &model.cache_dir))
         .child(caption(
-            format!(
-                "Nothing of {}’s is stored in the notes folder.",
-                russmd_core::APP_NAME
-            ),
+            lang::settings::nothing_of_s_is_stored_in(russmd_core::APP_NAME),
             palette,
         ))
         .into_any_element()
@@ -3038,57 +3068,48 @@ fn terminal_command(model: &Model) -> AnyElement {
     let mut button_shown = None;
     let (about, colour): (SharedString, _) = match &terminal.command {
         Found::Link(Link::Missing) => {
-            button_shown = Some(("Install…", install()));
+            button_shown = Some((lang::settings::install(), install()));
             (
-                "Puts the command in /usr/local/bin, where every terminal looks. macOS asks \
-                 for your password"
-                    .into(),
+                lang::settings::puts_the_command_in_usr_local().into(),
                 quiet,
             )
         }
         Found::Link(Link::Here) => {
             let remove = Box::new(RemoveCommand) as Box<dyn Action>;
-            button_shown = Some(("Remove…", Some(remove)));
+            button_shown = Some((lang::settings::remove(), Some(remove)));
             (
-                "Installed in /usr/local/bin. It is kept up to date with the app".into(),
+                lang::settings::installed_in_usr_local_bin_it().into(),
                 quiet,
             )
         }
         Found::Link(Link::Homebrew) => (
-            "Installed by Homebrew, which keeps it up to date with the app".into(),
+            lang::settings::installed_by_homebrew_which_keeps_it().into(),
             quiet,
         ),
         Found::Link(Link::Taken(at)) => {
-            button_shown = Some(("Install…", None));
+            button_shown = Some((lang::settings::install(), None));
             (
-                format!(
-                    "There is something else called russmd at {}. Move it away to install \
-                     this one",
-                    at.display()
-                )
-                .into(),
+                lang::settings::there_is_something_else_called_russmd(at.display()).into(),
                 warning,
             )
         }
         Found::NotInstalled => {
-            button_shown = Some(("Install…", None));
+            button_shown = Some((lang::settings::install(), None));
             (
-                "Only the installed app can install the command".into(),
+                lang::settings::only_the_installed_app_can_install().into(),
                 quiet,
             )
         }
         Found::Translocated => {
-            button_shown = Some(("Install…", None));
+            button_shown = Some((lang::settings::install(), None));
             (
-                "macOS is running this copy from a temporary place. Move Russ.MD to your \
-                 Applications folder and open it from there to use this"
-                    .into(),
+                lang::settings::macos_is_running_this_copy_from().into(),
                 warning,
             )
         }
     };
     let (about, colour) = match &terminal.problem {
-        Some(problem) => (format!("Nothing was changed: {problem}").into(), warning),
+        Some(problem) => (lang::settings::nothing_was_changed(problem).into(), warning),
         None => (about, colour),
     };
     let control = button_shown.map(|(label, action)| {
@@ -3101,16 +3122,13 @@ fn terminal_command(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(12.))
         .child(labelled_row(
-            "Use your notes from a terminal",
+            lang::settings::use_your_notes_from_a_terminal(),
             caption(about, palette).text_color(colour),
             div().children(control),
         ))
         .child(code_box(
             "terminal-examples",
-            "russmd                          your notes, todos and links\n\
-             russmd add Spoke to Dana        an entry in today’s note\n\
-             russmd todo Call the plumber    a todo for today\n\
-             russmd --help                   everything it can do",
+            lang::settings::russmd_your_notes_todos_and_links(),
             palette,
         ))
         .into_any_element()
@@ -3120,14 +3138,14 @@ fn terminal_command(model: &Model) -> AnyElement {
 fn terminal_columns(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let sidebar = Switch::new("terminal-sidebar")
-        .accessibility_label("Show the sidebar in the terminal")
+        .accessibility_label(lang::settings::show_the_sidebar_in_the_terminal())
         .checked(model.terminal.sidebar)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
             window.dispatch_action(Box::new(SetTerminalSidebar { on: *on }), cx);
         });
     let list = Switch::new("terminal-list")
-        .accessibility_label("Show the list in the terminal")
+        .accessibility_label(lang::settings::show_the_list_in_the_terminal())
         .checked(model.terminal.list)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -3138,14 +3156,14 @@ fn terminal_columns(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Show the sidebar",
-            "Press b in the terminal to show or hide it for now",
+            lang::settings::show_the_sidebar(),
+            lang::settings::press_b_in_the_terminal_to(),
             sidebar,
             palette,
         ))
         .child(setting_row(
-            "Show the list",
-            "Press v to show or hide it for now, and z for the note alone",
+            lang::settings::show_the_list(),
+            lang::settings::press_v_to_show_or_hide(),
             list,
             palette,
         ))
@@ -3157,7 +3175,7 @@ fn terminal_theme(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let follows = model.terminal.follows_app;
     let switch = Switch::new("terminal-follows-app")
-        .accessibility_label("Use the app’s theme")
+        .accessibility_label(lang::settings::use_the_apps_theme())
         .checked(follows)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -3168,8 +3186,8 @@ fn terminal_theme(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(setting_row(
-            "Use the app’s theme",
-            "When this is off, the terminal has a theme of its own",
+            lang::settings::use_the_apps_theme(),
+            lang::settings::when_this_is_off_the_terminal(),
             switch,
             palette,
         ))
@@ -3177,8 +3195,7 @@ fn terminal_theme(model: &Model) -> AnyElement {
             (!follows).then(|| previews(model, ThemeSlot::Terminal, &model.terminal.theme, None)),
         )
         .child(caption(
-            "This is for what russmd opens on its own. Commands such as russmd todos print \
-             in your terminal’s own colours.",
+            lang::settings::this_is_for_what_russmd_opens(),
             palette,
         ))
         .into_any_element()
@@ -3190,7 +3207,7 @@ fn terminal_theme(model: &Model) -> AnyElement {
 fn ai_switch(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("ai-access")
-        .accessibility_label("Let AI assistants use your notes")
+        .accessibility_label(lang::settings::let_ai_assistants_use_your_notes())
         .checked(model.ai.on)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -3201,24 +3218,18 @@ fn ai_switch(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(12.))
         .child(setting_row(
-            "Let AI assistants use your notes",
-            "Off until you turn it on. While it is off an assistant is offered nothing",
+            lang::settings::let_ai_assistants_use_your_notes(),
+            lang::settings::off_until_you_turn_it_on(),
             switch,
             palette,
         ))
         .child(caption(
-            format!(
-                "Anything an assistant reads from your notes is sent to that assistant’s \
-                 provider. {} itself sends it nowhere else.",
-                russmd_core::APP_NAME
-            ),
+            lang::settings::anything_an_assistant_reads_from_your(russmd_core::APP_NAME),
             palette,
         ))
         // The plan, section 3.30: the command acts as the user, and has no such limits.
         .child(caption(
-            "The limits below are for what an assistant does through this access. One that \
-             can run commands on this Mac could read the files directly, or use the russmd \
-             command, as you can.",
+            lang::settings::the_limits_below_are_for_what(),
             palette,
         ))
         .into_any_element()
@@ -3276,12 +3287,9 @@ fn ai_level(model: &Model) -> AnyElement {
     // is recommended at the place the level is chosen.
     rows.child(caption(
         if model.keep_history {
-            "No level lets an assistant delete a note. What a note said before an assistant \
-             changed it is kept, and can be put back from History in note info."
+            lang::settings::no_level_lets_an_assistant_delete()
         } else {
-            "No level lets an assistant delete a note. Earlier versions of notes are not being \
-             kept, so a change an assistant makes to what is there can’t be put back. That is \
-             in General."
+            lang::settings::no_level_lets_an_assistant_delete_a_note_earlier_versions()
         },
         palette,
     ))
@@ -3292,18 +3300,23 @@ fn ai_level(model: &Model) -> AnyElement {
 fn ai_private(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let mut rows = div().flex().flex_col().gap(px(10.)).child(caption(
-        "An assistant never lists, searches or reads a private folder, whatever it is \
-         allowed to do elsewhere.",
+        lang::settings::an_assistant_never_lists_searches_or(),
         palette,
     ));
     if !model.ai.has_folder {
         return rows
-            .child(caption("No notes folder has been chosen yet", palette))
+            .child(caption(
+                lang::settings::no_notes_folder_has_been_chosen(),
+                palette,
+            ))
             .into_any_element();
     }
     if model.ai.folders.is_empty() {
         return rows
-            .child(caption("There are no folders to keep private yet", palette))
+            .child(caption(
+                lang::settings::there_are_no_folders_to_keep(),
+                palette,
+            ))
             .into_any_element();
     }
     for (index, row) in model.ai.folders.iter().enumerate() {
@@ -3314,14 +3327,14 @@ fn ai_private(model: &Model) -> AnyElement {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let note = if row.gone {
-            Some("Not in the notes folder now")
+            Some(lang::settings::not_in_the_notes_folder_now())
         } else if row.covered {
-            Some("Inside a private folder")
+            Some(lang::settings::inside_a_private_folder())
         } else {
             None
         };
         let switch = Switch::new(("ai-private", index))
-            .accessibility_label(format!("Keep {name} private"))
+            .accessibility_label(lang::settings::keep_private(&name))
             .checked(row.private || row.covered)
             .color(palette.secondary)
             // A folder inside a private one is private with it, and is changed there.
@@ -3369,9 +3382,7 @@ fn ai_folder(model: &Model) -> AnyElement {
     let (about, colour): (SharedString, _) = match &model.ai.folder_refused {
         Some(refused) => (refused.clone(), warning),
         None => (
-            "Where an assistant puts a note when it is not told where. A new name does not \
-             rename a folder that is already there"
-                .into(),
+            lang::settings::where_an_assistant_puts_a_note().into(),
             palette.secondary,
         ),
     };
@@ -3385,34 +3396,26 @@ fn ai_folder(model: &Model) -> AnyElement {
         .flex_col()
         .gap(px(14.))
         .child(labelled_row(
-            "Folder name",
+            lang::common::folder_name(),
             caption(about, palette).text_color(colour),
             field,
         ))
         .child(labelled_row(
-            "Instructions",
+            lang::settings::instructions(),
             caption(
                 if model.ai.instructions {
-                    format!(
-                        "{} is handed to every assistant when it connects. Say in it how \
-                         your notes are organised and how you want them used",
-                        note_path(&instructions)
-                    )
+                    lang::settings::is_handed_to_every_assistant_when(note_path(&instructions))
                 } else {
-                    format!(
-                        "{} is not there yet. Once made, it is handed to every assistant \
-                         when it connects",
-                        note_path(&instructions)
-                    )
+                    lang::settings::is_not_there_yet_once_made(note_path(&instructions))
                 },
                 palette,
             ),
             button(
                 "open-instructions",
                 if model.ai.instructions {
-                    "Open"
+                    lang::common::open()
                 } else {
-                    "Create"
+                    lang::settings::create()
                 },
                 open,
                 palette,
@@ -3430,11 +3433,7 @@ fn ai_connect(model: &Model) -> AnyElement {
     let Some(server) = &model.ai.server else {
         return pane
             .child(caption(
-                format!(
-                    "The server, {}, was not found beside the app, so there is nothing to \
-                     connect an assistant to.",
-                    clients::SERVER_PROGRAM
-                ),
+                lang::settings::the_server_was_not_found_beside(clients::SERVER_PROGRAM),
                 palette,
             ))
             .into_any_element();
@@ -3448,30 +3447,35 @@ fn ai_connect(model: &Model) -> AnyElement {
         // Claude Code is changed with its own command, which has to be there.
         let able = idle && (client != Client::ClaudeCode || model.ai.code_program);
         let (about, colour, first, second): (SharedString, _, _, _) = match state {
-            None => ("Looking…".into(), palette.secondary, None, None),
-            Some(State::Absent) => (
-                "Not found on this Mac".into(),
+            None => (
+                lang::settings::looking().into(),
                 palette.secondary,
-                Some(("Connect", None)),
+                None,
+                None,
+            ),
+            Some(State::Absent) => (
+                lang::settings::not_found_on_this_mac().into(),
+                palette.secondary,
+                Some((lang::settings::connect(), None)),
                 None,
             ),
             Some(State::NotConnected) => (
-                "Not connected".into(),
+                lang::settings::not_connected().into(),
                 palette.secondary,
-                Some(("Connect", able.then(connect))),
+                Some((lang::settings::connect(), able.then(connect))),
                 None,
             ),
             Some(State::Connected) => (
-                "Connected".into(),
+                lang::settings::connected().into(),
                 palette.secondary,
-                Some(("Disconnect", able.then(disconnect))),
+                Some((lang::settings::disconnect(), able.then(disconnect))),
                 None,
             ),
             Some(State::Elsewhere { command }) => (
-                format!("Set up to start another copy of the server: {command}").into(),
+                lang::settings::set_up_to_start_another_copy(command).into(),
                 warning,
-                Some(("Repair", able.then(connect))),
-                Some(("Disconnect", able.then(disconnect))),
+                Some((lang::settings::repair(), able.then(connect))),
+                Some((lang::settings::disconnect(), able.then(disconnect))),
             ),
             Some(State::Unreadable(why)) => (why.clone().into(), warning, None, None),
         };
@@ -3498,8 +3502,7 @@ fn ai_connect(model: &Model) -> AnyElement {
                     .flex_col()
                     .gap(px(6.))
                     .child(caption(
-                        "The claude command was not found. To connect it, run this in a \
-                         terminal:",
+                        lang::settings::the_claude_command_was_not_found(),
                         palette,
                     ))
                     .child(code_box(
@@ -3531,16 +3534,14 @@ fn ai_connect(model: &Model) -> AnyElement {
         .map(|said| said.text.clone());
     pane.child(div().h(px(1.)).bg(palette.hairline))
         .child(labelled_row(
-            "Another assistant",
+            lang::settings::another_assistant(),
             caption(
-                copied.unwrap_or_else(|| {
-                    "Cursor, VS Code and most others take this in their own configuration".into()
-                }),
+                copied.unwrap_or_else(|| lang::settings::cursor_vs_code_and_most_others().into()),
                 palette,
             ),
             button(
                 "copy-snippet",
-                "Copy",
+                lang::common::copy(),
                 Some(Box::new(CopyClientSnippet)),
                 palette,
             ),
@@ -3560,30 +3561,26 @@ fn pending_change(
     server: &Server,
     palette: &Palette,
 ) -> impl IntoElement + use<> {
-    let kept = format!(
-        "The rest of the file is kept, and a copy of the file as it is now is kept with {}’s \
-         settings.",
-        russmd_core::APP_NAME
-    );
+    let kept = lang::settings::the_rest_of_the_file_is(russmd_core::APP_NAME);
     let (about, shown): (String, Option<String>) = match &pending.step {
         Step::Write(change) if pending.connect && change.before.is_some() => (
-            format!("This will be merged into {}. {kept}", change.path.display()),
+            lang::settings::this_will_be_merged_into(&kept, change.path.display()),
             Some(server.snippet().trim_end().to_owned()),
         ),
         Step::Write(change) if pending.connect => (
-            format!("{} will be made, holding this.", change.path.display()),
+            lang::settings::will_be_made(change.path.display()),
             Some(server.snippet().trim_end().to_owned()),
         ),
         Step::Write(change) => (
-            format!(
-                "The entry “{}” will be taken out of {}. {kept}",
+            lang::settings::the_entry_will_be_taken_out(
+                &kept,
+                change.path.display(),
                 clients::SERVER_NAME,
-                change.path.display()
             ),
             None,
         ),
         Step::Run { commands, .. } => (
-            "This will be run:".to_owned(),
+            lang::settings::this_will_be_run().to_owned(),
             Some(
                 commands
                     .iter()
@@ -3607,16 +3604,16 @@ fn pending_change(
                 .child(button(
                     "confirm-client-change",
                     if pending.connect {
-                        "Connect"
+                        lang::settings::connect()
                     } else {
-                        "Disconnect"
+                        lang::settings::disconnect()
                     },
                     Some(Box::new(ConfirmClientChange)),
                     palette,
                 ))
                 .child(button(
                     "cancel-client-change",
-                    "Cancel",
+                    lang::common::cancel(),
                     Some(Box::new(CancelClientChange)),
                     palette,
                 )),
@@ -3776,16 +3773,8 @@ pub(crate) fn button_labelled(
             .active(|style| style.bg(palette.pressed))
             .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)),
         None => button
-            .aria_description("Not available now")
+            .aria_description(lang::settings::not_available_now())
             .text_color(palette.muted),
-    }
-}
-
-pub(crate) fn counted(count: usize, one: &str, many: &str) -> String {
-    if count == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{count} {many}")
     }
 }
 
@@ -3823,12 +3812,5 @@ mod tests {
     fn a_reason_starts_with_a_capital() {
         assert_eq!(sentence("a folder needs a name"), "A folder needs a name");
         assert_eq!(sentence(""), "");
-    }
-
-    #[test]
-    fn counts_read_naturally() {
-        assert_eq!(counted(0, "note", "notes"), "0 notes");
-        assert_eq!(counted(1, "note", "notes"), "1 note");
-        assert_eq!(counted(15, "folder", "folders"), "15 folders");
     }
 }

@@ -21,7 +21,7 @@ use russmd_core::compared::{self, Drawn};
 use russmd_core::link::{self, Place};
 use russmd_core::retag::{NotExactly, Retag};
 use russmd_core::theme::Status;
-use russmd_core::{tags, vault};
+use russmd_core::{lang, tags, vault};
 
 use super::filing::Job;
 use super::info::past::{Size, render_line};
@@ -32,7 +32,7 @@ use crate::actions::{
 use crate::assets::Icon;
 use crate::motion;
 use crate::session::Session;
-use crate::settings_window::{button_labelled, counted};
+use crate::settings_window::button_labelled;
 use crate::theme::{NoteType, Palette, SANS};
 
 mod adding;
@@ -113,9 +113,9 @@ pub(super) struct TagPanel {
 /// What is wrong with a name that is typed for the tag `name`.
 fn trouble(typed: &str, name: &str) -> Option<&'static str> {
     if typed.is_empty() {
-        Some("Type the tag’s new name.")
+        Some(lang::tags::type_the_tags_new_name())
     } else if typed == name {
-        Some("That is its name now. Type another.")
+        Some(lang::tags::that_is_its_name_now_type())
     } else if tags::is_name(typed) {
         None
     } else if typed.chars().any(char::is_alphabetic)
@@ -123,9 +123,9 @@ fn trouble(typed: &str, name: &str) -> Option<&'static str> {
             .chars()
             .all(|character| character.is_numeric() || matches!(character, '_' | '-' | '/'))
     {
-        Some("A tag can hold letters, digits, _, - and /, with no spaces.")
+        Some(lang::tags::a_tag_can_hold_letters_digits())
     } else {
-        Some("A tag needs at least one letter.")
+        Some(lang::tags::a_tag_needs_at_least_one())
     }
 }
 
@@ -205,7 +205,7 @@ impl TagPanel {
 
     /// The change that is asked for, or what stands in its way.
     fn asked(&self, cx: &App) -> Result<Retag, &'static str> {
-        const NOT_A_TAG: &str = "This tag cannot be changed.";
+        const NOT_A_TAG: &str = lang::tags::this_tag_cannot_be_changed();
         match self.typed(cx) {
             Some(typed) => match trouble(&typed, &self.name) {
                 Some(trouble) => Err(trouble),
@@ -235,8 +235,8 @@ impl Workspace {
     /// The menu of a tag in the sidebar.
     pub(super) fn tag_menu(tag: &SharedString) -> Vec<crate::menus::Entry> {
         vec![
-            crate::menus::Entry::item("Rename Tag…", RenameTag { tag: tag.clone() }),
-            crate::menus::Entry::item("Remove Tag…", RemoveTag { tag: tag.clone() }),
+            crate::menus::Entry::item(lang::common::rename_tag(), RenameTag { tag: tag.clone() }),
+            crate::menus::Entry::item(lang::common::remove_tag(), RemoveTag { tag: tag.clone() }),
         ]
     }
 
@@ -301,7 +301,7 @@ impl Workspace {
         let input = rename.then(|| {
             let input = cx.new(|cx| {
                 InputState::new(window, cx)
-                    .placeholder("New name")
+                    .placeholder(lang::tags::new_name())
                     .default_value(name.clone())
             });
             input.update(cx, |input, cx| {
@@ -555,22 +555,18 @@ impl Workspace {
         };
         let mut said = Vec::new();
         if !changed.is_empty() {
-            let verb = if changed.len() == 1 { "has" } else { "have" };
-            said.push(format!(
-                "{} {verb} changed since, so the tag was left as it is there.",
-                names(changed)
+            said.push(lang::tags::changed_since_so_the_tag_was(
+                changed.len(),
+                names(changed),
             ));
         }
         if !failed.is_empty() {
-            said.push(format!("{} could not be written.", names(failed)));
+            said.push(lang::tags::could_not_be_written(names(failed)));
         }
         let count = changed.len() + failed.len();
         self.call_out(
             Status::Warning,
-            format!(
-                "The tag was not changed in {}",
-                counted(count, "file", "files")
-            ),
+            lang::tags::the_tag_was_not_changed_in(lang::common::files(count)),
             said.join(" "),
             None,
             cx,
@@ -590,7 +586,11 @@ impl Workspace {
         let rename = panel.input.is_some();
         let title = format!(
             "{} “{}”",
-            if rename { "Rename" } else { "Remove" },
+            if rename {
+                lang::common::rename()
+            } else {
+                lang::common::remove()
+            },
             panel.name
         );
         let header = div()
@@ -626,7 +626,7 @@ impl Workspace {
                 .child(
                     div().flex_1().min_w_0().text_color(palette.fg).child(
                         Input::new(input)
-                            .aria_label("New name")
+                            .aria_label(lang::tags::new_name())
                             .appearance(false)
                             .bordered(false)
                             .px_0()
@@ -640,16 +640,16 @@ impl Workspace {
         let count = to_do.map_or(0, |ready| ready.notes.len());
         let links = to_do.map_or(0, |ready| ready.links);
         let what = match links {
-            0 => counted(count, "Note", "Notes"),
-            links if links == count => counted(count, "Link", "Links"),
+            0 => lang::tags::notes(count),
+            links if links == count => lang::tags::links(count),
             // Which are which is said above the lines.
-            _ => format!("{count} Places"),
+            _ => lang::tags::places(count),
         };
         let label = match (rename, count) {
-            (true, 0) => "Rename".to_owned(),
-            (true, _) => format!("Rename in {}", what),
-            (false, 0) => "Remove".to_owned(),
-            (false, _) => format!("Remove from {}", what),
+            (true, 0) => lang::common::rename().to_owned(),
+            (true, _) => lang::tags::rename_in(&what),
+            (false, 0) => lang::common::remove().to_owned(),
+            (false, _) => lang::tags::remove_from(&what),
         };
         let footer = div()
             .flex()
@@ -658,7 +658,7 @@ impl Workspace {
             .mt(px(14.))
             .child(button_labelled(
                 "tag-cancel",
-                "Cancel".into(),
+                lang::common::cancel().into(),
                 Some(Box::new(CloseTagPanel)),
                 palette,
             ))
@@ -757,49 +757,52 @@ impl Workspace {
         let notes = notes_and_links(count - ready.links, ready.links);
         let front = match ready.in_front {
             0 => String::new(),
-            _ if count == 1 => ", in its front matter".to_owned(),
-            front if front == count => ", in their front matter".to_owned(),
-            front => format!(", {front} of them in their front matter"),
+            _ if count == 1 => lang::tags::in_its_front_matter().to_owned(),
+            front if front == count => lang::tags::in_their_front_matter().to_owned(),
+            front => lang::tags::of_them_in_their_front_matter(front),
         };
         let under = panel
             .under
             .first()
             .map(|first| (first, retag.named(first), panel.under.len()));
         if count == 0 {
-            say("Nothing changes.");
+            say(lang::tags::nothing_changes());
         } else if let Some(to) = retag.to() {
             let to_key = tags::key(to);
             if to_key != panel.key && panel.keys.contains(&to_key) {
-                say("There is already a ");
+                say(lang::tags::there_is_already_a());
                 words.push((format!("#{to}"), true));
-                words.push((". The two become one. ".into(), false));
+                words.push((lang::tags::the_two_become_one().into(), false));
             }
             words.push((notes, true));
-            let verb = if count == 1 { "changes" } else { "change" };
-            words.push((format!(" {verb}{front}."), false));
+            words.push((lang::tags::changes(count, front), false));
             if let Some((first, Some(now), under)) = under {
                 let more = match under {
                     1 => " ".to_owned(),
-                    more => format!(" The {more} tags under it go with it: "),
+                    more => lang::tags::the_tags_under_it_go_with(more),
                 };
                 words.push((more, false));
                 words.push((format!("#{first}"), true));
-                words.push((" becomes ".into(), false));
+                words.push((lang::tags::becomes().into(), false));
                 words.push((format!("#{now}"), true));
-                let rest = if under == 1 { "." } else { ", and so on." };
+                let rest = if under == 1 {
+                    "."
+                } else {
+                    lang::tags::and_so_on()
+                };
                 words.push((rest.into(), false));
             }
         } else {
-            say("It is taken out of ");
+            say(lang::tags::it_is_taken_out_of());
             words.push((notes, true));
             words.push((format!("{front}."), false));
             if let Some((first, _, under)) = under {
                 words.push((" ".into(), false));
                 words.push((format!("#{first}"), true));
                 let rest = match under {
-                    1 => " is under it and goes too.".to_owned(),
-                    2 => " and one more under it go too.".to_owned(),
-                    more => format!(" and {} more under it go too.", more - 1),
+                    1 => lang::tags::is_under_it_and_goes_too().to_owned(),
+                    2 => lang::tags::and_one_more_under_it_go().to_owned(),
+                    more => lang::tags::and_more_under_it_go_too(more - 1),
                 };
                 words.push((rest, false));
             }
@@ -810,31 +813,18 @@ impl Workspace {
                 .iter()
                 .map(|title| format!("“{title}”"))
                 .collect();
-            let stays = if names.len() == 1 { "stays" } else { "stay" };
             words.push((
-                format!(
-                    " {} {stays} as written: changing the tag there would change more than the tag.",
-                    in_a_row(&names)
-                ),
+                lang::tags::stay_as_written(names.len(), in_a_row(&names)),
                 false,
             ));
         }
-        for (count, one, many) in [
-            (
-                panel.away,
-                " One file is not downloaded and is not looked at.",
-                "files are not downloaded and are not looked at.",
-            ),
-            (
-                panel.unread,
-                " One file could not be read.",
-                "files could not be read.",
-            ),
-        ] {
-            match count {
-                0 => {}
-                1 => words.push((one.to_owned(), false)),
-                count => words.push((format!(" {count} {many}"), false)),
+        let of_files: [(usize, lang::Counted); 2] = [
+            (panel.away, lang::tags::files_not_downloaded),
+            (panel.unread, lang::tags::files_not_read),
+        ];
+        for (count, said) in of_files {
+            if count > 0 {
+                words.push((said(count), false));
             }
         }
         words
@@ -845,14 +835,11 @@ impl Workspace {
 
 /// How many notes and links there are, without the kind of which there are none.
 pub(super) fn notes_and_links(notes: usize, links: usize) -> String {
-    let (n, l) = (
-        counted(notes, "note", "notes"),
-        counted(links, "link", "links"),
-    );
+    let (n, l) = (lang::common::notes(notes), lang::common::links(links));
     match (notes, links) {
         (_, 0) => n,
         (0, _) => l,
-        _ => format!("{n} and {l}"),
+        _ => lang::tags::notes_and_links(&l, &n),
     }
 }
 
@@ -861,8 +848,10 @@ fn in_a_row(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [name] => name.clone(),
-        [first @ .., last] if names.len() <= 4 => format!("{} and {last}", first.join(", ")),
-        names => format!("{} and {} more", names[..3].join(", "), names.len() - 3),
+        [first @ .., last] if names.len() <= 4 => {
+            lang::common::and_the_last(last, first.join(", "))
+        }
+        names => lang::tags::names_and_more(names.len() - 3, names[..3].join(", ")),
     }
 }
 
@@ -927,7 +916,7 @@ fn render_preview(
     div()
         .id("tag-preview")
         .role(Role::Group)
-        .aria_label("What changes")
+        .aria_label(lang::tags::what_changes())
         .h(px(PREVIEW))
         .mx(px(-16.))
         .border_y(px(1.))
@@ -946,7 +935,7 @@ fn render_preview(
                             .mt(px(10.))
                             .text_size(px(12.))
                             .text_color(palette.muted)
-                            .child(format!("And {}", counted(more, "more note", "more notes"))),
+                            .child(lang::tags::and(lang::tags::more_notes(more))),
                     )
                 }),
         )

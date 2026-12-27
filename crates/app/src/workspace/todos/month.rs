@@ -3,6 +3,7 @@
 //! todos that have no day. A todo can be dragged from any of these to another, and a click on
 //! a day begins a new one that is due then.
 
+use russmd_core::lang;
 use std::path::PathBuf;
 
 use gpui_kit::{
@@ -346,7 +347,7 @@ impl Workspace {
                                 .mb(px(5.))
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child("Scheduled"),
+                                .child(lang::calendar::scheduled()),
                         )
                         .children(agenda),
                 )
@@ -372,13 +373,13 @@ impl Workspace {
             undated.len().min(UNDATED)
         };
         let more = undated.len().saturating_sub(UNDATED);
-        let label = format!("Unscheduled ({})", undated.len());
+        let label = lang::calendar::unscheduled(undated.len());
         let (fg, tint, ring) = (palette.fg, palette.selection, palette.drop_ring_shadow());
         let link = |id: &'static str, text: String| {
             div()
                 .id(id)
                 .role(Role::Link)
-                .aria_label(SharedString::from(format!("{text}. Show the list")))
+                .aria_label(SharedString::from(lang::calendar::show_the_list(&text)))
                 .flex_none()
                 .text_size(px(12.))
                 .text_color(palette.muted)
@@ -430,7 +431,7 @@ impl Workspace {
             div()
                 .id("todos-undated")
                 .role(Role::Group)
-                .aria_label("Todos with no day")
+                .aria_label(lang::calendar::todos_with_no_day())
                 .flex_none()
                 .mt(px(8.))
                 .px(px(7.))
@@ -459,9 +460,9 @@ impl Workspace {
                         )
                         .children((more > 0).then(|| {
                             let title = if expanded {
-                                "Show less".to_owned()
+                                lang::calendar::show_less().to_owned()
                             } else {
-                                format!("Show {more} more")
+                                lang::calendar::show_more(more)
                             };
                             div()
                                 .id("todos-undated-more")
@@ -508,18 +509,22 @@ impl Workspace {
         let (shown, more) = fitting(items.len(), look.room);
         let said = match items.len() {
             0 => dates::long_date(day),
-            1 => format!("{}, 1 todo", dates::long_date(day)),
-            count => format!("{}, {count} todos", dates::long_date(day)),
+            1 => lang::calendar::one_todo(dates::long_date(day)),
+            count => lang::calendar::todos(count, dates::long_date(day)),
         };
         let number = day_number(day, today, outside, palette);
         let (hover, tint, ring) = (palette.hover, palette.selection, palette.drop_ring_shadow());
         if look.week {
-            let label = if today { "Today" } else { dates::day_name(day) };
+            let label = if today {
+                lang::common::today()
+            } else {
+                dates::day_name(day)
+            };
             return div()
                 .id(("agenda-day", at))
                 .role(Role::Button)
                 .aria_label(SharedString::from(said))
-                .aria_description("Adds a todo due that day")
+                .aria_description(lang::calendar::adds_a_todo_due_that_day())
                 .flex()
                 .flex_none()
                 .items_center()
@@ -617,7 +622,7 @@ impl Workspace {
             div()
                 .id(("todo-day-more", at))
                 .role(Role::Button)
-                .aria_label(SharedString::from(format!("{more} more")))
+                .aria_label(SharedString::from(lang::calendar::more(more)))
                 .h(px(ROW - 1.))
                 .px(px(5.))
                 .flex()
@@ -625,7 +630,7 @@ impl Workspace {
                 .text_size(px(11.))
                 .text_color(palette.muted)
                 .hover(move |style| style.text_color(fg))
-                .child(format!("{more} more"))
+                .child(lang::calendar::more(more))
                 .on_click(move |event, window, cx| {
                     cx.stop_propagation();
                     let entries = rest
@@ -639,7 +644,7 @@ impl Workspace {
             .id(("todo-day", at))
             .role(Role::Button)
             .aria_label(SharedString::from(said))
-            .aria_description("Adds a todo due that day")
+            .aria_description(lang::calendar::adds_a_todo_due_that_day())
             .flex_1()
             .min_w_0()
             .h_full()
@@ -682,7 +687,7 @@ impl Workspace {
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(palette.secondary)
-                                .child("Today"),
+                                .child(lang::common::today()),
                         )
                     }),
             )
@@ -717,12 +722,12 @@ impl Workspace {
         let time = item.time.map(due::clock);
         let mut said = name.clone();
         if let Some(time) = &time {
-            said = format!("{said}, at {time}");
+            said = lang::calendar::at(&said, time);
         }
         if again {
-            said = format!("{said}, repeats");
+            said = lang::calendar::repeats(&said);
         } else if late {
-            said = format!("{said}, overdue");
+            said = lang::calendar::overdue(&said);
         }
         let open = ShowDayEntry {
             note: group.rel.clone(),
@@ -831,9 +836,17 @@ pub(crate) struct SpanSteps {
 /// note has the arrows to the days either side.
 pub(crate) fn span_steps(steps: SpanSteps, palette: &Palette) -> impl IntoElement + use<> {
     let (previous, next, now) = if steps.by_week {
-        ("Previous week", "Next week", "Go to this week")
+        (
+            lang::calendar::previous_week(),
+            lang::calendar::next_week(),
+            lang::calendar::go_to_this_week(),
+        )
     } else {
-        ("Previous month", "Next month", "Go to this month")
+        (
+            lang::calendar::previous_month(),
+            lang::calendar::next_month(),
+            lang::calendar::go_to_this_month(),
+        )
     };
     let to_now = steps.now;
     div()
@@ -850,14 +863,14 @@ pub(crate) fn span_steps(steps: SpanSteps, palette: &Palette) -> impl IntoElemen
         ))
         .child(
             step("span-today", palette)
-                .aria_label("Today")
+                .aria_label(lang::common::today())
                 .aria_description(now)
                 .h(px(28.))
                 .px(px(8.))
                 .text_size(px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(palette.fg)
-                .child("Today")
+                .child(lang::common::today())
                 .tooltip(tip::plain(now))
                 .on_click(move |_, window, cx| window.dispatch_action(to_now.boxed_clone(), cx)),
         )
@@ -887,7 +900,11 @@ pub(in crate::workspace) fn span_choice(
     compact: bool,
     palette: &Palette,
 ) -> impl IntoElement + use<> {
-    let choices = [("Month", false), ("Week", true)].map(|(label, on)| {
+    let choices = [
+        (lang::calendar::month(), false),
+        (lang::calendar::week(), true),
+    ]
+    .map(|(label, on)| {
         let chosen = on == by_week;
         segment_label(label, chosen, palette)
             .px(px(if compact { 7. } else { SEGMENT_PADDING }))
@@ -899,7 +916,7 @@ pub(in crate::workspace) fn span_choice(
     div()
         .id("span")
         .role(Role::RadioGroup)
-        .aria_label("How much the calendar shows")
+        .aria_label(lang::calendar::how_much_the_calendar_shows())
         .flex_none()
         .flex()
         .ml(px(4.))

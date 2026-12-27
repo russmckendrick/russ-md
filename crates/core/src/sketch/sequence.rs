@@ -1,5 +1,6 @@
 //! Sequence diagrams: who takes part, what they say, and notes.
 
+use crate::lang;
 use std::ops::Range;
 
 use super::text::{self, Edits, Statement, statements};
@@ -11,19 +12,22 @@ const ARROWS: [&str; 10] = [
 ];
 
 const LINES: &[Choice] = &[
-    choice("->>", "Arrow"),
-    choice("-->>", "Dotted arrow"),
-    choice("-)", "Open arrow"),
-    choice("--)", "Dotted open arrow"),
-    choice("-x", "Cross"),
-    choice("--x", "Dotted cross"),
-    choice("->", "Line"),
-    choice("-->", "Dotted line"),
-    choice("<<->>", "Both ways"),
-    choice("<<-->>", "Dotted both ways"),
+    choice("->>", lang::diagrams::arrow()),
+    choice("-->>", lang::diagrams::dotted_arrow()),
+    choice("-)", lang::diagrams::open_arrow()),
+    choice("--)", lang::diagrams::dotted_open_arrow()),
+    choice("-x", lang::diagrams::cross()),
+    choice("--x", lang::diagrams::dotted_cross()),
+    choice("->", lang::diagrams::line()),
+    choice("-->", lang::diagrams::dotted_line()),
+    choice("<<->>", lang::diagrams::both_ways()),
+    choice("<<-->>", lang::diagrams::dotted_both_ways()),
 ];
 
-const KINDS: &[Choice] = &[choice("participant", "Box"), choice("actor", "Person")];
+const KINDS: &[Choice] = &[
+    choice("participant", lang::diagrams::square()),
+    choice("actor", lang::diagrams::person()),
+];
 
 struct Taker {
     name: String,
@@ -408,10 +412,14 @@ impl Reading for Sequence {
                     .map_or("participant", |declared| {
                         &self.text[declared.keyword.clone()]
                     });
-                one("Drawn as", kind, KINDS)
+                one(lang::diagrams::drawn_as(), kind, KINDS)
             }
             Some(Part::Link(ix)) => match self.messages.get(*ix) {
-                Some(message) => one("Line", &self.text[message.arrow.clone()], LINES),
+                Some(message) => one(
+                    lang::diagrams::line(),
+                    &self.text[message.arrow.clone()],
+                    LINES,
+                ),
                 None => Vec::new(),
             },
             _ => Vec::new(),
@@ -421,7 +429,7 @@ impl Reading for Sequence {
     fn additions(&self, part: Option<&Part>) -> Vec<Choice> {
         match part {
             None => KINDS.to_vec(),
-            Some(Part::Node(_) | Part::Link(_)) => vec![choice("note", "Note")],
+            Some(Part::Node(_) | Part::Link(_)) => vec![choice("note", lang::common::note_label())],
             Some(_) => Vec::new(),
         }
     }

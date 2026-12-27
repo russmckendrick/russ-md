@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::dates::{self, Date, LocalTime};
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "activity.jsonl";
 /// Past this size the oldest lines are dropped.
@@ -45,24 +45,24 @@ impl Change {
     /// What was done, as the start of a line that ends with the note's name.
     pub fn label(self) -> &'static str {
         match self {
-            Change::DailyEntry => "Added an entry to",
-            Change::Created => "Created",
-            Change::Appended => "Added to",
-            Change::Replaced => "Changed text in",
-            Change::TaskSet => "Ticked or unticked a todo in",
-            Change::Moved => "Moved",
+            Change::DailyEntry => lang::assistants::added_an_entry_to(),
+            Change::Created => lang::common::created(),
+            Change::Appended => lang::assistants::added_to(),
+            Change::Replaced => lang::assistants::changed_text_in(),
+            Change::TaskSet => lang::assistants::ticked_or_unticked_a_todo_in(),
+            Change::Moved => lang::assistants::moved(),
         }
     }
 
     /// The same, after the assistant's name, where the note is the one being looked at.
     pub fn to_this_note(self) -> &'static str {
         match self {
-            Change::DailyEntry => "added an entry",
-            Change::Created => "created this note",
-            Change::Appended => "added to this note",
-            Change::Replaced => "changed some text",
-            Change::TaskSet => "ticked or unticked a todo",
-            Change::Moved => "moved this note",
+            Change::DailyEntry => lang::assistants::added_an_entry(),
+            Change::Created => lang::assistants::created_this_note(),
+            Change::Appended => lang::assistants::added_to_this_note(),
+            Change::Replaced => lang::assistants::changed_some_text(),
+            Change::TaskSet => lang::assistants::ticked_or_unticked_a_todo(),
+            Change::Moved => lang::assistants::moved_this_note(),
         }
     }
 }
@@ -89,10 +89,11 @@ pub fn file(data_dir: &Path) -> PathBuf {
 
 /// Adds a change to the list.
 pub fn record(data_dir: &Path, entry: &Entry) -> Result<()> {
-    fs::create_dir_all(data_dir).map_err(|error| Error::io("create", data_dir, error))?;
+    fs::create_dir_all(data_dir)
+        .map_err(|error| Error::io(lang::doing::to_create(), data_dir, error))?;
     let path = file(data_dir);
     let mut line = serde_json::to_string(entry).map_err(|error| Error::Format {
-        what: "a line of the activity list",
+        what: lang::assistants::a_line_of_the_activity_list(),
         path: path.clone(),
         detail: error.to_string(),
     })?;
@@ -101,10 +102,10 @@ pub fn record(data_dir: &Path, entry: &Entry) -> Result<()> {
         .create(true)
         .append(true)
         .open(&path)
-        .map_err(|error| Error::io("open", &path, error))?;
+        .map_err(|error| Error::io(lang::doing::to_open(), &path, error))?;
     // One write, so that lines from two servers never run into each other.
     list.write_all(line.as_bytes())
-        .map_err(|error| Error::io("add to", &path, error))?;
+        .map_err(|error| Error::io(lang::doing::to_add_to(), &path, error))?;
     let size = list.metadata().map(|found| found.len()).unwrap_or(0);
     drop(list);
     if size > TRIM_AT {
@@ -115,7 +116,8 @@ pub fn record(data_dir: &Path, entry: &Entry) -> Result<()> {
 
 /// Drops all but the latest lines.
 fn trim(path: &Path) -> Result<()> {
-    let text = fs::read_to_string(path).map_err(|error| Error::io("read", path, error))?;
+    let text =
+        fs::read_to_string(path).map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
     let mut from = text.len();
     for line in text.split_inclusive('\n').rev().take(KEEP) {
         if (text.len() - from + line.len()) as u64 > TRIM_AT / 2 {
@@ -133,7 +135,7 @@ pub fn recent(data_dir: &Path, most: usize) -> Result<Vec<Entry>> {
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(Error::io("read", &path, error)),
+        Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
     };
     Ok(text
         .lines()

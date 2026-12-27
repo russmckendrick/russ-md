@@ -4,6 +4,7 @@
 //! in the mockup; it follows the same rules as the rest (the design document, section
 //! 7.9): the window is glass and the one solid thing on it is a sheet.
 
+use russmd_core::lang;
 use std::path::PathBuf;
 
 use gpui_kit::{
@@ -80,17 +81,14 @@ impl Render for FirstRun {
                             .line_height(relative(1.2))
                             .font_weight(FontWeight::BOLD)
                             .text_color(palette.fg)
-                            .child("Where should your notes live?"),
+                            .child(lang::settings::where_should_your_notes_live()),
                     )
                     .child(
                         div()
                             .text_size(px(13.))
                             .line_height(relative(1.5))
                             .text_color(palette.secondary)
-                            .child(
-                                "Notes are plain .md files in a folder you choose. \
-                                 You can change the folder later in Settings.",
-                            ),
+                            .child(lang::settings::notes_are_plain_md_files_in()),
                     ),
             )
             .child(rows)

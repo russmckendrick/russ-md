@@ -1,6 +1,7 @@
 //! What has happened to a note, as the History tab lists it: its versions, what the
 //! assistants say they changed, and when it was made (the plan, section 3.25).
 
+use crate::lang;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::activity::{self, Change};
@@ -115,12 +116,12 @@ pub fn rows(
 /// What a change was, as its row says it.
 pub fn said(by: &By) -> String {
     match by {
-        By::You => "You edited".into(),
-        By::Restore => "You restored a version".into(),
-        By::Mine => "You used your version".into(),
-        By::Tag => "You changed a tag".into(),
-        By::Links => "Links were updated".into(),
-        By::Outside => "Changed by another app".into(),
+        By::You => lang::history::you_edited().into(),
+        By::Restore => lang::history::you_restored_a_version().into(),
+        By::Mine => lang::history::you_used_your_version().into(),
+        By::Tag => lang::history::you_changed_a_tag().into(),
+        By::Links => lang::history::links_were_updated().into(),
+        By::Outside => lang::history::changed_by_another_app().into(),
         By::Assistant { name, change } => format!("{name} {}", change.to_this_note()),
     }
 }
@@ -128,9 +129,9 @@ pub fn said(by: &By) -> String {
 /// The same where there is little room.
 pub fn said_shortly(by: &By) -> String {
     match by {
-        By::Restore => "You restored".into(),
-        By::Links => "Links updated".into(),
-        By::Outside => "Another app".into(),
+        By::Restore => lang::history::you_restored().into(),
+        By::Links => lang::history::links_updated().into(),
+        By::Outside => lang::history::another_app().into(),
         By::Assistant { name, .. } => name.clone(),
         by => said(by),
     }
@@ -139,22 +140,22 @@ pub fn said_shortly(by: &By) -> String {
 /// What the version from before the change is.
 pub fn before(by: &By) -> String {
     match by {
-        By::You => "Before your edit".into(),
-        By::Restore => "Before you restored a version".into(),
-        By::Mine => "Before you used your version".into(),
-        By::Tag => "Before you changed a tag".into(),
-        By::Links => "Before links were updated".into(),
-        By::Outside => "Before another app’s change".into(),
-        By::Assistant { name, .. } => format!("Before {name}’s change"),
+        By::You => lang::history::before_your_edit().into(),
+        By::Restore => lang::history::before_you_restored_a_version().into(),
+        By::Mine => lang::history::before_you_used_your_version().into(),
+        By::Tag => lang::history::before_you_changed_a_tag().into(),
+        By::Links => lang::history::before_links_were_updated().into(),
+        By::Outside => lang::history::before_another_apps_change().into(),
+        By::Assistant { name, .. } => lang::history::before_s_change(name),
     }
 }
 
 /// What restoring the version from before a change does to the changes after it.
 pub fn undoes(later: usize) -> String {
     match later {
-        0 => "This is the latest change".into(),
-        1 => "Restoring also undoes 1 later change".into(),
-        _ => format!("Restoring also undoes {later} later changes"),
+        0 => lang::history::this_is_the_latest_change().into(),
+        1 => lang::history::restoring_also_undoes_1_later_change().into(),
+        _ => lang::history::restoring_also_undoes_later_changes(later),
     }
 }
 

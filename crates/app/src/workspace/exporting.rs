@@ -22,7 +22,7 @@ use russmd_core::dates::{self, Date};
 use russmd_core::embed::Embeds;
 use russmd_core::export::{self, Highlighter, Options, Page};
 use russmd_core::theme::ThemeTokens;
-use russmd_core::{Error, emoji, fs, locations, note, paper};
+use russmd_core::{Error, emoji, fs, lang, locations, note, paper};
 
 use super::{SheetState, Workspace};
 use crate::actions::{CopyCode, ExportHtml, ExportPdf, PrintNote, SaveDiagram, SaveImage};
@@ -53,8 +53,8 @@ impl Kind {
     /// As in "exported as a ...".
     fn noun(self) -> &'static str {
         match self {
-            Kind::Html => "web page",
-            Kind::Pdf => "PDF",
+            Kind::Html => lang::exporting::web_page(),
+            Kind::Pdf => lang::common::pdf(),
         }
     }
 }
@@ -87,45 +87,28 @@ fn with_extension(path: PathBuf, kind: Kind) -> (PathBuf, bool) {
     (PathBuf::from(name), false)
 }
 
-/// The phrase for one thing, or for `count` of them.
-fn phrase(count: usize, one: &str, several: &str) -> String {
-    if count == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{count} {several}")
-    }
-}
-
 /// What an export could not carry, as the parts of a callout's sentence. Empty when
 /// everything went in.
 fn left_out(page: &Page) -> Vec<String> {
     let mut parts = Vec::new();
     if !page.missing_images.is_empty() {
-        parts.push(phrase(
+        parts.push(lang::exporting::images_could_not_be_read_and(
             page.missing_images.len(),
-            "image could not be read and shows its description",
-            "images could not be read and show their descriptions",
         ));
     }
     if !page.remote_images.is_empty() {
-        parts.push(phrase(
+        parts.push(lang::exporting::images_on_the_web_were_not(
             page.remote_images.len(),
-            "image on the web was not fetched and is a link",
-            "images on the web were not fetched and are links",
         ));
     }
     if page.failed_diagrams > 0 {
-        parts.push(phrase(
+        parts.push(lang::exporting::diagrams_could_not_be_drawn_and(
             page.failed_diagrams,
-            "diagram could not be drawn and shows its source",
-            "diagrams could not be drawn and show their source",
         ));
     }
     if page.failed_maths > 0 {
-        parts.push(phrase(
+        parts.push(lang::exporting::formulas_could_not_be_read_and(
             page.failed_maths,
-            "formula could not be read and is as it is written",
-            "formulas could not be read and are as they are written",
         ));
     }
     parts
@@ -183,8 +166,8 @@ impl Workspace {
         else {
             notices::alert(
                 Level::Info,
-                "There is no note to print",
-                "Open a note, then print it.",
+                lang::exporting::there_is_no_note_to_print(),
+                lang::exporting::open_a_note_then_print_it(),
                 &[],
                 cx,
                 |_, _| {},
@@ -232,7 +215,7 @@ impl Workspace {
                     eprintln!("russmd: print: {reason}");
                     notices::alert(
                         Level::Error,
-                        "The note could not be printed",
+                        lang::exporting::the_note_could_not_be_printed(),
                         format!("{reason}."),
                         &[],
                         cx,
@@ -301,16 +284,16 @@ impl Workspace {
             .as_ref()
             .and_then(|doc| doc.place.key().file_stem())
             .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Note".to_owned());
+            .unwrap_or_else(|| lang::common::note_label().to_owned());
         self.save_as(
-            format!("{stem} diagram.svg"),
+            lang::exporting::diagram_svg(&stem),
             "diagram",
             window,
             cx,
             move |path| match painter.draw(&source).as_ref() {
                 Ok(diagram) => fs::write_atomic(path, diagram.svg.as_bytes()),
                 Err(reason) => Err(Error::Io {
-                    action: "draw the diagram for",
+                    action: lang::exporting::draw_the_diagram_for(),
                     path: path.to_path_buf(),
                     source: std::io::Error::other(reason.clone()),
                 }),
@@ -333,8 +316,8 @@ impl Workspace {
         let (Some(from), Some(name)) = (from, name) else {
             notices::alert(
                 Level::Info,
-                "The image cannot be saved",
-                "It is not a file in the notes folder.",
+                lang::exporting::the_image_cannot_be_saved(),
+                lang::exporting::it_is_not_a_file_in(),
                 &[],
                 cx,
                 |_, _| {},
@@ -368,7 +351,7 @@ impl Workspace {
                     notices::alert(
                         Level::Error,
                         title.to_string(),
-                        format!("{text} Nothing was saved."),
+                        lang::exporting::nothing_was_saved(&text),
                         &[],
                         cx,
                         |_, _| {},
@@ -411,8 +394,8 @@ impl Workspace {
                     eprintln!("russmd: the save panel failed: {error}");
                     notices::alert(
                         Level::Error,
-                        "Could not ask where to save",
-                        "The save panel could not be shown. Nothing was saved.",
+                        lang::exporting::could_not_ask_where_to_save(),
+                        lang::exporting::the_save_panel_could_not_be(),
                         &[],
                         cx,
                         |_, _| {},
@@ -440,8 +423,8 @@ impl Workspace {
             move |_, (), _, cx| {
                 let place = locations::display_path(&path, &Session::global(cx).home);
                 notices::saved(
-                    format!("Saved the {noun}"),
-                    format!("It is at {place}."),
+                    lang::exporting::saved_the(noun),
+                    lang::exporting::it_is_at(&place),
                     &path,
                     false,
                     cx,
@@ -458,8 +441,8 @@ impl Workspace {
         let Some((root, rel)) = open else {
             notices::alert(
                 Level::Info,
-                "There is no note to export",
-                "Open a note, then export it.",
+                lang::exporting::there_is_no_note_to_export(),
+                lang::exporting::open_a_note_then_export_it(),
                 &[],
                 cx,
                 |_, _| {},
@@ -470,7 +453,7 @@ impl Workspace {
         let stem = rel
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Note".to_owned());
+            .unwrap_or_else(|| lang::common::note_label().to_owned());
         let export = Export {
             kind,
             title: note::title(&text).unwrap_or_else(|| stem.clone()),
@@ -505,8 +488,8 @@ impl Workspace {
                     eprintln!("russmd: the save panel failed: {error}");
                     notices::alert(
                         Level::Error,
-                        "Could not ask where to save",
-                        "The save panel could not be shown. Nothing was exported.",
+                        lang::exporting::could_not_ask_where_to_save(),
+                        lang::exporting::the_save_panel_could_not_be_shown_nothing_was_exported(),
                         &[],
                         cx,
                         |_, _| {},
@@ -550,11 +533,11 @@ impl Workspace {
             move || {
                 if !as_given && destination.exists() {
                     return Err(Error::Io {
-                        action: "export to",
+                        action: lang::exporting::export_to(),
                         path: destination,
                         source: std::io::Error::new(
                             std::io::ErrorKind::AlreadyExists,
-                            "a file with that name is already there",
+                            lang::exporting::a_file_with_that_name_is(),
                         ),
                     });
                 }
@@ -611,8 +594,8 @@ impl Workspace {
         if self.printing {
             notices::alert(
                 Level::Info,
-                "A PDF is already being made",
-                "Export this note again when that one is finished.",
+                lang::exporting::a_pdf_is_already_being_made(),
+                lang::exporting::export_this_note_again_when_that(),
                 &[],
                 cx,
                 |_, _| {},
@@ -677,8 +660,8 @@ impl Workspace {
         eprintln!("russmd: PDF export: {reason}");
         notices::alert(
             Level::Error,
-            format!("Could not export “{title}” as a PDF"),
-            format!("{reason}. Nothing was saved."),
+            lang::exporting::could_not_export_as_a_pdf(title),
+            lang::exporting::nothing_was_saved_label(reason),
             &[],
             cx,
             |_, _| {},
@@ -698,15 +681,15 @@ impl Workspace {
         let place = locations::display_path(path, &Session::global(cx).home);
         let left_out = left_out(page);
         let (warning, text) = if left_out.is_empty() {
-            (false, format!("It is at {place}."))
+            (false, lang::exporting::it_is_at(&place))
         } else {
             (
                 true,
-                format!("It is at {place}. {}.", sentence_of(&left_out)),
+                lang::exporting::it_is_at_label(&place, sentence_of(&left_out)),
             )
         };
         notices::saved(
-            format!("Exported “{title}” as a {}", kind.noun()),
+            lang::exporting::exported_as_a(kind.noun(), title),
             text,
             path,
             warning,

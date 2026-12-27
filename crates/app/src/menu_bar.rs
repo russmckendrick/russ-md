@@ -13,6 +13,7 @@
 //! dims an item whose action nothing in the window in front would answer, and shows
 //! beside each item the key its action is bound to.
 
+use russmd_core::lang;
 use std::path::PathBuf;
 
 use gpui_kit::{
@@ -123,12 +124,12 @@ pub fn refresh(cx: &mut App) {
 /// windows, Options and Quit. It is made once, since nothing in it changes.
 pub fn set_dock_menu(cx: &App) {
     cx.set_dock_menu(vec![
-        MenuItem::action("New Note", NewNote),
-        MenuItem::action("Today’s Note", BringUpToday),
+        MenuItem::action(lang::common::new_note(), NewNote),
+        MenuItem::action(lang::menus::todays_note(), BringUpToday),
         MenuItem::separator(),
-        MenuItem::action("Quick Capture", ToggleCapture),
-        MenuItem::action("Add a Todo…", ToggleTodoCapture),
-        MenuItem::action("Add a Link…", ToggleLinkCapture),
+        MenuItem::action(lang::common::quick_capture(), ToggleCapture),
+        MenuItem::action(lang::common::add_a_todo(), ToggleTodoCapture),
+        MenuItem::action(lang::common::add_a_link(), ToggleLinkCapture),
     ]);
 }
 
@@ -144,9 +145,11 @@ fn recent_menu(files: &[(String, PathBuf)]) -> Menu {
     if !items.is_empty() {
         items.push(MenuItem::separator());
     }
-    items.push(MenuItem::action("Clear Menu", ClearRecentFiles).disabled(files.is_empty()));
+    items.push(
+        MenuItem::action(lang::common::clear_menu(), ClearRecentFiles).disabled(files.is_empty()),
+    );
     Menu {
-        name: "Open Recent".into(),
+        name: lang::menus::open_recent().into(),
         items,
         disabled: false,
     }
@@ -155,7 +158,7 @@ fn recent_menu(files: &[(String, PathBuf)]) -> Menu {
 /// The Insert Diagram submenu of the Format menu (the plan, section 3.26).
 fn diagram_menu() -> Menu {
     Menu {
-        name: "Insert Diagram".into(),
+        name: lang::menus::insert_diagram().into(),
         items: Family::ALL
             .into_iter()
             .map(|family| MenuItem::action(family.name(), InsertDiagram { family }))
@@ -167,7 +170,7 @@ fn diagram_menu() -> Menu {
 /// The New from Template submenu of the File menu (the plan, section 3.32).
 fn template_menu(templates: &[Template]) -> Menu {
     let mut items = vec![
-        MenuItem::action("Choose Template…", ChooseTemplate::default()),
+        MenuItem::action(lang::menus::choose_template(), ChooseTemplate::default()),
         MenuItem::separator(),
     ];
     items.extend(templates.iter().map(|template| {
@@ -180,13 +183,13 @@ fn template_menu(templates: &[Template]) -> Menu {
     if !templates.is_empty() {
         items.push(MenuItem::separator());
     }
-    items.push(MenuItem::action("New Template", NewTemplate));
+    items.push(MenuItem::action(lang::common::new_template(), NewTemplate));
     items.push(MenuItem::action(
-        "Save Note as Template",
+        lang::common::save_note_as_template(),
         SaveOpenNoteAsTemplate,
     ));
     Menu {
-        name: "New from Template".into(),
+        name: lang::menus::new_from_template().into(),
         items,
         disabled: false,
     }
@@ -195,7 +198,7 @@ fn template_menu(templates: &[Template]) -> Menu {
 /// The Insert Callout submenu of the Format menu (the plan, section 3.18).
 fn callout_menu() -> Menu {
     Menu {
-        name: "Insert Callout".into(),
+        name: lang::menus::insert_callout().into(),
         items: Callout::ALL
             .into_iter()
             .map(|callout| MenuItem::action(callout.label(), InsertCallout { callout }))
@@ -208,26 +211,26 @@ fn callout_menu() -> Menu {
 /// table the caret is in; `⇥`, `⇧⇥` and `↩` move through it.
 fn table_menu() -> Menu {
     Menu {
-        name: "Table".into(),
+        name: lang::common::table().into(),
         items: vec![
-            MenuItem::action("Insert Row Above", InsertTableRowAbove),
-            MenuItem::action("Insert Row Below", InsertTableRowBelow),
-            MenuItem::action("Insert Column Left", InsertTableColumnLeft),
-            MenuItem::action("Insert Column Right", InsertTableColumnRight),
+            MenuItem::action(lang::common::insert_row_above(), InsertTableRowAbove),
+            MenuItem::action(lang::common::insert_row_below(), InsertTableRowBelow),
+            MenuItem::action(lang::common::insert_column_left(), InsertTableColumnLeft),
+            MenuItem::action(lang::common::insert_column_right(), InsertTableColumnRight),
             MenuItem::separator(),
-            MenuItem::action("Delete Row", DeleteTableRow),
-            MenuItem::action("Delete Column", DeleteTableColumn),
+            MenuItem::action(lang::common::delete_row(), DeleteTableRow),
+            MenuItem::action(lang::common::delete_column(), DeleteTableColumn),
             MenuItem::separator(),
-            MenuItem::action("Move Row Up", MoveTableRowUp),
-            MenuItem::action("Move Row Down", MoveTableRowDown),
-            MenuItem::action("Move Column Left", MoveTableColumnLeft),
-            MenuItem::action("Move Column Right", MoveTableColumnRight),
+            MenuItem::action(lang::common::move_row_up(), MoveTableRowUp),
+            MenuItem::action(lang::common::move_row_down(), MoveTableRowDown),
+            MenuItem::action(lang::common::move_column_left(), MoveTableColumnLeft),
+            MenuItem::action(lang::common::move_column_right(), MoveTableColumnRight),
             MenuItem::separator(),
-            MenuItem::action("Align Left", AlignTableColumnLeft),
-            MenuItem::action("Align Centre", AlignTableColumnCentre),
-            MenuItem::action("Align Right", AlignTableColumnRight),
+            MenuItem::action(lang::common::align_left(), AlignTableColumnLeft),
+            MenuItem::action(lang::common::align_centre(), AlignTableColumnCentre),
+            MenuItem::action(lang::common::align_right(), AlignTableColumnRight),
             MenuItem::separator(),
-            MenuItem::action("Tidy Table", TidyTable),
+            MenuItem::action(lang::common::tidy_table(), TidyTable),
         ],
         disabled: false,
     }
@@ -254,23 +257,23 @@ fn sort_menu(order: Option<Order>) -> Menu {
             }),
     );
     Menu {
-        name: "Sort Notes By".into(),
+        name: lang::menus::sort_notes_by().into(),
         items,
         disabled: !enabled,
     }
 }
 
 /// The name of the last menu, which macOS puts its search of the menus in.
-const HELP: &str = "Help";
+const HELP: &str = lang::menus::help();
 /// The name of the submenu macOS fills with what other apps offer.
-const SERVICES: &str = "Services";
+const SERVICES: &str = lang::menus::services();
 
 /// "Show" or "Hide" before the name of something, by whether it is on show.
 fn show_or_hide(shown: bool, what: &str) -> String {
     if shown {
-        format!("Hide {what}")
+        lang::menus::hide(what)
     } else {
-        format!("Show {what}")
+        lang::menus::show(what)
     }
 }
 
@@ -288,98 +291,106 @@ fn menus(shown: Shown) -> Vec<Menu> {
         Menu {
             name: app.into(),
             items: vec![
-                MenuItem::action(format!("About {app}"), ShowAbout),
-                MenuItem::action("Check for Updates", CheckForUpdates),
+                MenuItem::action(lang::menus::about(app), ShowAbout),
+                MenuItem::action(lang::common::check_for_updates(), CheckForUpdates),
                 MenuItem::separator(),
-                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::action(lang::common::settings(), OpenSettings),
                 MenuItem::separator(),
                 // Filled by macOS with what other apps offer to do with the selection.
                 MenuItem::os_submenu(SERVICES, SystemMenuType::Services),
                 MenuItem::separator(),
-                MenuItem::action(format!("Hide {app}"), HideApp),
-                MenuItem::action("Hide Others", HideOtherApps),
-                MenuItem::action("Show All", ShowAllApps),
+                MenuItem::action(lang::menus::hide_label(app), HideApp),
+                MenuItem::action(lang::menus::hide_others(), HideOtherApps),
+                MenuItem::action(lang::menus::show_all(), ShowAllApps),
                 MenuItem::separator(),
-                MenuItem::action(format!("Quit {app}"), Quit),
+                MenuItem::action(lang::menus::quit(app), Quit),
             ],
             disabled: false,
         },
         Menu {
-            name: "File".into(),
+            name: lang::common::file().into(),
             items: vec![
-                MenuItem::action("New Note", NewNote),
+                MenuItem::action(lang::common::new_note(), NewNote),
                 MenuItem::submenu(template_menu(&shown.templates)),
-                MenuItem::action("New Folder", NewFolder),
-                MenuItem::action("Quick Capture", ToggleCapture),
+                MenuItem::action(lang::common::new_folder(), NewFolder),
+                MenuItem::action(lang::common::quick_capture(), ToggleCapture),
                 MenuItem::separator(),
-                MenuItem::action("Open…", OpenMarkdownFile),
+                MenuItem::action(lang::menus::open(), OpenMarkdownFile),
                 MenuItem::submenu(recent_menu(&shown.recent)),
-                MenuItem::action("Open Note in New Window", OpenNoteWindow),
-                MenuItem::action("Close Window", CloseWindow),
+                MenuItem::action(lang::common::open_note_in_new_window(), OpenNoteWindow),
+                MenuItem::action(lang::common::close_window(), CloseWindow),
                 MenuItem::separator(),
-                MenuItem::action("Share…", ShareOpenNote),
-                MenuItem::action("Export as Web Page…", ExportHtml),
-                MenuItem::action("Export as PDF…", ExportPdf),
-                MenuItem::action("Print…", PrintNote),
+                MenuItem::action(lang::common::share(), ShareOpenNote),
+                MenuItem::action(lang::common::export_as_web_page(), ExportHtml),
+                MenuItem::action(lang::common::export_as_pdf(), ExportPdf),
+                MenuItem::action(lang::common::print(), PrintNote),
                 MenuItem::separator(),
-                MenuItem::action("Import from Bear…", ImportFromBear),
-                MenuItem::action("Import Links…", ImportLinks),
+                MenuItem::action(lang::common::import_from_bear(), ImportFromBear),
+                MenuItem::action(lang::common::import_links(), ImportLinks),
                 MenuItem::separator(),
                 MenuItem::action(
                     if shown.pinned {
-                        "Unpin Note"
+                        lang::common::unpin_note()
                     } else {
-                        "Pin Note"
+                        lang::common::pin_note()
                     },
                     TogglePinOpenNote,
                 ),
-                MenuItem::action("Rename Note", RenameOpenNote),
-                MenuItem::action("Duplicate Note", DuplicateOpenNote),
-                MenuItem::action("Add Tag…", AddTagToOpenNote),
-                MenuItem::action("Move to Trash", TrashOpenNote),
-                MenuItem::action("Empty Trash…", EmptyTrash),
+                MenuItem::action(lang::common::rename_note(), RenameOpenNote),
+                MenuItem::action(lang::common::duplicate_note(), DuplicateOpenNote),
+                MenuItem::action(lang::common::add_tag(), AddTagToOpenNote),
+                MenuItem::action(lang::common::move_to_trash(), TrashOpenNote),
+                MenuItem::action(lang::common::empty_trash(), EmptyTrash),
             ],
             disabled: false,
         },
         Menu {
-            name: "Edit".into(),
+            name: lang::common::edit().into(),
             items: vec![
-                MenuItem::os_action(named("Undo", shown.told.undo), Undo, OsAction::Undo),
-                MenuItem::os_action(named("Redo", shown.told.redo), Redo, OsAction::Redo),
+                MenuItem::os_action(
+                    named(lang::menus::undo(), shown.told.undo),
+                    Undo,
+                    OsAction::Undo,
+                ),
+                MenuItem::os_action(
+                    named(lang::menus::redo(), shown.told.redo),
+                    Redo,
+                    OsAction::Redo,
+                ),
                 MenuItem::separator(),
-                MenuItem::os_action("Cut", Cut, OsAction::Cut),
-                MenuItem::os_action("Copy", Copy, OsAction::Copy),
-                MenuItem::os_action("Paste", Paste, OsAction::Paste),
-                MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
-                MenuItem::action("Deselect Note", DeselectNote),
+                MenuItem::os_action(lang::common::cut(), Cut, OsAction::Cut),
+                MenuItem::os_action(lang::common::copy(), Copy, OsAction::Copy),
+                MenuItem::os_action(lang::common::paste(), Paste, OsAction::Paste),
+                MenuItem::os_action(lang::common::select_all(), SelectAll, OsAction::SelectAll),
+                MenuItem::action(lang::common::deselect_note(), DeselectNote),
                 MenuItem::separator(),
-                MenuItem::action("Add Image or File…", AddImageOrFile),
-                MenuItem::action("Add Image from Address…", AddImageFromUrl),
+                MenuItem::action(lang::common::add_image_or_file(), AddImageOrFile),
+                MenuItem::action(lang::common::add_image_from_address(), AddImageFromUrl),
                 MenuItem::separator(),
-                MenuItem::action("Find in Note…", FindInNote),
-                MenuItem::action("Find and Replace…", ReplaceInNote),
-                MenuItem::action("Find Next", FindNext),
-                MenuItem::action("Find Previous", FindPrevious),
+                MenuItem::action(lang::common::find_in_note(), FindInNote),
+                MenuItem::action(lang::menus::find_and_replace(), ReplaceInNote),
+                MenuItem::action(lang::menus::find_next(), FindNext),
+                MenuItem::action(lang::menus::find_previous(), FindPrevious),
                 MenuItem::separator(),
-                MenuItem::action("Search All Notes…", SearchNotes),
+                MenuItem::action(lang::common::search_all_notes(), SearchNotes),
             ],
             disabled: false,
         },
         Menu {
-            name: "Format".into(),
+            name: lang::menus::format().into(),
             items: vec![
-                MenuItem::action("Bold", ToggleBold),
-                MenuItem::action("Italic", ToggleItalic),
-                MenuItem::action("Highlight", ToggleHighlight),
-                MenuItem::action("Strikethrough", ToggleStrikethrough),
-                MenuItem::action("Code", ToggleCode),
-                MenuItem::action("Link", MakeLink),
+                MenuItem::action(lang::common::bold(), ToggleBold),
+                MenuItem::action(lang::common::italic(), ToggleItalic),
+                MenuItem::action(lang::common::highlight(), ToggleHighlight),
+                MenuItem::action(lang::common::strikethrough(), ToggleStrikethrough),
+                MenuItem::action(lang::common::code(), ToggleCode),
+                MenuItem::action(lang::common::link(), MakeLink),
                 MenuItem::separator(),
-                MenuItem::action("Toggle Todo", ToggleTaskAtCaret),
+                MenuItem::action(lang::common::toggle_todo(), ToggleTaskAtCaret),
                 MenuItem::separator(),
-                MenuItem::action("Insert Table", InsertTable),
+                MenuItem::action(lang::common::insert_table(), InsertTable),
                 MenuItem::submenu(table_menu()),
-                MenuItem::action("Convert to Table", ConvertToTable),
+                MenuItem::action(lang::common::convert_to_table(), ConvertToTable),
                 MenuItem::separator(),
                 MenuItem::submenu(callout_menu()),
                 MenuItem::submenu(diagram_menu()),
@@ -387,103 +398,112 @@ fn menus(shown: Shown) -> Vec<Menu> {
             disabled: false,
         },
         Menu {
-            name: "View".into(),
+            name: lang::menus::view().into(),
             items: vec![
-                MenuItem::action("Switch Between Edit and Read", ToggleEditRead),
+                MenuItem::action(lang::common::switch_between_edit_and_read(), ToggleEditRead),
                 MenuItem::action(
-                    "Edit as Source",
+                    lang::common::edit_as_source(),
                     SetNoteMode {
                         editor: Some(EditorStyle::Source),
                     },
                 ),
                 MenuItem::action(
-                    "Edit Inline",
+                    lang::common::edit_inline(),
                     SetNoteMode {
                         editor: Some(EditorStyle::Inline),
                     },
                 ),
-                MenuItem::action("Read Note", SetNoteMode { editor: None }),
+                MenuItem::action(lang::common::read_note(), SetNoteMode { editor: None }),
                 MenuItem::separator(),
                 // The size of a note's text, which is a setting (Settings → Editor).
-                MenuItem::action("Make Text Bigger", IncreaseTextSize),
-                MenuItem::action("Make Text Smaller", DecreaseTextSize),
-                MenuItem::action("Actual Size", ResetTextSize),
+                MenuItem::action(lang::common::make_text_bigger(), IncreaseTextSize),
+                MenuItem::action(lang::common::make_text_smaller(), DecreaseTextSize),
+                MenuItem::action(lang::common::actual_size(), ResetTextSize),
                 MenuItem::action(
                     if shown.full_width {
-                        "Use Saved Line Width"
+                        lang::menus::use_saved_line_width()
                     } else {
-                        "Use Full Width"
+                        lang::menus::use_full_width()
                     },
                     ToggleFullWidth,
                 ),
                 MenuItem::submenu(Menu {
-                    name: "Headings".into(),
+                    name: lang::menus::headings().into(),
                     items: vec![
-                        MenuItem::action("Fold Heading", FoldHeading),
-                        MenuItem::action("Unfold Heading", UnfoldHeading),
+                        MenuItem::action(lang::common::fold_heading(), FoldHeading),
+                        MenuItem::action(lang::common::unfold_heading(), UnfoldHeading),
                         MenuItem::separator(),
-                        MenuItem::action("Fold All", FoldAllHeadings),
-                        MenuItem::action("Unfold All", UnfoldAllHeadings),
+                        MenuItem::action(lang::menus::fold_all(), FoldAllHeadings),
+                        MenuItem::action(lang::menus::unfold_all(), UnfoldAllHeadings),
                     ],
                     disabled: false,
                 }),
                 MenuItem::separator(),
-                MenuItem::action(show_or_hide(shown.sidebar, "Sidebar"), ToggleSidebar),
-                MenuItem::action(show_or_hide(shown.list, "Note List"), ToggleNoteList),
+                MenuItem::action(
+                    show_or_hide(shown.sidebar, lang::common::sidebar()),
+                    ToggleSidebar,
+                ),
+                MenuItem::action(
+                    show_or_hide(shown.list, lang::menus::note_list()),
+                    ToggleNoteList,
+                ),
                 MenuItem::action(
                     if shown.sidebar || shown.list {
-                        "Enter Focus Mode"
+                        lang::menus::enter_focus_mode()
                     } else {
-                        "Exit Focus Mode"
+                        lang::menus::exit_focus_mode()
                     },
                     ToggleFocusMode,
                 ),
                 MenuItem::submenu(sort_menu(shown.told.order)),
                 MenuItem::separator(),
-                MenuItem::action(show_or_hide(shown.info, "Note Info"), ToggleNoteInfo),
-                MenuItem::action("Show Earlier Versions", ShowHistory),
+                MenuItem::action(
+                    show_or_hide(shown.info, lang::menus::note_info()),
+                    ToggleNoteInfo,
+                ),
+                MenuItem::action(lang::common::show_earlier_versions(), ShowHistory),
                 // AppKit appends its own Full Screen command when View opens.
                 // The GPUI shortcut and palette action still work independently.
             ],
             disabled: false,
         },
         Menu {
-            name: "Go".into(),
+            name: lang::menus::go().into(),
             items: vec![
-                MenuItem::action("Go to Note or Command…", OpenPalette),
-                MenuItem::action("Follow Link", FollowLink),
+                MenuItem::action(lang::menus::go_to_note_or_command(), OpenPalette),
+                MenuItem::action(lang::menus::follow_link(), FollowLink),
                 MenuItem::separator(),
-                MenuItem::action("Today", ShowToday),
-                MenuItem::action("Daily Calendar", ShowDays),
-                MenuItem::action("All Notes", ShowAllNotes),
-                MenuItem::action("Inbox", ShowInbox),
-                MenuItem::action("Todo", ShowTodo),
-                MenuItem::action("Links", ShowLinks),
-                MenuItem::action("Explore", ShowExplore),
-                MenuItem::action("Trash", ShowTrash),
+                MenuItem::action(lang::common::today(), ShowToday),
+                MenuItem::action(lang::menus::daily_calendar(), ShowDays),
+                MenuItem::action(lang::menus::all_notes(), ShowAllNotes),
+                MenuItem::action(lang::common::inbox(), ShowInbox),
+                MenuItem::action(lang::common::todo(), ShowTodo),
+                MenuItem::action(lang::common::links_label(), ShowLinks),
+                MenuItem::action(lang::common::explore(), ShowExplore),
+                MenuItem::action(lang::common::trash(), ShowTrash),
                 MenuItem::separator(),
-                MenuItem::action("Previous Day", PreviousDay),
-                MenuItem::action("Next Day", NextDay),
+                MenuItem::action(lang::common::previous_day(), PreviousDay),
+                MenuItem::action(lang::common::next_day(), NextDay),
                 MenuItem::separator(),
-                MenuItem::action("Sidebar", FocusSidebar),
-                MenuItem::action("Note List", FocusNoteList),
-                MenuItem::action("Note", FocusNote),
+                MenuItem::action(lang::common::sidebar(), FocusSidebar),
+                MenuItem::action(lang::menus::note_list(), FocusNoteList),
+                MenuItem::action(lang::common::note_label(), FocusNote),
             ],
             disabled: false,
         },
         Menu {
             // GPUI hands the menu with this name to macOS as the app's Window menu.
-            name: "Window".into(),
+            name: lang::common::window().into(),
             items: if shown.window {
                 // macOS adds the open windows below these, the main window among them.
                 vec![
-                    MenuItem::action("Minimise", MinimiseWindow),
-                    MenuItem::action("Zoom", ZoomWindow),
+                    MenuItem::action(lang::menus::minimise(), MinimiseWindow),
+                    MenuItem::action(lang::menus::zoom(), ZoomWindow),
                 ]
             } else {
                 vec![
-                    MenuItem::action("Minimise", MinimiseWindow),
-                    MenuItem::action("Zoom", ZoomWindow),
+                    MenuItem::action(lang::menus::minimise(), MinimiseWindow),
+                    MenuItem::action(lang::menus::zoom(), ZoomWindow),
                     MenuItem::separator(),
                     // Opens the main window again after it has been closed, where macOS
                     // would list it if it were open.
@@ -495,11 +515,11 @@ fn menus(shown: Shown) -> Vec<Menu> {
         Menu {
             name: HELP.into(),
             items: vec![
-                MenuItem::action(format!("{app} Guide"), OpenGuide),
-                MenuItem::action("Keyboard Shortcuts", OpenShortcutsGuide),
-                MenuItem::action("Troubleshooting", OpenTroubleshooting),
+                MenuItem::action(lang::menus::guide(app), OpenGuide),
+                MenuItem::action(lang::common::keyboard_shortcuts(), OpenShortcutsGuide),
+                MenuItem::action(lang::common::troubleshooting(), OpenTroubleshooting),
                 MenuItem::separator(),
-                MenuItem::action("Release Notes", OpenReleaseNotes),
+                MenuItem::action(lang::common::release_notes(), OpenReleaseNotes),
             ],
             disabled: false,
         },

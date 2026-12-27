@@ -3,6 +3,7 @@
 //! order of their own. The daily notes are always in order of their days, and only the
 //! direction can be chosen.
 
+use russmd_core::lang;
 use std::path::Path;
 
 use gpui_kit::{App, Context, Window, point, px};
@@ -21,8 +22,8 @@ pub fn directions(order: Order) -> [&'static str; 2] {
         Order::By {
             sort: SortBy::Title,
             ..
-        } => ["A to Z", "Z to A"],
-        _ => ["Newest First", "Oldest First"],
+        } => [lang::common::a_to_z(), lang::common::z_to_a()],
+        _ => [lang::common::newest_first(), lang::common::oldest_first()],
     }
 }
 

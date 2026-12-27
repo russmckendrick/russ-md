@@ -20,7 +20,7 @@ use gpui_kit::{
 use russmd_core::article::{self, Places, Why};
 use russmd_core::link::{self, Change};
 use russmd_core::theme::Accent;
-use russmd_core::{library, links, page};
+use russmd_core::{lang, library, links, page};
 
 use super::{What, can_be_read, link_title};
 use crate::actions::{
@@ -30,7 +30,7 @@ use crate::actions::{
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
 use crate::reader::{self, Diagrams, NoteFolder};
-use crate::settings_window::{button, counted};
+use crate::settings_window::button;
 use crate::theme::Palette;
 use crate::tip;
 use crate::workspace::info::past;
@@ -84,18 +84,21 @@ fn page_extensions(cx: &App) -> MarkdownExtensions {
 fn reason(why: &Why) -> (&'static str, String) {
     match why {
         Why::NotAsked => (
-            "This page is not asked for its text",
-            "Its address is on your own network, or has a key in it.".to_owned(),
+            lang::links::this_page_is_not_asked_for(),
+            lang::links::its_address_is_on_your_own().to_owned(),
         ),
-        Why::Video => ("This is a video", "Open it in your browser.".to_owned()),
-        Why::Failed(detail) => ("The page did not come", first_upper(detail)),
+        Why::Video => (
+            lang::links::this_is_a_video(),
+            lang::links::open_it_in_your_browser().to_owned(),
+        ),
+        Why::Failed(detail) => (lang::links::the_page_did_not_come(), first_upper(detail)),
         Why::SignIn => (
-            "The site asks you to sign in",
-            "Open the page in your browser to read it.".to_owned(),
+            lang::links::the_site_asks_you_to_sign(),
+            lang::links::open_the_page_in_your_browser().to_owned(),
         ),
         Why::NoText => (
-            "No text was found on this page",
-            "Some pages are only put together in a browser.".to_owned(),
+            lang::links::no_text_was_found_on_this(),
+            lang::links::some_pages_are_only_put_together().to_owned(),
         ),
     }
 }
@@ -429,7 +432,7 @@ impl Workspace {
                     .is_empty();
             let input = cx.new(|cx| {
                 InputState::new(window, cx)
-                    .placeholder("Find in page")
+                    .placeholder(lang::links::find_in_page())
                     .default_value(if known { searched } else { String::new() })
             });
             let subscription =
@@ -527,12 +530,12 @@ impl Workspace {
         let find = self.saved.reading.as_ref()?.find.as_ref()?;
         let count = match (find.current, find.matches.len()) {
             (_, 0) if find.input.read(cx).value().is_empty() => String::new(),
-            (_, 0) => "No matches".to_owned(),
-            (current, count) => format!("{} of {count}", current.unwrap_or(0) + 1),
+            (_, 0) => lang::common::no_matches().to_owned(),
+            (current, count) => lang::common::number_of_count(count, current.unwrap_or(0) + 1),
         };
         Some(finding::bar(
             &find.input,
-            "Find in page",
+            lang::links::find_in_page(),
             count,
             None,
             palette,
@@ -614,20 +617,20 @@ impl Workspace {
         if let Some(selected) = self.passage(cx) {
             let marked = self.marked_passage(&selected).is_some();
             let label = if marked {
-                "Remove Highlight"
+                lang::links::remove_highlight()
             } else {
-                "Highlight"
+                lang::common::highlight()
             };
             entries.push(Entry::item(label, HighlightPassage));
             entries.push(Entry::Separator);
         }
         entries.push(Entry::item(
-            "Open in Browser",
+            lang::links::open_in_browser(),
             OpenSavedLink {
                 link: reading.link.clone(),
             },
         ));
-        entries.push(Entry::item("Fetch Text Again", FetchPageText));
+        entries.push(Entry::item(lang::links::fetch_text_again(), FetchPageText));
         entries
     }
 
@@ -681,7 +684,7 @@ impl Workspace {
                         div()
                             .id(("remove-highlight", at))
                             .role(Role::Button)
-                            .aria_label("Remove highlight")
+                            .aria_label(lang::links::remove_highlight_label())
                             .absolute()
                             .top(px(4.))
                             .right(px(3.))
@@ -693,7 +696,7 @@ impl Workspace {
                             .opacity(0.)
                             .group_hover(group, |button| button.opacity(1.))
                             .child(icon(Icon::Close, 9., palette.secondary))
-                            .tooltip(tip::plain("Remove highlight"))
+                            .tooltip(tip::plain(lang::links::remove_highlight_label()))
                             .on_click(move |_, window, cx| {
                                 cx.stop_propagation();
                                 window.dispatch_action(Box::new(gone.clone()), cx);
@@ -721,12 +724,10 @@ impl Workspace {
             .is_some_and(|selected| self.marked_passage(selected).is_some());
         let host = page::host(&link.page.address).unwrap_or_default();
         let about = match &reading.text {
-            _ if reading.asking => format!("{host} · Asking for its text…"),
-            Some(_) if reading.why.is_some() => {
-                format!("{host} · It could not be fetched again, so this is the text you had")
-            }
+            _ if reading.asking => lang::links::asking_for_its_text(&host),
+            Some(_) if reading.why.is_some() => lang::links::it_could_not_be_fetched_again(&host),
             Some(text) => {
-                let minutes = counted(article::minutes(text), "minute", "minutes");
+                let minutes = lang::links::minutes(article::minutes(text));
                 format!("{host} · {minutes}")
             }
             None => host,
@@ -736,12 +737,12 @@ impl Workspace {
             .child(
                 header_button(
                     "close-page",
-                    "Back to the links",
+                    lang::links::back_to_the_links(),
                     Icon::ChevronLeft,
                     palette,
                 )
                 .tooltip(tip::keyed_in(
-                    "Back to the links",
+                    lang::links::back_to_the_links(),
                     ReadChosenLink,
                     PAGE_CONTEXT,
                 ))
@@ -760,9 +761,9 @@ impl Workspace {
             )
             .children(selected.is_some().then(|| {
                 let label = if marked {
-                    "Remove Highlight"
+                    lang::links::remove_highlight()
                 } else {
-                    "Highlight"
+                    lang::common::highlight()
                 };
                 past::button("highlight-passage", label, HighlightPassage, 26., palette)
                     .tooltip(tip::keyed_in(label, HighlightPassage, PAGE_CONTEXT))
@@ -771,15 +772,15 @@ impl Workspace {
                     .keep_text_selection("keep")
             }))
             .child(
-                header_button("page-details", "Details", Icon::Info, palette)
-                    .tooltip(tip::plain("Details"))
+                header_button("page-details", lang::links::details(), Icon::Info, palette)
+                    .tooltip(tip::plain(lang::links::details()))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(ToggleLinkDetails), cx);
                     }),
             )
             .child(past::button(
                 "open-page",
-                "Open in Browser",
+                lang::links::open_in_browser(),
                 OpenSavedLink {
                     link: reading.link.clone(),
                 },
@@ -869,14 +870,14 @@ fn render_nothing(why: &Why, link: &std::path::Path, palette: &Palette) -> AnyEl
                 .children(again.then(|| {
                     button(
                         "ask-again",
-                        "Try Again",
+                        lang::common::try_again(),
                         Some(Box::new(FetchPageText)),
                         palette,
                     )
                 }))
                 .child(button(
                     "open-instead",
-                    "Open in Browser",
+                    lang::links::open_in_browser(),
                     Some(Box::new(OpenSavedLink {
                         link: link.to_owned(),
                     })),
@@ -884,7 +885,7 @@ fn render_nothing(why: &Why, link: &std::path::Path, palette: &Palette) -> AnyEl
                 ))
                 .child(button(
                     "back-to-links",
-                    "Back",
+                    lang::links::back(),
                     Some(Box::new(CloseLinkDetails)),
                     palette,
                 )),

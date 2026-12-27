@@ -20,6 +20,7 @@
 mod diagrams;
 mod pictures;
 
+use russmd_core::lang;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -2024,7 +2025,7 @@ fn link_popover(link: &LinkHit, palette: &Palette, cx: &mut Context<InlineEditor
             div()
                 .id("inline-link-edit")
                 .role(Role::Button)
-                .aria_label("Edit link")
+                .aria_label(lang::inline::edit_link())
                 .px(px(9.))
                 .py(px(2.))
                 .rounded(px(6.))
@@ -2032,7 +2033,7 @@ fn link_popover(link: &LinkHit, palette: &Palette, cx: &mut Context<InlineEditor
                 .hover(|edit| edit.bg(palette.hover))
                 .active(|edit| edit.bg(palette.pressed))
                 .cursor_pointer()
-                .child("Edit")
+                .child(lang::common::edit())
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| {
@@ -3360,7 +3361,7 @@ impl Render for InlineEditor {
                     .opacity(0.)
                     .child(
                         Editor::new(&self.editor)
-                            .aria_label("Note")
+                            .aria_label(lang::common::note_label())
                             .on_paste(move |item, window, cx| {
                                 workspace
                                     .update(cx, |this, cx| this.pasted(item, window, cx))

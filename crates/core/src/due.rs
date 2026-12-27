@@ -24,7 +24,7 @@ use std::ops::Range;
 
 use jiff::civil::Date;
 
-use crate::{dates, repeat};
+use crate::{dates, lang, repeat};
 
 /// What stands before the date.
 pub const MARK: &str = "due:";
@@ -368,9 +368,9 @@ pub fn choices(today: Date) -> Vec<(String, Date)> {
         .map(|days| {
             let date = dates::add_days(today, days);
             let name = match days {
-                0 => "Today".to_owned(),
-                1 => "Tomorrow".to_owned(),
-                7 => "In a Week".to_owned(),
+                0 => lang::common::today().to_owned(),
+                1 => lang::dates::tomorrow().to_owned(),
+                7 => lang::dates::in_a_week().to_owned(),
                 _ => dates::day_name(date).to_owned(),
             };
             (name, date)
@@ -398,7 +398,7 @@ pub fn label(date: Date, today: Date) -> String {
         .unwrap_or(i32::MAX);
     match days {
         0 | -1 => dates::relative_day(date, today),
-        1 => "Tomorrow".to_owned(),
+        1 => lang::dates::tomorrow().to_owned(),
         2..=6 => dates::day_name(date).to_owned(),
         // A day gone by is given by its date: its name alone would be read as the next one.
         _ => {
@@ -433,9 +433,9 @@ impl When {
 
     pub fn label(self) -> &'static str {
         match self {
-            When::Overdue => "Overdue",
-            When::Today => "Due today",
-            When::Upcoming => "Upcoming",
+            When::Overdue => lang::dates::overdue(),
+            When::Today => lang::dates::due_today(),
+            When::Upcoming => lang::dates::upcoming(),
         }
     }
 }

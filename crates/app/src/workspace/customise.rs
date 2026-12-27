@@ -3,6 +3,7 @@
 //! description over the note list. What is
 //! kept is `core::folders`, held for the app by `crate::folders`.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -77,7 +78,7 @@ pub(super) struct FolderPanel {
 /// "folder" is.
 fn offered(typed: &str) -> Vec<Option<&'static str>> {
     let word = typed.trim().to_lowercase();
-    let plain = "folder".starts_with(&word) || "plain folder".starts_with(&word);
+    let plain = "folder".starts_with(&word) || lang::folders::plain_folder().starts_with(&word);
     plain
         .then_some(None)
         .into_iter()
@@ -218,11 +219,12 @@ impl Workspace {
             Some(open) => open.back_to,
             None => window.focused(cx),
         };
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search icons"));
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(lang::folders::search_icons()));
         let hint = if self.is_collection(&action.folder) {
-            "What this collection is for"
+            lang::folders::what_this_collection_is_for()
         } else {
-            "What this folder is for"
+            lang::folders::what_this_folder_is_for()
         };
         let description = cx.new(|cx| {
             InputState::new(window, cx)
@@ -359,7 +361,7 @@ impl Workspace {
         panel: &FolderPanel,
         palette: &Palette,
     ) -> Option<impl IntoElement + use<>> {
-        const EMPTY: &str = "An empty note";
+        const EMPTY: &str = lang::folders::an_empty_note();
         let folder = &panel.folder;
         if self.is_template(folder) || folder.starts_with(&self.links_folder) {
             return None;
@@ -375,7 +377,9 @@ impl Workspace {
             .map_or(EMPTY.to_owned(), |template| template.name.clone());
         let label = SharedString::from(name.clone());
         let choose = button_labelled("folder-template", label, None, palette)
-            .aria_label(SharedString::from(format!("New notes begin from {name}")))
+            .aria_label(SharedString::from(lang::folders::new_notes_begin_from(
+                &name,
+            )))
             .text_color(palette.fg)
             .flex()
             .items_center()
@@ -411,7 +415,7 @@ impl Workspace {
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(palette.secondary)
-                        .child("New notes begin from"),
+                        .child(lang::folders::new_notes_begin_from_label()),
                 )
                 .child(choose),
         )
@@ -542,10 +546,10 @@ impl Workspace {
             .h(px(28.))
             .mb(px(8.))
             .child(icon(Icon::Search, 14., palette.muted))
-            .child(plain_input(&panel.search, "Search icons"));
+            .child(plain_input(&panel.search, lang::folders::search_icons()));
         let description = field(palette)
             .h(px(30.))
-            .child(plain_input(&panel.description, "Description"));
+            .child(plain_input(&panel.description, lang::common::description()));
         let footer = div()
             .flex()
             .justify_end()
@@ -553,13 +557,13 @@ impl Workspace {
             .mt(px(16.))
             .child(button(
                 "folder-cancel",
-                "Cancel",
+                lang::common::cancel(),
                 Some(Box::new(CloseFolderPanel)),
                 palette,
             ))
             .child(button(
                 "folder-save",
-                "Save",
+                lang::common::save(),
                 Some(Box::new(SaveFolder)),
                 palette,
             ));
@@ -576,7 +580,7 @@ impl Workspace {
         let sheet = div()
             .id("folder-panel")
             .role(Role::Group)
-            .aria_label(format!("Customise {name}"))
+            .aria_label(lang::folders::customise(&name))
             .key_context(FOLDER_PANEL_CONTEXT)
             // From a text field, which has keys of its own.
             .on_action(|_: &Escape, window, cx| {
@@ -604,7 +608,7 @@ impl Workspace {
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.secondary)
-                    .child("Description"),
+                    .child(lang::common::description()),
             )
             .child(description)
             .children(self.render_folder_template(panel, palette))
@@ -642,7 +646,7 @@ impl Workspace {
         let grid = div()
             .id("folder-icons")
             .role(Role::Group)
-            .aria_label("Icons")
+            .aria_label(lang::folders::icons())
             .key_context(FOLDER_ICONS_CONTEXT)
             .track_focus(&panel.icons_focus)
             .h(px(ROWS * STRIDE - 2.));
@@ -653,7 +657,7 @@ impl Workspace {
                 .pt(px(24.))
                 .text_size(px(12.5))
                 .text_color(palette.muted)
-                .child("No icons match");
+                .child(lang::folders::no_icons_match());
         }
         let palette = palette.clone();
         grid.child(
@@ -734,7 +738,7 @@ fn render_colours(
     let ringed = panel.colours_focus.is_focused(window) && window.last_input_was_keyboard();
     let swatches = colours().enumerate().map(|(index, colour)| {
         let on = colour == panel.colour;
-        let label = colour.map_or("No colour", Accent::label);
+        let label = colour.map_or(lang::folders::no_colour(), Accent::label);
         div()
             .id(("folder-colour", index))
             .role(Role::RadioButton)
@@ -761,7 +765,7 @@ fn render_colours(
     div()
         .id("folder-colours")
         .role(Role::Group)
-        .aria_label("Colour")
+        .aria_label(lang::folders::colour())
         .key_context(FOLDER_COLOURS_CONTEXT)
         .track_focus(&panel.colours_focus)
         .flex()
@@ -787,7 +791,7 @@ fn icon_cell(
 ) -> impl IntoElement + use<> {
     let label = SharedString::from(match name {
         Some(name) => folder_icons::label(name),
-        None => "plain folder".to_owned(),
+        None => lang::folders::plain_folder().to_owned(),
     });
     let hover = palette.hover;
     let cell = div()

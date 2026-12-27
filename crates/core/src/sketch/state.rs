@@ -1,16 +1,17 @@
 //! State diagrams: states, the moves between them, and states with states in them.
 
+use crate::lang;
 use std::ops::Range;
 
 use super::text::{self, Edits, Statement, statements};
 use super::{Choice, Choices, Edit, Item, Part, Reading, choice};
 
 const ADDITIONS: &[Choice] = &[
-    choice("state", "State"),
-    choice("choice", "Choice"),
-    choice("fork", "Fork"),
-    choice("start", "Start"),
-    choice("end", "End"),
+    choice("state", lang::diagrams::state()),
+    choice("choice", lang::diagrams::choice()),
+    choice("fork", lang::diagrams::fork()),
+    choice("start", lang::diagrams::start()),
+    choice("end", lang::diagrams::end()),
 ];
 
 /// `[*]`, which is where a diagram or a state begins as well as where it ends.
@@ -451,7 +452,7 @@ impl Reading for States {
             return Vec::new();
         }
         vec![Choices {
-            title: "Direction",
+            title: lang::diagrams::direction(),
             chosen: self
                 .direction
                 .as_ref()
@@ -466,7 +467,7 @@ impl Reading for States {
             Some(Part::Node(id)) if self.is_mark(id) => ADDITIONS[..3].to_vec(),
             Some(Part::Node(_) | Part::Group(_)) => {
                 let mut all = ADDITIONS.to_vec();
-                all.push(choice("note", "Note"));
+                all.push(choice("note", lang::common::note_label()));
                 all
             }
             Some(_) => Vec::new(),

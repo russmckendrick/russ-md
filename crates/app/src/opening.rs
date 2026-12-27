@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use gpui_kit::{App, AppContext, Task};
 use russmd_core::address::{self, Asked};
 use russmd_core::recent::is_away;
-use russmd_core::{reading, vault};
+use russmd_core::{lang, reading, vault};
 
 use crate::capture::{self, Form};
 use crate::main_window;
@@ -73,8 +73,8 @@ pub fn answer(addresses: Vec<String>, cx: &mut App) {
             None => main_window::show_and(cx, |_, _, cx| {
                 notices::alert(
                     Level::Info,
-                    "This link cannot be opened",
-                    "It is not one that Russ.MD knows.",
+                    lang::opening::this_link_cannot_be_opened(),
+                    lang::opening::it_is_not_one_that_russ(),
                     &[],
                     cx,
                     |_, _| {},
@@ -125,8 +125,8 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
                         main_window::show_and(cx, move |_, _, cx| {
                             notices::alert(
                                 Level::Info,
-                                format!("“{name}” is not a note"),
-                                "Russ.MD opens markdown files, whose names end in .md or .markdown.",
+                                lang::opening::is_not_a_note(&name),
+                                lang::opening::russ_md_opens_markdown_files_whose(),
                                 &[],
                                 cx,
                                 |_, _| {},
@@ -153,15 +153,15 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
                                 recent::forget(&path, cx);
                             }
                             let why = if away {
-                                "The drive it is on is not connected."
+                                lang::opening::the_drive_it_is_on_is()
                             } else {
-                                "There is no file there."
+                                lang::opening::there_is_no_file_there()
                             };
                             let name = name_of(&path);
                             main_window::show_and(cx, move |_, _, cx| {
                                 notices::alert(
                                     Level::Info,
-                                    format!("“{name}” cannot be opened"),
+                                    lang::opening::cannot_be_opened(&name),
                                     why,
                                     &[],
                                     cx,

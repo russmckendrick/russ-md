@@ -7,6 +7,7 @@
 //! action from where the keyboard was before the palette opened, so a command chosen
 //! here takes exactly the path its key or its menu item takes.
 
+use russmd_core::lang;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -117,7 +118,7 @@ impl Workspace {
         let templates = template::list(&self.library, &self.templates_folder)
             .into_iter()
             .map(|template| {
-                let label = format!("New Note from Template: {}", template.name);
+                let label = lang::commands::new_note_from_template(&template.name);
                 let action = NewFromTemplate {
                     template: template.rel,
                     folder: None,
@@ -129,7 +130,7 @@ impl Workspace {
                 words: search.words.clone().into(),
             };
             (
-                SharedString::from(format!("Search: {}", search.name)),
+                SharedString::from(lang::commands::search(&search.name)),
                 action.boxed_clone(),
             )
         });
@@ -276,11 +277,15 @@ impl Workspace {
             )
         };
         let notes = Group {
-            heading: if typed.is_empty() { "Recent" } else { "Notes" },
+            heading: if typed.is_empty() {
+                lang::commands::recent()
+            } else {
+                lang::common::notes_label()
+            },
             rows: notes,
         };
         let commands = Group {
-            heading: "Commands",
+            heading: lang::commands::commands(),
             rows: commands,
         };
         let mut groups = if notes_first {
@@ -295,7 +300,7 @@ impl Workspace {
                 .iter()
                 .map(|link| (link, link.page.title.as_str()));
             groups.push(Group {
-                heading: "Links",
+                heading: lang::common::links_label(),
                 rows: rank::rank(typed, links, LINKS)
                     .into_iter()
                     .map(|(link, _)| Row {
@@ -326,7 +331,7 @@ impl Workspace {
                 .collect::<Vec<_>>()
             };
             let tags = Group {
-                heading: "Tags",
+                heading: lang::common::tags(),
                 rows: tags
                     .into_iter()
                     .map(|tag| Row {
@@ -376,8 +381,8 @@ impl Workspace {
         let mut command = Command::new(&jump.command)
             .filterable(false)
             .bordered(false)
-            .placeholder("Jump to a note or run a command")
-            .aria_label("Jump to a note or run a command")
+            .placeholder(lang::commands::jump_to_a_note_or_run())
+            .aria_label(lang::commands::jump_to_a_note_or_run())
             .max_h(px(336.))
             // The panel behind it has the colour and the corners; a background of the
             // list's own would be square and cover them.
@@ -413,7 +418,7 @@ impl Workspace {
                         .justify_center()
                         .text_size(px(13.))
                         .text_color(muted)
-                        .child("No notes or commands match")
+                        .child(lang::commands::no_notes_or_commands_match())
                 }
             });
         for (section, group) in jump.groups.iter().enumerate() {

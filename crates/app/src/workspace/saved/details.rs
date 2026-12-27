@@ -2,6 +2,7 @@
 //! editor. What is typed is saved a moment after, or when the field is left, one field at
 //! a time.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -95,7 +96,7 @@ impl TagField {
                     div()
                         .id(("remove-link-tag", at))
                         .role(Role::Button)
-                        .aria_label(format!("Remove {name}"))
+                        .aria_label(lang::links::remove(name))
                         .ml(px(3.))
                         .size(px(14.))
                         .flex()
@@ -112,7 +113,7 @@ impl TagField {
             .child(
                 div().flex_1().min_w(px(70.)).child(
                     Input::new(&self.input)
-                        .aria_label("Add a tag")
+                        .aria_label(lang::common::add_a_tag())
                         .appearance(false)
                         .bordered(false)
                         .px(px(3.))
@@ -198,7 +199,7 @@ pub(super) fn picker(
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(format!("Collection, {name}"))
+        .aria_label(lang::links::said_collection_of(&name))
         .h(px(30.))
         .px(px(9.))
         .flex()
@@ -261,17 +262,24 @@ impl Workspace {
                     .default_value(value)
             })
         };
-        let title = area(&page.title, "Title", (1, 4), true, window, cx);
-        let words = area(&page.words, "Why you kept it", (2, 10), false, window, cx);
+        let title = area(&page.title, lang::common::title(), (1, 4), true, window, cx);
+        let words = area(
+            &page.words,
+            lang::links::why_you_kept_it(),
+            (2, 10),
+            false,
+            window,
+            cx,
+        );
         let about = area(
             &page.about,
-            "None given by the page",
+            lang::links::none_given_by_the_page(),
             (1, 8),
             true,
             window,
             cx,
         );
-        let tag = cx.new(|cx| InputState::new(window, cx).placeholder("Add a tag"));
+        let tag = cx.new(|cx| InputState::new(window, cx).placeholder(lang::common::add_a_tag()));
         let subscriptions = vec![
             cx.subscribe_in(&title, window, Self::on_link_line),
             cx.subscribe_in(&about, window, Self::on_link_line),
@@ -531,7 +539,7 @@ impl Workspace {
         });
         entries.push(Entry::Separator);
         entries.push(Entry::item(
-            "New Collection",
+            lang::links::new_collection(),
             NewCollection {
                 parent: None,
                 link: Some(link.clone()),
@@ -554,7 +562,7 @@ impl Workspace {
         if !self.ask_for_link(link, address, window, cx)
             && let Some(details) = &mut self.saved.details
         {
-            details.said = Some("This address is never asked for its page".into());
+            details.said = Some(lang::links::this_address_is_never_asked_for().into());
         }
         cx.notify();
     }
@@ -564,7 +572,7 @@ impl Workspace {
         if self.is_collection(folder) {
             folder_name(folder)
         } else {
-            "Unsorted".into()
+            lang::links::unsorted().into()
         }
     }
 
@@ -605,27 +613,37 @@ impl Workspace {
                 div()
                     .flex_1()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Details"),
+                    .child(lang::links::details()),
             )
             .child(
-                header_button("copy-link-address", "Copy address", Icon::Copy, palette)
-                    .tooltip(tip::plain("Copy address"))
-                    .on_click({
-                        let address = address.clone();
-                        move |_, window, cx| {
-                            let copy = CopyLinkAddress {
-                                address: address.clone(),
-                            };
-                            window.dispatch_action(Box::new(copy), cx);
-                        }
-                    }),
+                header_button(
+                    "copy-link-address",
+                    lang::links::copy_address_label(),
+                    Icon::Copy,
+                    palette,
+                )
+                .tooltip(tip::plain(lang::links::copy_address_label()))
+                .on_click({
+                    let address = address.clone();
+                    move |_, window, cx| {
+                        let copy = CopyLinkAddress {
+                            address: address.clone(),
+                        };
+                        window.dispatch_action(Box::new(copy), cx);
+                    }
+                }),
             )
             .child(
-                header_button("close-link-details", "Close details", Icon::Close, palette)
-                    .tooltip(tip::with_key("Close details", "escape"))
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(CloseLinkDetails), cx);
-                    }),
+                header_button(
+                    "close-link-details",
+                    lang::links::close_details(),
+                    Icon::Close,
+                    palette,
+                )
+                .tooltip(tip::with_key(lang::links::close_details(), "escape"))
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(CloseLinkDetails), cx);
+                }),
             );
         let title_focused = details.title.read(cx).focus_handle(cx).is_focused(window);
         let hover = palette.field;
@@ -640,7 +658,7 @@ impl Workspace {
             .hover(move |style| style.bg(hover))
             .child(bare_area(
                 Textarea::new(&details.title)
-                    .aria_label("Title")
+                    .aria_label(lang::common::title())
                     .appearance(false)
                     .bordered(false)
                     .p_0()
@@ -692,10 +710,10 @@ impl Workspace {
                     .link_at(&link)
                     .and_then(|link| self.render_dead(link, palette)),
             )
-            .child(label("Your note", palette))
+            .child(label(lang::links::your_note(), palette))
             .child(text_field(
                 &details.words,
-                "Your note",
+                lang::links::your_note(),
                 56.,
                 palette,
                 window,
@@ -703,24 +721,24 @@ impl Workspace {
             ))
             .when(!page.highlights.is_empty(), |fields| {
                 fields
-                    .child(label("Highlights", palette))
+                    .child(label(lang::links::highlights(), palette))
                     .child(self.render_highlights(&link, &page.highlights, palette))
             })
-            .child(label("Collection", palette))
+            .child(label(lang::links::collection(), palette))
             .child(
                 picker("link-collection", collection, palette).on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(ShowLinkCollections), cx);
                 }),
             )
-            .child(label("Tags", palette))
+            .child(label(lang::common::tags(), palette))
             .child(details.tags.render(palette, window, cx))
             // A video's line says who made it, and has no room for more.
             .when(!page.is_video, |fields| {
                 fields
-                    .child(label("Description", palette))
+                    .child(label(lang::common::description(), palette))
                     .child(text_field(
                         &details.about,
-                        "Description",
+                        lang::common::description(),
                         30.,
                         palette,
                         window,
@@ -733,7 +751,7 @@ impl Workspace {
                     .text_size(px(11.))
                     .line_height(relative(1.45))
                     .text_color(palette.muted)
-                    .child(format!("Saved {}", details.day))
+                    .child(lang::links::saved(&details.day))
                     .children(details.said.clone()),
             );
         let bin = TrashNotes {
@@ -753,7 +771,7 @@ impl Workspace {
                 div()
                     .id("trash-link")
                     .role(Role::Button)
-                    .aria_label("Move to Trash")
+                    .aria_label(lang::common::move_to_trash())
                     .mr_auto()
                     .h(px(26.))
                     .px(px(11.))
@@ -763,14 +781,18 @@ impl Workspace {
                     .bg(palette.field)
                     .hover(move |style| style.bg(bin_hover))
                     .child(icon(Icon::Trash, 13., palette.fg))
-                    .tooltip(tip::plain("Move to Trash"))
+                    .tooltip(tip::plain(lang::common::move_to_trash()))
                     .on_click(move |_, window, cx| {
                         window.dispatch_action(Box::new(bin.clone()), cx);
                     }),
             )
             .child(button(
                 "fetch-link-again",
-                if asking { "Asking…" } else { "Fetch Again" },
+                if asking {
+                    lang::links::asking_dots()
+                } else {
+                    lang::links::fetch_again()
+                },
                 (!asking).then(|| Box::new(FetchLinkAgain) as Box<dyn gpui_kit::Action>),
                 palette,
             ))
@@ -779,18 +801,23 @@ impl Workspace {
                     link: link.clone(),
                     passage: None,
                 };
-                button("read-link-here", "Read", Some(Box::new(read)), palette)
+                button(
+                    "read-link-here",
+                    lang::common::read(),
+                    Some(Box::new(read)),
+                    palette,
+                )
             }))
             .child(button(
                 "open-link",
-                "Open in Browser",
+                lang::links::open_in_browser(),
                 Some(Box::new(OpenSavedLink { link })),
                 palette,
             ));
         let sheet = div()
             .id("link-details")
             .role(Role::Group)
-            .aria_label("Link details")
+            .aria_label(lang::links::link_details())
             // From a field, which has keys of its own.
             .on_action(|_: &Escape, window, cx| {
                 window.dispatch_action(Box::new(CloseLinkDetails), cx);

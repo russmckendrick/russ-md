@@ -5,6 +5,7 @@
 //! fixed order: `ctrl+alt+space`. The app shows it with the keys' own glyphs: `⌃⌥Space`.
 //! Registering it with macOS is the app's work; nothing here touches the system.
 
+use crate::lang;
 use std::fmt;
 
 /// The keys a shortcut can end in: the name used in the settings file, and how the key is
@@ -65,8 +66,8 @@ impl Refused {
     /// The reason, as the Shortcuts pane says it.
     pub fn message(self) -> &'static str {
         match self {
-            Refused::UnknownKey => "That key cannot be used in a shortcut",
-            Refused::NeedsModifier => "A shortcut needs ⌃ or ⌥, or a function key",
+            Refused::UnknownKey => lang::shortcuts::that_key_cannot_be_used_in(),
+            Refused::NeedsModifier => lang::shortcuts::a_shortcut_needs_or_or_a(),
         }
     }
 }

@@ -2,6 +2,7 @@
 //! 6.3). Source and Inline have the same one, so that a word is made bold in the same way
 //! in both. Inline pins it to the block it drew; here it is pinned to the source editor.
 
+use russmd_core::lang;
 use std::ops::Range;
 
 use gpui_kit::{
@@ -64,47 +65,62 @@ pub(super) fn bar(palette: &Palette) -> AnyElement {
     };
     inline::floating("format-bar", palette)
         .role(Role::Toolbar)
-        .aria_label("Formatting")
+        .aria_label(lang::editing::formatting())
         .flex()
         .items_center()
         .gap(px(2.))
         .p(px(3.))
         .child(
-            button("format-bold", "Bold", Box::new(ToggleBold))
+            button("format-bold", lang::common::bold(), Box::new(ToggleBold))
                 .font_weight(FontWeight::BOLD)
-                .child("B"),
+                .child(lang::editing::bold_letter()),
         )
         .child(
-            button("format-italic", "Italic", Box::new(ToggleItalic))
-                .font_family(SERIF)
-                .italic()
-                .child("I"),
+            button(
+                "format-italic",
+                lang::common::italic(),
+                Box::new(ToggleItalic),
+            )
+            .font_family(SERIF)
+            .italic()
+            .child(lang::editing::italic_letter()),
         )
         .child(
             button(
                 "format-strike",
-                "Strikethrough",
+                lang::common::strikethrough(),
                 Box::new(ToggleStrikethrough),
             )
             .line_through()
-            .child("S"),
+            .child(lang::editing::strikethrough_letter()),
         )
         .child(
-            button("format-highlight", "Highlight", Box::new(ToggleHighlight)).child(icon(
-                Icon::Highlight,
-                14.,
-                palette.fg,
-            )),
+            button(
+                "format-highlight",
+                lang::common::highlight(),
+                Box::new(ToggleHighlight),
+            )
+            .child(icon(Icon::Highlight, 14., palette.fg)),
         )
         .child(
-            button("format-code", "Code", Box::new(ToggleCode))
+            button("format-code", lang::common::code(), Box::new(ToggleCode))
                 .font_family(MONO)
                 .text_size(px(11.))
                 .child("<>"),
         )
         .child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(palette.hairline))
-        .child(button("format-link", "Link", Box::new(MakeLink)).child("Link"))
-        .child(button("format-task", "Toggle Todo", Box::new(ToggleTaskAtCaret)).child("Todo"))
+        .child(
+            button("format-link", lang::common::link(), Box::new(MakeLink))
+                .child(lang::common::link()),
+        )
+        .child(
+            button(
+                "format-task",
+                lang::common::toggle_todo(),
+                Box::new(ToggleTaskAtCaret),
+            )
+            .child(lang::common::todo()),
+        )
         .with_animation(
             "format-appear",
             Animation::new(motion::moving(100)),

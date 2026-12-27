@@ -22,7 +22,7 @@ use std::path::Path;
 
 use crate::dates::Date;
 use crate::images::{self, Added};
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// The largest image that is fetched. Anything bigger is given up on part-way.
 pub const LIMIT: u64 = 25 * 1024 * 1024;
@@ -85,20 +85,20 @@ pub fn address(typed: &str) -> Result<String> {
         detail: detail.to_owned(),
     };
     if typed.is_empty() {
-        return Err(refuse("no address was given"));
+        return Err(refuse(lang::fetching::no_address_was_given()));
     }
     if typed.contains(char::is_whitespace) {
-        return Err(refuse("an address has no spaces in it"));
+        return Err(refuse(lang::fetching::an_address_has_no_spaces_in()));
     }
     let (scheme, rest) = typed
         .split_once("://")
-        .ok_or_else(|| refuse("the address must begin http:// or https://"))?;
+        .ok_or_else(|| refuse(lang::fetching::the_address_must_begin_http_or()))?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return Err(refuse("only http and https addresses are fetched"));
+        return Err(refuse(lang::fetching::only_http_and_https_addresses_are()));
     }
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
     if host.is_empty() {
-        return Err(refuse("the address names no server"));
+        return Err(refuse(lang::fetching::the_address_names_no_server()));
     }
     Ok(typed.to_owned())
 }
@@ -111,7 +111,7 @@ pub fn add_image(root: &Path, date: Date, address: &str) -> Result<Added> {
     if images::Kind::sniff(&fetched.bytes).is_none() {
         return Err(Error::Fetch {
             address: address.trim().to_owned(),
-            detail: "what is at that address is not an image Russ.MD can show".to_owned(),
+            detail: lang::fetching::what_is_at_that_address_is().to_owned(),
         });
     }
     images::save(root, date, &fetched.name, &fetched.bytes)
@@ -176,7 +176,7 @@ pub(crate) fn get(
 pub fn image(address: &str) -> Result<Fetched> {
     Err(Error::Fetch {
         address: self::address(address)?,
-        detail: "fetching is only known on macOS".to_owned(),
+        detail: lang::fetching::fetching_is_only_known_on_macos().to_owned(),
     })
 }
 
@@ -202,7 +202,7 @@ pub(crate) fn get(
 ) -> Result<Fetched> {
     Err(Error::Fetch {
         address: address.to_owned(),
-        detail: "fetching is only known on macOS".to_owned(),
+        detail: lang::fetching::fetching_is_only_known_on_macos().to_owned(),
     })
 }
 
@@ -224,7 +224,7 @@ mod system {
     };
 
     use super::{Fetched, Limits, Reached, name_in};
-    use crate::{Error, Result};
+    use crate::{Error, Result, lang};
 
     /// What the loader's callback hands back to the thread that is waiting.
     type Outcome = std::result::Result<Answer, Failure>;
@@ -383,7 +383,8 @@ mod system {
             session,
             task,
             receiver,
-        } = begin(address, limits).ok_or_else(|| failed("the address cannot be read".into()))?;
+        } = begin(address, limits)
+            .ok_or_else(|| failed(lang::fetching::the_address_cannot_be_read().into()))?;
 
         let started = Instant::now();
         let outcome = loop {
@@ -391,7 +392,7 @@ mod system {
                 Ok(outcome) => break outcome,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    break Err(told("the fetch ended without an answer"));
+                    break Err(told(lang::fetching::the_fetch_ended_without_an_answer()));
                 }
             }
             let received = u64::try_from(task.countOfBytesReceived()).unwrap_or(0);
@@ -402,15 +403,14 @@ mod system {
             progress(received, expected);
             if received > limits.bytes || expected.is_some_and(|expected| expected > limits.bytes) {
                 task.cancel();
-                break Err(told(&format!(
-                    "it is larger than {} MB, the most that is fetched",
-                    limits.bytes / (1024 * 1024)
+                break Err(told(&lang::fetching::it_is_larger_than_mb_the(
+                    limits.bytes / (1024 * 1024),
                 )));
             }
             // The loader has its own time limits; this one is in case it never answers.
             if started.elapsed() > Duration::from_secs_f64(limits.total + 10.0) {
                 task.cancel();
-                break Err(told("the server took too long to answer"));
+                break Err(told(lang::fetching::the_server_took_too_long_to()));
             }
         };
         session.finishTasksAndInvalidate();
@@ -424,15 +424,14 @@ mod system {
         if let Some(status) = status
             && !(200..300).contains(&status)
         {
-            return Err(failed(format!("the server answered {status}")));
+            return Err(failed(lang::fetching::the_server_answered(status)));
         }
         if bytes.is_empty() {
-            return Err(failed("the server sent nothing".to_owned()));
+            return Err(failed(lang::fetching::the_server_sent_nothing().to_owned()));
         }
         if bytes.len() as u64 > limits.bytes {
-            return Err(failed(format!(
-                "it is larger than {} MB, the most that is fetched",
-                limits.bytes / (1024 * 1024)
+            return Err(failed(lang::fetching::it_is_larger_than_mb_the(
+                limits.bytes / (1024 * 1024),
             )));
         }
         let name = suggested

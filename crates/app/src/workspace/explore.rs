@@ -1,6 +1,7 @@
 //! Explore keeps the connected notes in place. Choosing one brings it and the notes it is
 //! linked to nearer and fades the others, and leaves the layout alone. The ground under the
 //! notes is in [`ground`].
+use russmd_core::lang;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -1176,7 +1177,7 @@ impl Workspace {
         let page = div()
             .id("explore")
             .role(Role::Group)
-            .aria_label("Explore")
+            .aria_label(lang::common::explore())
             .track_focus(&self.explorer.focus)
             .key_context(EXPLORE_CONTEXT)
             .relative()
@@ -1326,9 +1327,9 @@ impl Workspace {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(palette.fg)
-                            .child("No connections yet"),
+                            .child(lang::explore::no_connections_yet()),
                     )
-                    .child("Link two notes with [[a note title]]"),
+                    .child(lang::explore::link_two_notes_with_a_note()),
             )
         } else {
             page
@@ -1704,7 +1705,10 @@ impl Workspace {
             let folder = note
                 .parent()
                 .filter(|f| !f.as_os_str().is_empty())
-                .map_or_else(|| "Notes".to_string(), |f| f.display().to_string());
+                .map_or_else(
+                    || lang::common::notes_label().to_string(),
+                    |f| f.display().to_string(),
+                );
             pane = pane.child(
                 div()
                     .px(px(9.))
@@ -1733,7 +1737,7 @@ impl Workspace {
                         div()
                             .id("open-selected")
                             .role(Role::Button)
-                            .aria_label("Open Note")
+                            .aria_label(lang::common::open_note())
                             .mt(px(14.))
                             .py(px(5.))
                             .text_center()
@@ -1741,7 +1745,7 @@ impl Workspace {
                             .bg(p.field)
                             .text_color(p.fg)
                             .hover(move |style| style.bg(hover))
-                            .child("Open Note")
+                            .child(lang::common::open_note())
                             .on_click(move |_, window, cx| {
                                 window
                                     .dispatch_action(Box::new(OpenNote { note: note.clone() }), cx)
@@ -1749,8 +1753,8 @@ impl Workspace {
                     ),
             );
             for (label, indices, incoming) in [
-                ("Links here", &star.into, true),
-                ("Links to", &star.out, false),
+                (lang::common::links_here(), &star.into, true),
+                (lang::common::links_to(), &star.out, false),
             ] {
                 if indices.is_empty() {
                     continue;
@@ -1760,7 +1764,7 @@ impl Workspace {
                     .child(rows(label, indices.len(), Rows::Links(i, incoming)));
             }
             if degree(star) == 0 {
-                pane = pane.child(heading("No links yet".into()));
+                pane = pane.child(heading(lang::explore::no_links_yet().into()));
             }
         } else {
             pane = pane.child(
@@ -1769,28 +1773,25 @@ impl Workspace {
                     .text_color(p.fg)
                     .text_size(px(17.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Connections"),
+                    .child(lang::explore::connections()),
             );
             if e.worth > 0 {
-                pane = pane.child(heading("Most connected".into())).children(
-                    e.most[..e.worth].iter().take(6).map(|&i| {
+                pane = pane
+                    .child(heading(lang::explore::most_connected().into()))
+                    .children(e.most[..e.worth].iter().take(6).map(|&i| {
                         let star = &map.stars[i];
                         self.connection_row(
                             i,
-                            format!("{} incoming · {} outgoing", star.into.len(), star.out.len()),
+                            lang::explore::incoming_and_outgoing(star.into.len(), star.out.len()),
                             p,
                         )
-                    }),
-                );
+                    }));
             }
         }
         let count = map.stars.len() - e.worth - e.days;
         if count > 0 {
             let (expanded, pressed) = (e.expanded, p.pressed);
-            let without = format!(
-                "{count} {} without links",
-                if count == 1 { "note" } else { "notes" }
-            );
+            let without = lang::explore::without_links(count);
             pane = pane.child(
                 div()
                     .id("unlinked")
@@ -1874,7 +1875,7 @@ impl Workspace {
                 div()
                     .px(px(7.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Explore"),
+                    .child(lang::common::explore()),
             );
         }
         let compact = width < 620.;
@@ -1884,14 +1885,14 @@ impl Workspace {
         let clear = match (middle, trail.last().cloned()) {
             (Some(_), _) => Some(button(
                 CLEAR,
-                "Clear Selection",
+                lang::explore::clear_selection(),
                 ExploreEveryNote,
                 26.,
                 palette,
             )),
             (None, Some(note)) => Some(button(
                 CLEAR,
-                "Back to the Note",
+                lang::explore::back_to_the_note(),
                 ExploreNote { note },
                 26.,
                 palette,
@@ -1919,19 +1920,16 @@ impl Workspace {
     /// How much is on the map, or in the folder that is picked out on it.
     fn explore_count(&self) -> String {
         let map = &self.explorer.map;
-        let counted = |count: usize, one: &str, many: &str| {
-            format!("{count} {}", if count == 1 { one } else { many })
-        };
         match self.explorer.only.as_deref() {
             _ if map.stars.is_empty() => String::new(),
             Some(only) => {
                 let count = map.stars.iter().filter(|star| star.group == only).count();
-                format!("{} in {}", counted(count, "note", "notes"), only.display())
+                lang::common::notes_in_folders(only.display(), lang::common::notes(count))
             }
             None => format!(
                 "{}, {}",
-                counted(map.stars.len(), "note", "notes"),
-                counted(map.links.len(), "link", "links")
+                lang::common::notes(map.stars.len()),
+                lang::common::links(map.links.len())
             ),
         }
     }
@@ -1968,14 +1966,14 @@ impl Workspace {
             .text_color(palette.fg)
             .child(control(
                 "explore-out",
-                "Zoom out",
+                lang::explore::zoom_out(),
                 "−".into(),
                 Box::new(ExploreZoomOut),
             ))
             .child(
                 control(
                     "explore-whole",
-                    "Show the whole map",
+                    lang::explore::show_the_whole_map(),
                     format!("{:.0}%", self.explorer.wanted.zoom * 100.).into(),
                     Box::new(ExploreWholeMap),
                 )
@@ -1985,7 +1983,7 @@ impl Workspace {
             )
             .child(control(
                 "explore-in",
-                "Zoom in",
+                lang::explore::zoom_in(),
                 "+".into(),
                 Box::new(ExploreZoomIn),
             ))
@@ -2006,9 +2004,9 @@ impl Workspace {
         if map.stars.is_empty() {
             return foot.child(
                 if self.indexed && !self.explorer.stale && self.library.notes.is_empty() {
-                    "There are no notes to explore yet"
+                    lang::explore::there_are_no_notes_to_explore()
                 } else {
-                    "Reading the notes…"
+                    lang::common::reading_the_notes()
                 },
             );
         }

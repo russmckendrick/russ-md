@@ -1,5 +1,6 @@
 //! Flowcharts: boxes, the lines between them, and subgraphs.
 
+use crate::lang;
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -25,41 +26,41 @@ const BRACKETS: &[(&str, &str, &str)] = &[
 ];
 
 const SHAPES: &[Choice] = &[
-    choice("box", "Box"),
-    choice("rounded", "Rounded"),
-    choice("stadium", "Pill"),
-    choice("decision", "Decision"),
-    choice("circle", "Circle"),
-    choice("double", "Double circle"),
-    choice("hexagon", "Hexagon"),
-    choice("cylinder", "Database"),
-    choice("subroutine", "Subroutine"),
-    choice("lean-right", "Input"),
-    choice("lean-left", "Output"),
-    choice("trapezoid", "Trapezoid"),
-    choice("inverted", "Funnel"),
-    choice("flag", "Flag"),
+    choice("box", lang::diagrams::square()),
+    choice("rounded", lang::diagrams::rounded()),
+    choice("stadium", lang::diagrams::pill()),
+    choice("decision", lang::diagrams::decision()),
+    choice("circle", lang::diagrams::circle()),
+    choice("double", lang::diagrams::double_circle()),
+    choice("hexagon", lang::diagrams::hexagon()),
+    choice("cylinder", lang::diagrams::database()),
+    choice("subroutine", lang::diagrams::subroutine()),
+    choice("lean-right", lang::diagrams::input()),
+    choice("lean-left", lang::diagrams::output()),
+    choice("trapezoid", lang::diagrams::trapezoid()),
+    choice("inverted", lang::diagrams::funnel()),
+    choice("flag", lang::diagrams::flag()),
 ];
 
 const LINES: &[Choice] = &[
-    choice("arrow", "Arrow"),
-    choice("line", "Line"),
-    choice("dotted-arrow", "Dotted arrow"),
-    choice("dotted-line", "Dotted line"),
-    choice("thick-arrow", "Thick arrow"),
-    choice("thick-line", "Thick line"),
-    choice("both", "Both ways"),
-    choice("circle-end", "Circle end"),
-    choice("cross-end", "Cross end"),
+    choice("arrow", lang::diagrams::arrow()),
+    choice("line", lang::diagrams::line()),
+    choice("dotted-arrow", lang::diagrams::dotted_arrow()),
+    choice("dotted-line", lang::diagrams::dotted_line()),
+    choice("thick-arrow", lang::diagrams::thick_arrow()),
+    choice("thick-line", lang::diagrams::thick_line()),
+    choice("both", lang::diagrams::both_ways()),
+    choice("circle-end", lang::diagrams::circle_end()),
+    choice("cross-end", lang::diagrams::cross_end()),
 ];
 
 const ADDITIONS: &[Choice] = &[
-    choice("box", "Box"),
-    choice("rounded", "Rounded"),
-    choice("stadium", "Pill"),
-    choice("decision", "Decision"),
-    choice("circle", "Circle"),
-    choice("cylinder", "Database"),
+    choice("box", lang::diagrams::square()),
+    choice("rounded", lang::diagrams::rounded()),
+    choice("stadium", lang::diagrams::pill()),
+    choice("decision", lang::diagrams::decision()),
+    choice("circle", lang::diagrams::circle()),
+    choice("cylinder", lang::diagrams::database()),
 ];
 
 /// How the stroke of a line is drawn.
@@ -623,7 +624,7 @@ impl Reading for Flow {
                 let header = &self.text[self.statements[0].at.clone()];
                 let written = header.split_whitespace().nth(1).unwrap_or("TB");
                 vec![Choices {
-                    title: "Direction",
+                    title: lang::diagrams::direction(),
                     chosen: text::direction_key(written),
                     options: text::DIRECTIONS,
                 }]
@@ -632,7 +633,7 @@ impl Reading for Flow {
                 .defined(id)
                 .filter(|(_, mention)| !mention.data)
                 .map(|(_, mention)| Choices {
-                    title: "Shape",
+                    title: lang::diagrams::shape(),
                     chosen: Some(mention.shape.as_ref().map_or("box", |(_, key, _)| key)),
                     options: SHAPES,
                 })
@@ -642,7 +643,7 @@ impl Reading for Flow {
                 .edges
                 .get(*ix)
                 .map(|edge| Choices {
-                    title: "Line",
+                    title: lang::diagrams::line(),
                     chosen: self.line_of(*edge).arrow.key(),
                     options: LINES,
                 })

@@ -37,7 +37,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result, cloud, library, trash, vault};
+use crate::{Error, Result, cloud, lang, library, trash, vault};
 
 /// The folder the entries are kept in, inside the folder the app keeps its state in.
 pub const FOLDER: &str = "Trash";
@@ -158,14 +158,14 @@ impl Trash {
     ) -> Result<Discarded> {
         let path = vault::resolve(root, rel)?;
         if rel.as_os_str().is_empty() {
-            return Err(refuse(&path, "it is the notes folder itself"));
+            return Err(refuse(&path, lang::trash::it_is_the_notes_folder_itself()));
         }
-        let metadata =
-            fs::symlink_metadata(&path).map_err(|error| Error::io("delete", &path, error))?;
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|error| Error::io(lang::doing::to_delete(), &path, error))?;
         let folder = metadata.is_dir();
         let note = metadata.is_file() && library::is_note_name(&rel.to_string_lossy());
         if !folder && !note {
-            return Err(refuse(&path, "it is not a note or a folder"));
+            return Err(refuse(&path, lang::trash::it_is_not_a_note_or()));
         }
         fetch(&path)?;
         // A folder takes its own contents only; the images a note shows are named apart.
@@ -220,7 +220,7 @@ impl Trash {
             }
             Err(error) => {
                 let _ = fs::remove_dir_all(&entry);
-                return Err(Error::io("move to the Trash", &path, error));
+                return Err(Error::io(lang::doing::to_move_to_the_trash(), &path, error));
             }
         }
 
@@ -229,7 +229,7 @@ impl Trash {
             let from = root.join(image);
             let moved = fetch(&from).and_then(|()| {
                 shift(&from, &files.join(image))
-                    .map_err(|error| Error::io("move to the Trash", &from, error))
+                    .map_err(|error| Error::io(lang::doing::to_move_to_the_trash(), &from, error))
             });
             if let Err(error) = moved {
                 record.images.retain(|kept| kept != image);
@@ -259,7 +259,7 @@ impl Trash {
             Ok(listing) => listing,
             Err(error) if error.kind() == ErrorKind::NotFound => return (entries, problems),
             Err(error) => {
-                problems.push(Error::io("list", &self.dir, error));
+                problems.push(Error::io(lang::doing::to_list(), &self.dir, error));
                 return (entries, problems);
             }
         };
@@ -323,16 +323,16 @@ impl Trash {
         let dir = self.entry_dir(id)?;
         let record = read_record(&dir)?.ok_or_else(|| {
             Error::io(
-                "put back",
+                lang::doing::to_put_back(),
                 &dir,
-                io::Error::new(ErrorKind::NotFound, "it is no longer in the Trash"),
+                io::Error::new(ErrorKind::NotFound, lang::trash::it_is_no_longer_in_the()),
             )
         })?;
         vault::resolve(root, &record.item)?;
         let files = dir.join(FILES);
         let from = files.join(&record.item);
         let to = free_place(root, &record.item, record.folder)?;
-        shift(&from, &to).map_err(|error| Error::io("put back", &from, error))?;
+        shift(&from, &to).map_err(|error| Error::io(lang::doing::to_put_back(), &from, error))?;
         crate::history::untrashed(&dir, &record.item, &to);
         let rel = to.strip_prefix(root).unwrap_or(&to).to_path_buf();
 
@@ -346,7 +346,8 @@ impl Trash {
                 continue;
             }
             let moved = free_place(root, image, false).and_then(|to| {
-                shift(&from, &to).map_err(|error| Error::io("put back", &from, error))
+                shift(&from, &to)
+                    .map_err(|error| Error::io(lang::doing::to_put_back(), &from, error))
             });
             if let Err(error) = moved {
                 problems.push(error);
@@ -356,7 +357,11 @@ impl Trash {
         // back stays, and is taken when the Trash is emptied.
         let record_file = dir.join(RECORD);
         if let Err(error) = fs::remove_file(&record_file) {
-            problems.push(Error::io("tidy the Trash", &record_file, error));
+            problems.push(Error::io(
+                lang::doing::to_tidy_the_trash(),
+                &record_file,
+                error,
+            ));
         }
         prune(&dir);
         Ok(PutBack { rel, problems })
@@ -365,7 +370,7 @@ impl Trash {
     /// Deletes the entry `id` for good.
     pub fn delete(&self, id: &str) -> Result<()> {
         let dir = self.entry_dir(id)?;
-        fs::remove_dir_all(&dir).map_err(|error| Error::io("delete", &dir, error))
+        fs::remove_dir_all(&dir).map_err(|error| Error::io(lang::doing::to_delete(), &dir, error))
     }
 
     /// Deletes for good everything in the Trash from the notes folder `root`, and what
@@ -376,7 +381,7 @@ impl Trash {
             Ok(listing) => listing,
             Err(error) if error.kind() == ErrorKind::NotFound => return problems,
             Err(error) => {
-                problems.push(Error::io("list", &self.dir, error));
+                problems.push(Error::io(lang::doing::to_list(), &self.dir, error));
                 return problems;
             }
         };
@@ -394,7 +399,7 @@ impl Trash {
                 Err(_) => false,
             };
             if ours && let Err(error) = fs::remove_dir_all(&dir) {
-                problems.push(Error::io("delete", &dir, error));
+                problems.push(Error::io(lang::doing::to_delete(), &dir, error));
             }
         }
         problems
@@ -402,7 +407,8 @@ impl Trash {
 
     /// Makes the folder for a new entry, named for `now`.
     fn new_entry(&self, now: SystemTime) -> Result<PathBuf> {
-        fs::create_dir_all(&self.dir).map_err(|error| Error::io("create", &self.dir, error))?;
+        fs::create_dir_all(&self.dir)
+            .map_err(|error| Error::io(lang::doing::to_create(), &self.dir, error))?;
         let since = now.duration_since(UNIX_EPOCH).unwrap_or_default();
         let stamp = format!("{}-{:03}", since.as_secs(), since.subsec_millis());
         let mut number = 1u32;
@@ -416,11 +422,12 @@ impl Trash {
             match fs::create_dir(&dir) {
                 Ok(()) => {
                     let files = dir.join(FILES);
-                    fs::create_dir(&files).map_err(|error| Error::io("create", &files, error))?;
+                    fs::create_dir(&files)
+                        .map_err(|error| Error::io(lang::doing::to_create(), &files, error))?;
                     return Ok(dir);
                 }
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => number += 1,
-                Err(error) => return Err(Error::io("create", &dir, error)),
+                Err(error) => return Err(Error::io(lang::doing::to_create(), &dir, error)),
             }
         }
     }
@@ -429,7 +436,7 @@ impl Trash {
     fn entry_dir(&self, id: &str) -> Result<PathBuf> {
         let dir = self.dir.join(id);
         if !is_id(id) {
-            return Err(refuse(&dir, "it is not something in the Trash"));
+            return Err(refuse(&dir, lang::trash::it_is_not_something_in_the()));
         }
         Ok(dir)
     }
@@ -446,7 +453,7 @@ fn is_id(id: &str) -> bool {
 
 fn refuse(path: &Path, reason: &str) -> Error {
     Error::io(
-        "delete",
+        lang::doing::to_delete(),
         path,
         io::Error::new(ErrorKind::InvalidInput, reason),
     )
@@ -468,7 +475,7 @@ fn stem(name: &str) -> String {
 fn write_record(entry: &Path, record: &Record) -> Result<()> {
     let path = entry.join(RECORD);
     let text = serde_json::to_string_pretty(record).map_err(|error| Error::Format {
-        what: "the Trash's record",
+        what: lang::trash::the_trashs_record(),
         path: path.clone(),
         detail: error.to_string(),
     })?;
@@ -481,12 +488,12 @@ fn read_record(entry: &Path) -> Result<Option<Record>> {
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(Error::io("read", &path, error)),
+        Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
     };
     serde_json::from_str(&text)
         .map(Some)
         .map_err(|error| Error::Format {
-            what: "the Trash's record",
+            what: lang::trash::the_trashs_record(),
             path,
             detail: error.to_string(),
         })
@@ -504,17 +511,19 @@ fn shift(from: &Path, to: &Path) -> io::Result<()> {
 /// Fetches the file at `path`, or every file in the folder at `path`, that a sync client
 /// has not downloaded yet, by reading it through (the plan, section 3.6).
 fn fetch(path: &Path) -> Result<()> {
-    let metadata = fs::symlink_metadata(path).map_err(|error| Error::io("read", path, error))?;
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| Error::io(lang::doing::to_read(), path, error))?;
     if metadata.is_dir() {
-        let listing = fs::read_dir(path).map_err(|error| Error::io("list", path, error))?;
+        let listing =
+            fs::read_dir(path).map_err(|error| Error::io(lang::doing::to_list(), path, error))?;
         for item in listing {
-            let item = item.map_err(|error| Error::io("list", path, error))?;
+            let item = item.map_err(|error| Error::io(lang::doing::to_list(), path, error))?;
             fetch(&item.path())?;
         }
     } else if metadata.is_file() && cloud::is_dataless(&metadata) {
         File::open(path)
             .and_then(|mut file| io::copy(&mut file, &mut io::sink()))
-            .map_err(|error| Error::io("download", path, error))?;
+            .map_err(|error| Error::io(lang::doing::to_download(), path, error))?;
     }
     Ok(())
 }
@@ -541,7 +550,8 @@ fn count_notes(path: &Path) -> usize {
 fn free_place(root: &Path, rel: &Path, folder: bool) -> Result<PathBuf> {
     let path = vault::resolve(root, rel)?;
     let parent = path.parent().unwrap_or(root).to_path_buf();
-    fs::create_dir_all(&parent).map_err(|error| Error::io("create", &parent, error))?;
+    fs::create_dir_all(&parent)
+        .map_err(|error| Error::io(lang::doing::to_create(), &parent, error))?;
     let name = rel
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())

@@ -9,6 +9,7 @@
 //! A change to a client is never made at a click. Connect and Disconnect work the change
 //! out and show it; it is made when the user confirms it.
 
+use russmd_core::lang;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -245,7 +246,7 @@ pub fn propose(client: Client, connect: bool, cx: &mut App) {
     let Some(server) = state.server.clone() else {
         state.said = Some(problem(
             client,
-            "The server, russmd-mcp, is not beside the app".to_owned(),
+            lang::assistants::the_server_russmd_mcp_is_not().to_owned(),
         ));
         return;
     };
@@ -266,7 +267,7 @@ pub fn propose(client: Client, connect: bool, cx: &mut App) {
                 .map_err(|problem| problem.to_string()),
             Client::ClaudeCode => {
                 let Some(program) = places.claude_code_program.clone() else {
-                    return Err("The claude command was not found".to_owned());
+                    return Err(lang::assistants::the_claude_command_was_not_found().to_owned());
                 };
                 // Claude Code refuses to add a server it already has, and to remove one
                 // it has not, so what is run follows what its file says now.
@@ -302,7 +303,7 @@ pub fn propose(client: Client, connect: bool, cx: &mut App) {
                     state.said = Some(Said {
                         client: Some(client),
                         problem: false,
-                        text: "It is not connected, so there is nothing to take out".into(),
+                        text: lang::assistants::it_is_not_connected_so_there().into(),
                         settled: false,
                     });
                 }
@@ -375,21 +376,18 @@ pub fn cancel(cx: &mut App) {
 fn done(client: Client, connect: bool, backup: Option<&Path>) -> String {
     let mut said = match (client, connect) {
         (Client::ClaudeDesktop, true) => {
-            "Connected. Quit Claude Desktop and open it again for it to take effect.".to_owned()
+            lang::assistants::connected_quit_claude_desktop_and_open().to_owned()
         }
         (Client::ClaudeDesktop, false) => {
-            "Disconnected. Quit Claude Desktop and open it again for it to take effect.".to_owned()
+            lang::assistants::disconnected_quit_claude_desktop_and_open().to_owned()
         }
         (Client::ClaudeCode, true) => {
-            "Connected. Claude Code has it from its next session.".to_owned()
+            lang::assistants::connected_claude_code_has_it_from().to_owned()
         }
-        (Client::ClaudeCode, false) => "Disconnected.".to_owned(),
+        (Client::ClaudeCode, false) => lang::assistants::disconnected().to_owned(),
     };
     if let Some(backup) = backup {
-        said.push_str(&format!(
-            " The file as it was is kept at {}",
-            backup.display()
-        ));
+        said.push_str(&lang::assistants::the_file_as_it_was_is(backup.display()));
     }
     said
 }
@@ -416,7 +414,7 @@ pub fn copy_snippet(cx: &mut App) {
     cx.global_mut::<AiAccess>().said = Some(Said {
         client: None,
         problem: false,
-        text: "Copied".into(),
+        text: lang::common::copied().into(),
         settled: false,
     });
 }

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use pulldown_cmark::{Event, Parser, Tag};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result, links, passage};
+use crate::{Error, Result, lang, links, passage};
 
 const FILE_NAME: &str = "folds.json";
 
@@ -195,10 +195,10 @@ impl Folds {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Folds::default()),
-            Err(error) => return Err(Error::io("read", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_read(), &path, error)),
         };
         serde_json::from_str(&text).map_err(|error| Error::Format {
-            what: "the folded headings file",
+            what: lang::problems::the_folded_headings_file(),
             path,
             detail: error.to_string(),
         })
@@ -206,10 +206,10 @@ impl Folds {
 
     /// Writes them into `dir`, creating the folder if it is not there.
     pub fn save(&self, dir: &Path) -> Result<()> {
-        fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
         let path = Folds::file(dir);
         let mut text = serde_json::to_string(self).map_err(|error| Error::Format {
-            what: "the folded headings",
+            what: lang::problems::the_folded_headings(),
             path: path.clone(),
             detail: error.to_string(),
         })?;

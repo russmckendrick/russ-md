@@ -41,7 +41,7 @@ use russmd_core::settings::{
     Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN, SidebarRow,
 };
 use russmd_core::theme::Status;
-use russmd_core::{Result, article, library, reach};
+use russmd_core::{Result, article, lang, library, reach};
 
 use self::adding::Adding;
 pub use self::adding::{Asks, LinkBox, Shelf, Start, WIDTH as BOX_WIDTH, copied_address};
@@ -72,7 +72,7 @@ use crate::document::InFlight;
 use crate::keeping::Kept;
 use crate::menus::{self, Entry};
 use crate::session::Session;
-use crate::settings_window::{button, counted};
+use crate::settings_window::button;
 use crate::theme::{Palette, SANS};
 use crate::tip;
 use crate::versions;
@@ -273,11 +273,11 @@ impl Saved {
 /// What the header, the list's name and a menu call a place.
 pub(super) fn place_name(place: &Place) -> SharedString {
     match place {
-        Place::All => "Links".into(),
-        Place::Unsorted => "Unsorted".into(),
+        Place::All => lang::common::links_label().into(),
+        Place::Unsorted => lang::links::unsorted().into(),
         Place::Collection(folder) => folder_name(folder),
         Place::Tag(key) => format!("#{key}").into(),
-        Place::Dead => "Dead links".into(),
+        Place::Dead => lang::links::dead_links().into(),
     }
 }
 
@@ -317,8 +317,8 @@ impl CardSize {
 /// The two directions of an order, as the menu names them, the usual one first.
 fn directions(by: SortBy) -> [&'static str; 2] {
     match by {
-        SortBy::Saved => ["Newest First", "Oldest First"],
-        SortBy::Title | SortBy::Site => ["A to Z", "Z to A"],
+        SortBy::Saved => [lang::common::newest_first(), lang::common::oldest_first()],
+        SortBy::Title | SortBy::Site => [lang::common::a_to_z(), lang::common::z_to_a()],
     }
 }
 
@@ -348,7 +348,7 @@ fn collection_entries(
     }
     let mut folders = Vec::new();
     list(collections, 0, &mut folders);
-    [("Unsorted".to_owned(), top.to_path_buf())]
+    [(lang::links::unsorted().to_owned(), top.to_path_buf())]
         .into_iter()
         .chain(folders.into_iter().map(|(folder, depth)| {
             (
@@ -945,7 +945,8 @@ impl Workspace {
             });
             return;
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search links"));
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(lang::links::search_links()));
         input.update(cx, |input, cx| input.focus(window, cx));
         let subscription = cx.subscribe_in(
             &input,
@@ -1004,16 +1005,16 @@ impl Workspace {
         );
         entries.push(Entry::Separator);
         entries.push(Entry::item(
-            "New Collection",
+            lang::links::new_collection(),
             NewCollection {
                 parent: None,
                 link: None,
             },
         ));
         entries.push(if self.saved.is_checking() {
-            Entry::item("Stop Checking Links", StopCheckingLinks)
+            Entry::item(lang::links::stop_checking_links(), StopCheckingLinks)
         } else {
-            Entry::item("Check for Dead Links", CheckLinks)
+            Entry::item(lang::common::check_for_dead_links(), CheckLinks)
         });
         let (left, top) = self.frame(window, cx).list_header();
         menus::show(entries, point(px(left + 12.), px(top + 42.)), window, cx);
@@ -1139,7 +1140,7 @@ impl Workspace {
         });
         places.push(Entry::Separator);
         places.push(Entry::item(
-            "New Collection",
+            lang::links::new_collection(),
             NewCollection {
                 parent: None,
                 link: Some(link.rel.clone()),
@@ -1147,12 +1148,12 @@ impl Workspace {
         ));
         let link_at = || link.rel.clone();
         let mut entries = vec![Entry::item(
-            "Open in Browser",
+            lang::links::open_in_browser(),
             OpenSavedLink { link: link_at() },
         )];
         if can_be_read(link) {
             entries.push(Entry::item(
-                "Read",
+                lang::common::read(),
                 ReadSavedLink {
                     link: link_at(),
                     passage: None,
@@ -1160,9 +1161,12 @@ impl Workspace {
             ));
         }
         if !link.cloud {
-            entries.push(Entry::item("Details", ShowLinkDetails { link: link_at() }));
             entries.push(Entry::item(
-                "Copy Address",
+                lang::links::details(),
+                ShowLinkDetails { link: link_at() },
+            ));
+            entries.push(Entry::item(
+                lang::links::copy_address(),
                 CopyLinkAddress {
                     address: link.page.address.clone().into(),
                 },
@@ -1171,22 +1175,22 @@ impl Workspace {
         let may_check = !link.cloud && reach::may_be_checked(&link.page.address);
         if may_check && !self.saved.is_checking() {
             entries.push(Entry::item(
-                "Check Whether It Is Dead",
+                lang::links::check_whether_it_is_dead(),
                 CheckLink { link: link_at() },
             ));
         }
         entries.extend([
             Entry::Separator,
-            Entry::submenu("Move To", places),
+            Entry::submenu(lang::common::move_to(), places),
             Entry::item(
-                "Show in Finder",
+                lang::common::show_in_finder(),
                 RevealInFinder {
                     path: link.path.clone(),
                 },
             ),
             Entry::Separator,
             Entry::item(
-                "Move to Trash",
+                lang::common::move_to_trash(),
                 TrashNotes {
                     notes: vec![link_at()],
                 },
@@ -1198,16 +1202,20 @@ impl Workspace {
     fn collection_menu(&self, folder: &Path) -> Vec<Entry> {
         let folder = folder.to_path_buf();
         let links = Path::new(&self.links_folder);
-        let move_to = move_to(&folder, ("Links", links), &self.library.collections);
+        let move_to = move_to(
+            &folder,
+            (lang::common::links_label(), links),
+            &self.library.collections,
+        );
         let mut entries = vec![
             Entry::item(
-                "Add a Link…",
+                lang::common::add_a_link(),
                 AddLinkTo {
                     folder: folder.clone(),
                 },
             ),
             Entry::item(
-                "New Collection",
+                lang::links::new_collection(),
                 NewCollection {
                     parent: Some(folder.clone()),
                     link: None,
@@ -1215,13 +1223,13 @@ impl Workspace {
             ),
             Entry::Separator,
             Entry::item(
-                "Rename",
+                lang::common::rename(),
                 RenameFolder {
                     folder: folder.clone(),
                 },
             ),
             Entry::item(
-                "Customise Collection…",
+                lang::links::customise_collection(),
                 CustomiseFolder {
                     folder: folder.clone(),
                 },
@@ -1230,13 +1238,13 @@ impl Workspace {
         entries.extend(move_to);
         entries.extend([
             Entry::item(
-                "Show in Finder",
+                lang::common::show_in_finder(),
                 RevealInFinder {
                     path: self.root.join(&folder),
                 },
             ),
             Entry::Separator,
-            Entry::item("Move to Trash", TrashFolder { folder }),
+            Entry::item(lang::common::move_to_trash(), TrashFolder { folder }),
         ]);
         entries
     }
@@ -1270,7 +1278,7 @@ impl Workspace {
         let closed = crate::layout::get(cx).folders_closed;
         let hover = palette.selection;
         let heading = section_heading(
-            "Collections",
+            lang::common::collections(),
             closed,
             Box::new(ToggleFoldersSection),
             palette,
@@ -1280,7 +1288,7 @@ impl Workspace {
             div()
                 .id("new-collection")
                 .role(Role::Button)
-                .aria_label("New collection")
+                .aria_label(lang::links::new_collection_label())
                 .ml_auto()
                 .size(px(18.))
                 .flex()
@@ -1291,7 +1299,7 @@ impl Workspace {
                 .group_hover("collections", |button| button.opacity(1.))
                 .hover(move |style| style.bg(hover))
                 .child(icon(Icon::Plus, 12., palette.secondary))
-                .tooltip(tip::plain("New collection"))
+                .tooltip(tip::plain(lang::links::new_collection_label()))
                 .on_click(|_, window, cx| {
                     cx.stop_propagation();
                     let new = NewCollection {
@@ -1322,7 +1330,7 @@ impl Workspace {
             nav_row(
                 "unsorted-row",
                 (Icon::Inbox, palette.row_icon(selected)),
-                "Unsorted",
+                lang::links::unsorted(),
                 Some(self.unsorted()).filter(|count| *count > 0),
                 selected,
                 Box::new(ShowCollection {
@@ -1342,7 +1350,7 @@ impl Workspace {
                 nav_row(
                     "dead-links-row",
                     (Icon::Warning, palette.row_icon(on)),
-                    "Dead links",
+                    lang::links::dead_links(),
                     Some(dead),
                     on,
                     Box::new(ShowCollection { place: Place::Dead }),
@@ -1390,7 +1398,7 @@ impl Workspace {
             div()
                 .id(("collection-chevron", id))
                 .role(Role::Button)
-                .aria_label(format!("Collections in {}", folder.name))
+                .aria_label(lang::links::collections_in(&folder.name))
                 .aria_expanded(open)
                 .absolute()
                 .left(px(left - 18.))
@@ -1429,7 +1437,7 @@ impl Workspace {
         div()
             .id(("collection", id))
             .role(Role::Button)
-            .aria_label(format!("{}, collection", folder.name))
+            .aria_label(lang::links::said_collection(&folder.name))
             .when_some(description, |row, description| {
                 row.aria_description(description.clone())
                     .tooltip(tip::words(description))
@@ -1576,7 +1584,7 @@ impl Workspace {
         div()
             .id("links")
             .role(Role::Group)
-            .aria_label("Links")
+            .aria_label(lang::common::links_label())
             .track_focus(&self.saved.focus)
             .key_context(context)
             .flex_1()
@@ -1608,18 +1616,18 @@ impl Workspace {
             _ if !self.scanned => String::new(),
             0 if self.library.links.is_empty() => String::new(),
             many => match self.saved.tag_notes.len() {
-                0 => counted(many, "link", "links"),
+                0 => lang::common::links(many),
                 notes => format!(
                     "{}, {}",
-                    counted(many, "link", "links"),
-                    counted(notes, "note", "notes")
+                    lang::common::links(many),
+                    lang::common::notes(notes)
                 ),
             },
         };
         let place = div()
             .id("links-place")
             .role(Role::Button)
-            .aria_label(format!("{name}, sort links"))
+            .aria_label(lang::links::said_sort_links(&name))
             .min_w_0()
             .h(px(28.))
             .px(px(8.))
@@ -1632,18 +1640,27 @@ impl Workspace {
             .hover(move |style| style.bg(hover))
             .child(div().min_w_0().truncate().child(name))
             .child(icon(Icon::ChevronDown, 10., palette.muted))
-            .tooltip(tip::plain("Sort links"))
+            .tooltip(tip::plain(lang::links::sort_links()))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowLinkSortMenu), cx));
         let search = match &self.saved.search {
             Some(search) => render_search(search, palette, window, cx),
-            None => header_button("search-links", "Search links", Icon::Search, palette)
-                .tooltip(tip::keyed_in("Search links", SearchLinks, LINKS_CONTEXT))
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(SearchLinks), cx))
-                .into_any_element(),
+            None => header_button(
+                "search-links",
+                lang::links::search_links(),
+                Icon::Search,
+                palette,
+            )
+            .tooltip(tip::keyed_in(
+                lang::links::search_links(),
+                SearchLinks,
+                LINKS_CONTEXT,
+            ))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(SearchLinks), cx))
+            .into_any_element(),
         };
         let views = [
-            ("links-as-cards", "Cards", Icon::Grid, false),
-            ("links-as-list", "List", Icon::Rows, true),
+            ("links-as-cards", lang::common::cards(), Icon::Grid, false),
+            ("links-as-list", lang::common::list(), Icon::Rows, true),
         ]
         .map(|(id, label, glyph, on)| {
             view_choice(
@@ -1675,7 +1692,8 @@ impl Workspace {
             .children(
                 (!as_list && width >= 440. && !self.saved.shown.is_empty()).then(|| {
                     div().flex_none().w(px(96.)).ml(px(8.)).mr(px(4.)).child(
-                        Slider::new(&self.saved.slider).accessibility_label("Size of the cards"),
+                        Slider::new(&self.saved.slider)
+                            .accessibility_label(lang::links::size_of_the_cards()),
                     )
                 }),
             )
@@ -1690,9 +1708,18 @@ impl Workspace {
                     .children(views),
             )
             .child(
-                header_button("add-link", "Add a link", Icon::Plus, palette)
-                    .tooltip(tip::keyed_in("Add a link", AddLink, LINKS_CONTEXT))
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(AddLink), cx)),
+                header_button(
+                    "add-link",
+                    lang::common::add_a_link_label(),
+                    Icon::Plus,
+                    palette,
+                )
+                .tooltip(tip::keyed_in(
+                    lang::common::add_a_link_label(),
+                    AddLink,
+                    LINKS_CONTEXT,
+                ))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(AddLink), cx)),
             )
     }
 
@@ -1711,7 +1738,7 @@ impl Workspace {
         };
         let mut top = row().child(self.pill(
             "links-all".into(),
-            "All".into(),
+            lang::common::all().into(),
             Place::All,
             place == Place::All,
             None,
@@ -1725,7 +1752,7 @@ impl Workspace {
             .child(
                 self.pill(
                     "links-unsorted".into(),
-                    "Unsorted".into(),
+                    lang::links::unsorted().into(),
                     Place::Unsorted,
                     place == Place::Unsorted,
                     Some(palette.muted),
@@ -1735,22 +1762,27 @@ impl Workspace {
                 .accepts_collections(unsorted, palette),
             )
             .child(
-                header_button("add-collection", "New collection", Icon::Plus, palette)
-                    .h(px(26.))
-                    .tooltip(tip::plain("New collection"))
-                    .on_click(|_, window, cx| {
-                        let new = NewCollection {
-                            parent: None,
-                            link: None,
-                        };
-                        window.dispatch_action(Box::new(new), cx);
-                    }),
+                header_button(
+                    "add-collection",
+                    lang::links::new_collection_label(),
+                    Icon::Plus,
+                    palette,
+                )
+                .h(px(26.))
+                .tooltip(tip::plain(lang::links::new_collection_label()))
+                .on_click(|_, window, cx| {
+                    let new = NewCollection {
+                        parent: None,
+                        link: None,
+                    };
+                    window.dispatch_action(Box::new(new), cx);
+                }),
             );
         let dead = self.dead_links();
         if dead > 0 {
             top = top.child(self.pill(
                 "links-dead".into(),
-                format!("Dead links {dead}").into(),
+                lang::links::dead_links_label(dead).into(),
                 Place::Dead,
                 place == Place::Dead,
                 Some(palette.status(Status::Warning).mark),
@@ -1889,51 +1921,47 @@ impl Workspace {
         };
         let add = div().mt(px(8.)).child(button(
             "add-first-link",
-            "Add a Link…",
+            lang::common::add_a_link(),
             Some(Box::new(AddLink)),
             palette,
         ));
         let typed = self.saved.typed(cx);
         let place = self.links_place();
         let page = if !typed.trim().is_empty() {
-            let here = if place == Place::All { "" } else { " here" };
             let everywhere = (place != Place::All).then(|| {
                 div().mt(px(8.)).child(button(
                     "search-every-link",
-                    "Search Every Link",
+                    lang::links::search_every_link(),
                     Some(Box::new(ShowLinks)),
                     palette,
                 ))
             });
-            page.child(says(format!("No links match “{}”{here}", typed.trim())))
-                .children(everywhere)
+            page.child(says(if place == Place::All {
+                lang::links::no_links_match(typed.trim())
+            } else {
+                lang::links::no_links_match_here(typed.trim())
+            }))
+            .children(everywhere)
         } else if nothing {
             page.child(
                 link_title(20.)
                     .text_color(palette.secondary)
-                    .child("Nothing saved yet"),
+                    .child(lang::links::nothing_saved_yet()),
             )
-            .child(says(
-                "Paste an address here, or add one. Russ.MD asks the page for its title and \
-                 picture once, when you save it."
-                    .to_owned(),
-            ))
+            .child(says(lang::links::paste_an_address_here_or_add().to_owned()))
             .child(add)
             .child(button(
                 "import-links",
-                "Import Links…",
+                lang::common::import_links(),
                 Some(Box::new(ImportLinks)),
                 palette,
             ))
         } else {
             page.child(says(match place {
-                Place::All => "No links yet.".to_owned(),
+                Place::All => lang::links::no_links_yet().to_owned(),
                 // For a moment, until the page gives way to every link.
                 Place::Tag(_) => String::new(),
-                place => format!(
-                    "Nothing in {} yet. Drag a link here, or add one.",
-                    place_name(&place)
-                ),
+                place => lang::links::nothing_in_yet_drag_a_link(place_name(&place)),
             }))
             .child(add)
         };
@@ -2382,7 +2410,7 @@ impl Workspace {
             .children(can_be_read(link).then(|| {
                 one(
                     "read-link",
-                    "Read",
+                    lang::common::read(),
                     Icon::Read,
                     Box::new(ReadSavedLink {
                         link: link.rel.clone(),
@@ -2392,7 +2420,7 @@ impl Workspace {
             }))
             .child(one(
                 "copy-address",
-                "Copy Address",
+                lang::links::copy_address(),
                 Icon::Copy,
                 Box::new(CopyLinkAddress {
                     address: link.page.address.clone().into(),
@@ -2400,7 +2428,7 @@ impl Workspace {
             ))
             .child(one(
                 "link-details",
-                "Details",
+                lang::links::details(),
                 Icon::Info,
                 Box::new(ShowLinkDetails {
                     link: link.rel.clone(),
@@ -2474,7 +2502,7 @@ fn title_width(title: &str, palette: &Palette, window: &mut Window) -> f32 {
 /// Where a link is from: a server, or for a video the site and who made it.
 fn said_from(link: &SavedLink) -> String {
     if link.cloud {
-        "Not downloaded".to_owned()
+        lang::links::not_downloaded().to_owned()
     } else if link.page.detail.is_empty() {
         link.page.host()
     } else {
@@ -2514,7 +2542,7 @@ fn name_field(renaming: &Renaming, palette: &Palette) -> gpui_kit::Div {
         })
         .child(
             Input::new(&renaming.input)
-                .aria_label("Collection name")
+                .aria_label(lang::links::collection_name())
                 .appearance(false)
                 .bordered(false)
                 .px_0()
@@ -2547,7 +2575,7 @@ fn render_search(search: &LinkSearch, palette: &Palette, window: &Window, cx: &A
         .child(
             div().flex_1().min_w_0().child(
                 Input::new(&search.input)
-                    .aria_label("Search links")
+                    .aria_label(lang::links::search_links())
                     .appearance(false)
                     .bordered(false)
                     .px_0()
@@ -2560,7 +2588,7 @@ fn render_search(search: &LinkSearch, palette: &Palette, window: &Window, cx: &A
             div()
                 .id("close-link-search")
                 .role(Role::Button)
-                .aria_label("Close search")
+                .aria_label(lang::common::close_search())
                 .size(px(18.))
                 .flex_none()
                 .flex()
@@ -2569,7 +2597,7 @@ fn render_search(search: &LinkSearch, palette: &Palette, window: &Window, cx: &A
                 .rounded(px(5.))
                 .hover(move |style| style.bg(hover))
                 .child(icon(Icon::Close, 11., palette.muted))
-                .tooltip(tip::with_key("Close search", "escape"))
+                .tooltip(tip::with_key(lang::common::close_search(), "escape"))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseLinkSearch), cx)),
         )
         .into_any_element()

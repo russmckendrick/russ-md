@@ -3,6 +3,7 @@
 //!
 //! Like [`crate::note`] this is a line scan and not a markdown parser.
 
+use crate::lang;
 use crate::note::{clean, heading_level, is_fence, is_time, numbered_lines, snippet_of};
 use crate::todo;
 
@@ -98,7 +99,7 @@ fn entry(part: &Part, line: usize, lines: &[&str]) -> Option<Entry> {
 }
 
 /// What is said of a picture that has no words of its own.
-const PICTURE: &str = "Picture";
+const PICTURE: &str = lang::notes::picture();
 
 fn has_picture(lines: &[&str]) -> bool {
     lines.iter().any(|line| line.contains("!["))

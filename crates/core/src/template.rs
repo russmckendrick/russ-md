@@ -26,7 +26,7 @@ use jiff::civil::Date;
 use crate::dates::{self, LocalTime};
 use crate::library::{self, Library};
 use crate::text::Format;
-use crate::{Error, Result, daily, due, links, note, passage, text, todo, vault};
+use crate::{Error, Result, daily, due, lang, links, note, passage, text, todo, vault};
 
 /// The folder templates are in unless Settings names another.
 pub const TEMPLATES_FOLDER: &str = "Templates";
@@ -49,19 +49,19 @@ pub const WORDS: [&str; 6] = [
 /// to the templates folder only when the user asks for it, and is theirs from then on.
 pub const STARTERS: [(&str, &str); 4] = [
     (
-        "Meeting",
+        lang::templates::meeting(),
         "# {{title}}\n\n{{day}}, {{time}}\n\n## Who was there\n\n- \n\n## Notes\n\n\n\n## Actions\n\n- [ ] \n",
     ),
     (
-        "Project",
+        lang::templates::project(),
         "# {{title}}\n\nStarted {{date}}\n\n## Aim\n\n\n\n## Next steps\n\n- [ ] \n\n## Decisions\n\n- \n",
     ),
     (
-        "Weekly review",
+        lang::templates::weekly_review(),
         "# Week of {{date}}\n\n## What went well\n\n- \n\n## What did not\n\n- \n\n## Next week\n\n- [ ] \n",
     ),
     (
-        "Book notes",
+        lang::templates::book_notes(),
         "# {{title}}\n\nBy \n\n## In a sentence\n\n\n\n## Worth keeping\n\n> \n\n## What I thought\n\n\n",
     ),
 ];
@@ -117,7 +117,7 @@ pub fn picture(template: &str, when: LocalTime, most: usize) -> Vec<(Part, Strin
 /// What each of the [`WORDS`] would be filled in with now.
 pub fn example(word: &str, when: LocalTime) -> String {
     match word {
-        "{{title}}" => "Where you start typing".to_owned(),
+        "{{title}}" => lang::templates::where_you_start_typing_label().to_owned(),
         word => note_text(word, when).text,
     }
 }
@@ -382,7 +382,8 @@ pub fn create_daily_template(root: &Path, folder: &str) -> Result<PathBuf> {
 /// Writes a note called `stem` in `folder`, with a number after it if the name is taken.
 fn make(root: &Path, folder: &Path, stem: &str, contents: &str) -> Result<PathBuf> {
     let dir = vault::resolve(root, folder)?;
-    std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
     let mut number = 1u32;
     loop {
         let name = match number {

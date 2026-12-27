@@ -85,6 +85,7 @@ mod html;
 pub mod images;
 pub mod index;
 pub mod inline;
+pub mod lang;
 pub mod layout;
 pub mod library;
 pub mod link;

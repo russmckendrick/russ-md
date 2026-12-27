@@ -27,7 +27,7 @@ use serde_json::Value;
 use self::convert::{Attached, Surroundings};
 use self::files::{Files, extension};
 use crate::links::Names;
-use crate::{Error, Result, dates, images, note, tags, vault};
+use crate::{Error, Result, dates, images, lang, note, tags, vault};
 
 /// The folder an import is put in, or this with a number when there is one already.
 pub const FOLDER: &str = "Bear";
@@ -141,12 +141,12 @@ impl Export {
                 .paths()
                 .any(|path| matches!(extension(path).as_str(), "sqlite" | "db"));
             let detail = if database {
-                "it is a copy of Bear’s database and not of its notes. In Bear on a Mac, choose File › Export Notes… and TextBundle, then import what that saves"
+                lang::importing::it_is_a_copy_of_bears()
             } else {
-                "there are no notes in it"
+                lang::importing::there_are_no_notes_in_it()
             };
             return Err(Error::Format {
-                what: "the Bear export",
+                what: lang::importing::the_bear_export(),
                 path: chosen.first().cloned().unwrap_or_default(),
                 detail: detail.into(),
             });
@@ -287,9 +287,10 @@ impl Export {
                             saved_at.insert(path.clone(), rel);
                         }
                         Err(detail) => {
-                            done.problems.push(format!(
-                                "“{name}”, in “{}”, was not brought: {detail}",
-                                draft.title
+                            done.problems.push(lang::importing::in_was_not_brought(
+                                &detail,
+                                name,
+                                &draft.title,
                             ));
                             continue;
                         }
@@ -440,13 +441,13 @@ fn read_note(files: &mut Files, path: &str, left_out: &mut LeftOut) -> Option<Dr
         Ok(Err(_)) => {
             left_out
                 .problems
-                .push(format!("“{named}” is not text, so it was not read"));
+                .push(lang::importing::is_not_text_so_it_was(named));
             return None;
         }
         Err(detail) => {
             left_out
                 .problems
-                .push(format!("“{named}” was not read: {detail}"));
+                .push(lang::importing::was_not_read_label(&detail, named));
             return None;
         }
     };
@@ -464,7 +465,9 @@ fn read_note(files: &mut Files, path: &str, left_out: &mut LeftOut) -> Option<Dr
         .and_then(|path| std::fs::metadata(path).ok());
     Some(Draft {
         title: note::title(&text)
-            .or_else(|| unnamed(named).map(|date| format!("Note from {}", dates::long_date(date))))
+            .or_else(|| {
+                unnamed(named).map(|date| lang::importing::note_from(dates::long_date(date)))
+            })
             .or_else(|| (!named.trim().is_empty()).then(|| named.trim().to_owned()))
             .unwrap_or_else(|| UNTITLED.to_owned()),
         id: bear
@@ -540,7 +543,7 @@ fn make_folder(root: &Path) -> Result<PathBuf> {
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && number < 10_000 => {
                 number += 1;
             }
-            Err(error) => return Err(Error::io("create", &path, error)),
+            Err(error) => return Err(Error::io(lang::doing::to_create(), &path, error)),
         }
     }
 }
@@ -604,13 +607,14 @@ fn places(drafts: &[Draft], folder: &Path, choices: Choices) -> Vec<PathBuf> {
 fn write_note(root: &Path, place: &Path, text: &str, draft: &Draft) -> Result<()> {
     let path = vault::resolve(root, place)?;
     if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder).map_err(|error| Error::io("create", folder, error))?;
+        std::fs::create_dir_all(folder)
+            .map_err(|error| Error::io(lang::doing::to_create(), folder, error))?;
     }
     if !crate::fs::create_atomic(&path, text.as_bytes())? {
         return Err(Error::io(
-            "create",
+            lang::doing::to_create(),
             &path,
-            std::io::Error::other("another program made a file of that name"),
+            std::io::Error::other(lang::importing::another_program_made_a_file_of()),
         ));
     }
     // A file system that will not keep the dates is no reason to lose the note.

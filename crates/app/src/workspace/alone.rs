@@ -2,6 +2,7 @@
 //! sheet alone, and holds the one note for as long as the window is open. Finding, filing
 //! and everything else that is about more than the note is done by the main window.
 
+use russmd_core::lang;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
@@ -213,13 +214,13 @@ impl Workspace {
             .child(
                 div()
                     .text_center()
-                    .child("This note is open in its own window"),
+                    .child(lang::notes::this_note_is_open_in_its()),
             )
             .child(
                 div()
                     .id("show-note-window")
                     .role(Role::Button)
-                    .aria_label("Show the note’s window")
+                    .aria_label(lang::notes::show_the_notes_window())
                     .px(px(12.))
                     .py(px(5.))
                     .rounded(px(7.))
@@ -227,7 +228,7 @@ impl Workspace {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(palette.fg)
                     .hover(move |style| style.bg(hover))
-                    .child("Show Window")
+                    .child(lang::notes::show_window())
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(ShowNoteWindow), cx);
                     }),

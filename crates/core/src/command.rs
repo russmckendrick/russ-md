@@ -8,6 +8,7 @@
 //! password. Nothing that is there already is replaced, unless it is a link to a copy of
 //! this program.
 
+use crate::lang;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -108,9 +109,12 @@ pub fn install(program: &Path, folders: &Folders, may_ask: bool) -> Result<(), R
         Link::Missing => {}
     }
     match link(program, &folders.own) {
-        Err(problem) if may_ask && needs_administrator(&problem) => {
-            as_administrator(INSTALL, "put the russmd command in place", folders, program)
-        }
+        Err(problem) if may_ask && needs_administrator(&problem) => as_administrator(
+            INSTALL,
+            lang::terminal_command::put_the_russmd_command_in_place(),
+            folders,
+            program,
+        ),
         other => Ok(other?),
     }
 }
@@ -125,17 +129,20 @@ pub fn remove(program: &Path, folders: &Folders, may_ask: bool) -> Result<(), Re
         return Err(taken(&own));
     }
     match std::fs::remove_file(&own) {
-        Err(problem) if may_ask && needs_administrator(&problem) => {
-            as_administrator(REMOVE, "take the russmd command away", folders, program)
-        }
+        Err(problem) if may_ask && needs_administrator(&problem) => as_administrator(
+            REMOVE,
+            lang::terminal_command::take_the_russmd_command_away(),
+            folders,
+            program,
+        ),
         other => Ok(other?),
     }
 }
 
 fn taken(at: &Path) -> Refused {
-    Refused::Because(format!(
-        "there is something else called {NAME} at {}",
-        at.display()
+    Refused::Because(lang::terminal_command::there_is_something_else_called_at(
+        at.display(),
+        NAME,
     ))
 }
 
@@ -180,7 +187,10 @@ fn as_administrator(
     folders: &Folders,
     program: &Path,
 ) -> Result<(), Refused> {
-    let with = format!(" with prompt \"Russ.MD wants to {why}.\" with administrator privileges");
+    let with = format!(
+        " with prompt \"{}\" with administrator privileges",
+        lang::terminal_command::russ_md_wants_to(why)
+    );
     run(&script(shell, &with), &folders.own, program)
 }
 
@@ -199,7 +209,7 @@ fn run(script: &str, folder: &Path, program: &Path) -> Result<(), Refused> {
         return Err(Refused::Cancelled);
     }
     Err(Refused::Because(
-        "macOS did not allow it, or something else has the name".to_owned(),
+        lang::terminal_command::macos_did_not_allow_it_or().to_owned(),
     ))
 }
 

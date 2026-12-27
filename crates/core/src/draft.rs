@@ -8,7 +8,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "capture-draft.md";
 /// The title typed into the quick entry box and not sent, kept beside the text.
@@ -39,7 +39,7 @@ fn read(path: &Path) -> Result<String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
-        Err(error) => Err(Error::io("read", path, error)),
+        Err(error) => Err(Error::io(lang::doing::to_read(), path, error)),
     }
 }
 
@@ -49,10 +49,10 @@ fn keep(dir: &Path, name: &str, text: &str) -> Result<()> {
         return match fs::remove_file(&path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(Error::io("remove", &path, error)),
+            Err(error) => Err(Error::io(lang::doing::to_remove(), &path, error)),
         };
     }
-    fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+    fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
     crate::fs::write_atomic(&path, text.as_bytes())
 }
 

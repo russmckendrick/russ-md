@@ -11,6 +11,7 @@
 //! one, already has a shortcut, the registration fails; that is kept here and shown in
 //! Settings and above the note, and nothing else stops working.
 
+use russmd_core::lang;
 use std::collections::HashMap;
 
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
@@ -37,18 +38,18 @@ impl Problem {
     /// The problem in a few words, for a callout's title.
     pub fn title(&self) -> String {
         if self.taken {
-            format!("The shortcut {} is in use by another app", self.shortcut)
+            lang::shortcuts::the_shortcut_is_in_use_by(&self.shortcut)
         } else {
-            format!("The shortcut {} could not be set", self.shortcut)
+            lang::shortcuts::the_shortcut_could_not_be_set(&self.shortcut)
         }
     }
 
     /// The same for the Shortcuts pane, where the shortcut is beside it.
     pub fn caption(&self) -> String {
         if self.taken {
-            "In use by another app, or by another copy of Russ.MD".to_owned()
+            lang::shortcuts::in_use_by_another_app_or().to_owned()
         } else {
-            format!("Could not be set: {}", self.detail)
+            lang::shortcuts::could_not_be_set(&self.detail)
         }
     }
 }
@@ -232,7 +233,7 @@ pub fn apply(cx: &mut App) {
             let outcome = match system_hotkey(&shortcut) {
                 Some(system) => manager.register(system).map(|()| system),
                 None => Err(global_hotkey::Error::FailedToRegister(
-                    "this key has no system-wide form".to_owned(),
+                    lang::shortcuts::this_key_has_no_system_wide().to_owned(),
                 )),
             };
             match outcome {

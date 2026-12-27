@@ -30,7 +30,7 @@ use russmd_core::link::Place;
 use russmd_core::links::{self, Names, Renames, Rewritten};
 use russmd_core::markdown::Scan;
 use russmd_core::theme::Status;
-use russmd_core::{due, emoji, rank, reading, repeat, tags};
+use russmd_core::{due, emoji, lang, rank, reading, repeat, tags};
 
 use super::finding::Jump;
 use super::{Mode, Selection, SheetState, Workspace};
@@ -47,7 +47,7 @@ const TAGS_OFFERED: usize = 8;
 const EMOJI_OFFERED: usize = 8;
 
 /// What the callout about links that could not be brought up to date is called.
-const NOT_UPDATED: &str = "Some links could not be updated";
+const NOT_UPDATED: &str = lang::problems::some_links_could_not_be_updated();
 
 /// What the editor's helpers answer from: the notes there are, the note in front and
 /// where its wiki links are. The workspace keeps it current; the helpers only read it.
@@ -550,8 +550,8 @@ impl Workspace {
         if self.outside.is_some() {
             self.call_out(
                 Status::Info,
-                "Wiki links are not followed here",
-                "They name notes, and this file is outside your notes folder.",
+                lang::problems::wiki_links_are_not_followed_here(),
+                lang::problems::they_name_notes_and_this_file(),
                 None,
                 cx,
             );
@@ -586,8 +586,8 @@ impl Workspace {
         let Some(new) = links::new_note(&self.daily_folder, from, target) else {
             self.call_out(
                 Status::Info,
-                "This link cannot name a note",
-                format!("“{target}” has nothing in it a file can be called."),
+                lang::problems::this_link_cannot_name_a_note(),
+                lang::problems::has_nothing_in_it_a_file(target),
                 None,
                 cx,
             );
@@ -779,12 +779,8 @@ impl Workspace {
                 .unwrap_or_default()
         };
         let which = match done.failed.len() {
-            1 => format!("“{}” still has its old links.", name(note)),
-            others => format!(
-                "“{}” and {} more still have their old links.",
-                name(note),
-                others - 1
-            ),
+            1 => lang::problems::still_has_its_old_links(name(note)),
+            others => lang::problems::and_more_still_have_their_old(others - 1, name(note)),
         };
         self.call_out(
             Status::Error,

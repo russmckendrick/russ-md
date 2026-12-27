@@ -10,7 +10,7 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, list, px,
 };
 use russmd_core::link::Place;
-use russmd_core::{dates, tags};
+use russmd_core::{dates, lang, tags};
 
 use super::super::pinning::render_label;
 use super::super::{Selection, Workspace};
@@ -37,14 +37,14 @@ fn rows(links: usize, notes: &[usize]) -> Vec<Row> {
     let mut rows = Vec::with_capacity(links + notes.len() + 2);
     if links > 0 && !notes.is_empty() {
         rows.push(Row::Label {
-            text: "LINKS",
+            text: lang::common::links_caps(),
             second: false,
         });
     }
     rows.extend((0..links).map(Row::Links));
     if !notes.is_empty() {
         rows.push(Row::Label {
-            text: "NOTES",
+            text: lang::common::notes_caps(),
             second: links > 0,
         });
         rows.extend(notes.iter().copied().map(Row::Note));

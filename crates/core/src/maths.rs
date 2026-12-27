@@ -93,6 +93,7 @@ mod drawing {
     use ttf_parser::{Face, OutlineBuilder};
 
     use crate::colour::Rgb;
+    use crate::lang;
 
     /// What stands for the colour of the text round a formula until it is drawn. No colour
     /// that can be written in one is this.
@@ -143,7 +144,7 @@ mod drawing {
         /// more room than one in a line of text.
         pub fn read(notation: &str, displayed: bool) -> Result<Formula, String> {
             if notation.len() > LONGEST {
-                return Err("The formula is too long to draw".to_owned());
+                return Err(lang::diagrams::the_formula_is_too_long_to().to_owned());
             }
             // Its limits hold for every formula tried, but a note must never take the app
             // down, and this is another's parser at work on what somebody typed.
@@ -158,11 +159,11 @@ mod drawing {
                 let options = LayoutOptions::default().with_style(style).with_color(TEXT);
                 let list = to_display_list(&layout(&nodes, &options));
                 if list.width <= 0. || !(list.width + list.total_height()).is_finite() {
-                    return Err("There is nothing to draw".to_owned());
+                    return Err(lang::diagrams::there_is_nothing_to_draw().to_owned());
                 }
                 Ok(Formula { list })
             })
-            .unwrap_or_else(|_| Err("The formula could not be read".to_owned()))
+            .unwrap_or_else(|_| Err(lang::diagrams::the_formula_could_not_be_read().to_owned()))
         }
 
         /// Draws it for text of `size` points.

@@ -10,7 +10,7 @@ use gpui_kit::{
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, canvas, div, px,
 };
 use russmd_core::index::{Backlink, Index};
-use russmd_core::{dates, explore};
+use russmd_core::{dates, explore, lang};
 
 use super::{COUNTING, Facts, Info, PADDING, WIDTH, arrive, grouped, nothing, page};
 use crate::actions::{ExploreOpenNote, OpenBacklink, OpenNote};
@@ -116,9 +116,9 @@ impl Workspace {
         let around = &facts.around;
         if around.is_empty() {
             let said = if self.indexed {
-                "No links to or from this note"
+                lang::notes::no_links_to_or_from_this()
             } else {
-                "Reading the notes…"
+                lang::common::reading_the_notes()
             };
             return page().child(nothing(said, palette)).into_any_element();
         }
@@ -156,7 +156,7 @@ impl Workspace {
                     ));
                 }
                 let title = link.map_or_else(
-                    || SharedString::from(format!("{} more", grouped(list.len() - few))),
+                    || SharedString::from(lang::notes::more(grouped(list.len() - few))),
                     |link| link.title.clone(),
                 );
                 // A day is said as the note list says it, which is shorter.
@@ -279,8 +279,8 @@ impl Workspace {
         page()
             .child(
                 words(div().h(px(HEAD)))
-                    .child(div().children(said("Links here", here.len())))
-                    .child(div().children(said("Links to", out.len()))),
+                    .child(div().children(said(lang::common::links_here(), here.len())))
+                    .child(div().children(said(lang::common::links_to(), out.len()))),
             )
             .child(
                 div()

@@ -29,7 +29,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::activity::Change;
 use crate::dates::{self, Clock};
-use crate::{Error, Result, library, text};
+use crate::{Error, Result, lang, library, text};
 
 /// The folder in the app's own folder that holds it all.
 const FOLDER: &str = "History";
@@ -145,9 +145,12 @@ fn parts(id: &str) -> Option<(i64, &str)> {
 
 fn no_version(path: &Path) -> Error {
     Error::io(
-        "read",
+        lang::doing::to_read(),
         path,
-        std::io::Error::new(ErrorKind::NotFound, "there is no such version"),
+        std::io::Error::new(
+            ErrorKind::NotFound,
+            lang::history::there_is_no_such_version(),
+        ),
     )
 }
 
@@ -225,11 +228,12 @@ impl History {
         if parts(id).is_none() || id.contains('/') {
             return Err(no_version(&path));
         }
-        let file = fs::File::open(&path).map_err(|error| Error::io("read", &path, error))?;
+        let file = fs::File::open(&path)
+            .map_err(|error| Error::io(lang::doing::to_read(), &path, error))?;
         let mut contents = String::new();
         GzDecoder::new(file)
             .read_to_string(&mut contents)
-            .map_err(|error| Error::io("read", &path, error))?;
+            .map_err(|error| Error::io(lang::doing::to_read(), &path, error))?;
         Ok(contents)
     }
 
@@ -289,7 +293,8 @@ impl History {
             return Ok(());
         }
         let dir = self.note_dir(rel);
-        fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+        fs::create_dir_all(&dir)
+            .map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
         // Written again too if it cannot be read, as after the Mac has lost power.
         if whose(&dir).is_none() {
             self.name_dir(&dir, rel, sync)?;
@@ -310,7 +315,7 @@ impl History {
             note: rel.to_path_buf(),
         };
         let text = serde_json::to_string_pretty(&whose).map_err(|error| Error::Format {
-            what: "the name of a note's history",
+            what: lang::history::the_name_of_a_notes_history(),
             path: path.clone(),
             detail: error.to_string(),
         })?;
@@ -369,17 +374,20 @@ impl History {
             return Ok(());
         }
         if !dir.exists() {
-            fs::create_dir_all(&self.dir).map_err(|error| Error::io("create", &self.dir, error))?;
-            fs::rename(from, &dir).map_err(|error| Error::io("move", from, error))?;
+            fs::create_dir_all(&self.dir)
+                .map_err(|error| Error::io(lang::doing::to_create(), &self.dir, error))?;
+            fs::rename(from, &dir)
+                .map_err(|error| Error::io(lang::doing::to_move(), from, error))?;
             return self.name_dir(&dir, to, true);
         }
         let lines = lines_in(from)?;
         for version in versions_in(from)? {
             let (old, new) = (from.join(&version.id), dir.join(&version.id));
-            fs::rename(&old, &new).map_err(|error| Error::io("move", &old, error))?;
+            fs::rename(&old, &new)
+                .map_err(|error| Error::io(lang::doing::to_move(), &old, error))?;
         }
         add_lines(&dir, &lines)?;
-        fs::remove_dir_all(from).map_err(|error| Error::io("delete", from, error))
+        fs::remove_dir_all(from).map_err(|error| Error::io(lang::doing::to_delete(), from, error))
     }
 
     /// The note or folder that was at `from` is at `to`, both paths on the disk.
@@ -412,7 +420,7 @@ impl History {
             let into = entry.join(IN_TRASH);
             let moved = fs::create_dir_all(&into).and_then(|()| fs::rename(&dir, into.join(name)));
             if let Err(error) = moved {
-                self.went_wrong(Error::io("move to the Trash", &dir, error));
+                self.went_wrong(Error::io(lang::doing::to_move_to_the_trash(), &dir, error));
             }
         }
     }
@@ -482,7 +490,8 @@ impl History {
             }
             for version in &going {
                 let path = dir.join(&version.id);
-                fs::remove_file(&path).map_err(|error| Error::io("delete", &path, error))?;
+                fs::remove_file(&path)
+                    .map_err(|error| Error::io(lang::doing::to_delete(), &path, error))?;
             }
             let mut lines = lines_in(&dir)?;
             lines.retain(|line| !going.iter().any(|version| version.id == line.file));
@@ -507,7 +516,9 @@ fn joined(base: &Path, inside: &Path) -> PathBuf {
 
 fn remove(dir: &Path) -> Result<()> {
     match fs::remove_dir_all(dir) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(Error::io("delete", dir, error)),
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err(Error::io(lang::doing::to_delete(), dir, error))
+        }
         _ => Ok(()),
     }
 }
@@ -560,7 +571,7 @@ fn lines_in(dir: &Path) -> Result<Vec<Line>> {
             .filter_map(|line| serde_json::from_str(line).ok())
             .collect()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(Error::io("read", &path, error)),
+        Err(error) => Err(Error::io(lang::doing::to_read(), &path, error)),
     }
 }
 
@@ -568,7 +579,7 @@ fn written(dir: &Path, lines: &[Line]) -> Result<String> {
     let mut text = String::new();
     for line in lines {
         text += &serde_json::to_string(line).map_err(|error| Error::Format {
-            what: "a line of a note's history",
+            what: lang::history::a_line_of_a_notes_history(),
             path: dir.join(VERSIONS),
             detail: error.to_string(),
         })?;
@@ -586,7 +597,7 @@ fn add_lines(dir: &Path, lines: &[Line]) -> Result<()> {
         .append(true)
         .open(&path)
         .and_then(|mut list| list.write_all(text.as_bytes()))
-        .map_err(|error| Error::io("add to", &path, error))
+        .map_err(|error| Error::io(lang::doing::to_add_to(), &path, error))
 }
 
 /// The versions in a note's folder, the latest first. The files say which there are: a
@@ -595,7 +606,7 @@ fn versions_in(dir: &Path) -> Result<Vec<Version>> {
     let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(Error::io("list", dir, error)),
+        Err(error) => return Err(Error::io(lang::doing::to_list(), dir, error)),
     };
     let mut lines: HashMap<String, Line> = HashMap::new();
     for line in lines_in(dir)? {
@@ -627,7 +638,7 @@ fn versions_in(dir: &Path) -> Result<Vec<Version>> {
 }
 
 fn write_version(path: &Path, contents: &str, sync: bool) -> Result<()> {
-    let failed = |error| Error::io("keep an earlier version in", path, error);
+    let failed = |error| Error::io(lang::doing::to_keep_an_earlier_version_in(), path, error);
     let mut packed = GzEncoder::new(Vec::new(), Compression::default());
     packed.write_all(contents.as_bytes()).map_err(failed)?;
     let packed = packed.finish().map_err(failed)?;
@@ -645,7 +656,7 @@ fn write_whole(path: &Path, contents: &[u8], sync: bool) -> Result<()> {
         .and_then(|()| fs::rename(&part, path))
         .map_err(|error| {
             let _ = fs::remove_file(&part);
-            Error::io("keep an earlier version in", path, error)
+            Error::io(lang::doing::to_keep_an_earlier_version_in(), path, error)
         })
 }
 

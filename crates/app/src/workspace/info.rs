@@ -15,6 +15,7 @@
 mod linked;
 pub(super) mod past;
 
+use russmd_core::lang;
 use std::cell::Cell;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -1018,7 +1019,7 @@ impl Workspace {
         let map = div()
             .id(id)
             .role(Role::Image)
-            .aria_label("Map of the note")
+            .aria_label(lang::notes::map_of_the_note())
             .flex_none()
             .w(px(width))
             .h_full()
@@ -1127,7 +1128,7 @@ impl Workspace {
         let panel = div()
             .id("note-info-panel")
             .role(Role::Group)
-            .aria_label("Note info")
+            .aria_label(lang::notes::note_info())
             .key_context(if self.version_in_panel() {
                 VERSION_KEYS
             } else {
@@ -1242,7 +1243,7 @@ impl Workspace {
                 div()
                     .id("note-info-close")
                     .role(Role::Button)
-                    .aria_label("Close")
+                    .aria_label(lang::common::close())
                     .size(px(24.))
                     .flex_none()
                     .flex()
@@ -1251,7 +1252,7 @@ impl Workspace {
                     .rounded(px(6.))
                     .hover(move |style| style.bg(hover))
                     .child(icon(Icon::Close, 13., palette.secondary))
-                    .tooltip(tip::keyed("Close", ToggleNoteInfo))
+                    .tooltip(tip::keyed(lang::common::close(), ToggleNoteInfo))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseNoteInfo), cx)),
             )
     }
@@ -1345,7 +1346,7 @@ impl Workspace {
                         .min_w_0()
                         .truncate()
                         .child(if heading.text.is_empty() {
-                            "Untitled".to_owned()
+                            lang::notes::untitled().to_owned()
                         } else {
                             heading.text.clone()
                         }),
@@ -1379,7 +1380,7 @@ impl Workspace {
             .pr(px(PADDING))
             .pb(px(PADDING))
             .child(if count == 0 {
-                nothing("No headings in this note", palette).into_any_element()
+                nothing(lang::notes::no_headings_in_this_note(), palette).into_any_element()
             } else {
                 list.into_any_element()
             })
@@ -1393,12 +1394,12 @@ impl Workspace {
         div()
             .id("info-explore")
             .role(Role::Button)
-            .aria_label("Explore")
+            .aria_label(lang::common::explore())
             .px(px(7.))
             .rounded(px(6.))
             .text_color(palette.accent)
             .hover(move |style| style.bg(hover))
-            .child("Explore")
+            .child(lang::common::explore())
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ExploreOpenNote), cx))
     }
 }
@@ -1539,9 +1540,9 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
             div()
                 .text_size(px(13.))
                 .text_color(secondary)
-                .child(if figures.words == 1 { "word" } else { "words" }),
+                .child(lang::notes::words(figures.words)),
         );
-    let small = |id: &'static str, number: usize, one: &'static str, many: &'static str| {
+    let small = |id: &'static str, number: usize, of: lang::Counted| {
         div()
             .flex_1()
             .px(px(11.))
@@ -1560,7 +1561,7 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
                 div()
                     .text_size(px(11.5))
                     .text_color(muted)
-                    .child(if number == 1 { one } else { many }),
+                    .child(of(number)),
             )
     };
     let sections = facts.overview.headings.len();
@@ -1587,11 +1588,10 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
                     .pb(px(7.))
                     .text_size(px(12.))
                     .text_color(secondary)
-                    .child("Todos done")
-                    .child(format!(
-                        "{} of {}",
+                    .child(lang::notes::todos_done())
+                    .child(lang::notes::done_of_total(
                         grouped(figures.done),
-                        grouped(figures.tasks)
+                        grouped(figures.tasks),
                     )),
             )
             .child(
@@ -1611,14 +1611,12 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
                 .child(small(
                     "info-minutes",
                     figures.minutes,
-                    "minute to read",
-                    "minutes to read",
+                    lang::notes::minutes_to_read,
                 ))
                 .child(small(
                     "info-characters",
                     figures.characters,
-                    "character",
-                    "characters",
+                    lang::notes::characters,
                 )),
             2,
             info,
@@ -1626,12 +1624,11 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
         ))
         .child(arrive(
             pair()
-                .child(small("info-sections", sections, "section", "sections"))
+                .child(small("info-sections", sections, lang::notes::sections))
                 .child(small(
                     "info-links-out",
                     figures.links,
-                    "link in it",
-                    "links in it",
+                    lang::notes::links_in_it,
                 )),
             4,
             info,

@@ -17,7 +17,7 @@
 use std::path::Path;
 
 use crate::colour::Rgb;
-use crate::{Error, Result};
+use crate::{Error, Result, lang};
 
 /// A link on a page, as [`inspect`] reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,12 +48,12 @@ fn failed(action: &'static str, path: &Path, detail: String) -> Error {
 /// the caller moves it into place when it is whole.
 pub fn paint(printed: &Path, to: &Path, paper: Rgb, ink: Rgb, title: &str) -> Result<usize> {
     system::paint(printed, to, paper, ink, title)
-        .map_err(|detail| failed("make the PDF", to, detail))
+        .map_err(|detail| failed(lang::exporting::make_the_pdf(), to, detail))
 }
 
 /// How many pages the PDF at `path` has, and the links on each.
 pub fn inspect(path: &Path) -> Result<Summary> {
-    system::inspect(path).map_err(|detail| failed("read the PDF", path, detail))
+    system::inspect(path).map_err(|detail| failed(lang::exporting::read_the_pdf(), path, detail))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -67,11 +67,11 @@ mod system {
         _: Rgb,
         _: &str,
     ) -> std::result::Result<usize, String> {
-        Err("PDFs are only made on macOS".to_owned())
+        Err(lang::exporting::pdfs_are_only_made_on_macos().to_owned())
     }
 
     pub(super) fn inspect(_: &Path) -> std::result::Result<Summary, String> {
-        Err("PDFs are only read on macOS".to_owned())
+        Err(lang::exporting::pdfs_are_only_read_on_macos().to_owned())
     }
 }
 
@@ -88,6 +88,7 @@ mod system {
 
     use super::{Link, Summary};
     use crate::colour::Rgb;
+    use crate::lang;
 
     type Ref = *const c_void;
 
@@ -226,7 +227,7 @@ mod system {
     impl Owned {
         fn new(made: Ref, what: &str) -> Result<Self, String> {
             if made.is_null() {
-                Err(format!("{what} could not be made"))
+                Err(lang::exporting::could_not_be_made(what))
             } else {
                 Ok(Owned(made))
             }
@@ -243,19 +244,21 @@ mod system {
 
     fn file_url(path: &Path) -> Result<Owned, String> {
         let bytes = path.as_os_str().as_bytes();
-        let length = isize::try_from(bytes.len()).map_err(|_| "the path is too long".to_owned())?;
+        let length = isize::try_from(bytes.len())
+            .map_err(|_| lang::exporting::the_path_is_too_long().to_owned())?;
         // SAFETY: the buffer is `length` bytes long and is only read during the call.
         let url = unsafe {
             CFURLCreateFromFileSystemRepresentation(ptr::null(), bytes.as_ptr(), length, 0)
         };
-        Owned::new(url, "the file's address")
+        Owned::new(url, lang::exporting::the_files_address())
     }
 
     fn string(text: &str) -> Result<Owned, String> {
-        let length = isize::try_from(text.len()).map_err(|_| "the text is too long".to_owned())?;
+        let length = isize::try_from(text.len())
+            .map_err(|_| lang::exporting::the_text_is_too_long().to_owned())?;
         // SAFETY: the buffer is `length` bytes of UTF-8 and is only read during the call.
         let made = unsafe { CFStringCreateWithBytes(ptr::null(), text.as_ptr(), length, UTF8, 0) };
-        Owned::new(made, "a string")
+        Owned::new(made, lang::exporting::a_string())
     }
 
     fn colour(colour: Rgb) -> Result<Owned, String> {
@@ -268,7 +271,7 @@ mod system {
                 1.,
             )
         };
-        Owned::new(made, "a colour")
+        Owned::new(made, lang::exporting::a_colour())
     }
 
     /// The text at the foot of a page: its size, how far it is from the sides, which is
@@ -298,13 +301,16 @@ mod system {
                     &raw const kCFTypeDictionaryKeyCallBacks,
                     &raw const kCFTypeDictionaryValueCallBacks,
                 ),
-                "the look of a line",
+                lang::exporting::the_look_of_a_line(),
             )?;
             let text = Owned::new(
                 CFAttributedStringCreate(ptr::null(), text.0, look.0),
-                "a line's text",
+                lang::exporting::a_lines_text(),
             )?;
-            Owned::new(CTLineCreateWithAttributedString(text.0), "a line")
+            Owned::new(
+                CTLineCreateWithAttributedString(text.0),
+                lang::exporting::a_line(),
+            )
         }
     }
 
@@ -332,8 +338,11 @@ mod system {
         fn open(path: &Path) -> Result<Self, String> {
             let url = file_url(path)?;
             // SAFETY: `url` is a file address that lives through the call.
-            let document = Owned::new(unsafe { CGPDFDocumentCreateWithURL(url.0) }, "the PDF")
-                .map_err(|_| "it is not a PDF that can be read".to_owned())?;
+            let document = Owned::new(
+                unsafe { CGPDFDocumentCreateWithURL(url.0) },
+                lang::exporting::the_pdf(),
+            )
+            .map_err(|_| lang::exporting::it_is_not_a_pdf_that().to_owned())?;
             // SAFETY: `document` is an open document. Pages are numbered from 1, and a
             // page and its dictionary belong to the document, which outlives their use.
             let pages = unsafe {
@@ -349,7 +358,7 @@ mod system {
                     .collect::<Vec<_>>()
             };
             if pages.is_empty() {
-                return Err("it has no pages".to_owned());
+                return Err(lang::exporting::it_has_no_pages().to_owned());
             }
             Ok(Document { document, pages })
         }
@@ -548,15 +557,15 @@ mod system {
                     &raw const kCFTypeDictionaryValueCallBacks,
                 )
             },
-            "the PDF's description",
+            lang::exporting::the_pdfs_description(),
         )?;
         // SAFETY: the address and the description live through the call. With no media
         // box here, each page gives its own.
         let context = Owned::new(
             unsafe { CGPDFContextCreateWithURL(address.0, ptr::null(), information.0) },
-            "the PDF",
+            lang::exporting::the_pdf(),
         )
-        .map_err(|_| "the file could not be written".to_owned())?;
+        .map_err(|_| lang::exporting::the_file_could_not_be_written().to_owned())?;
 
         // In sRGB, as the page's own colours are, so that the paper around the printed
         // page is the same colour as the paper under it.
@@ -566,7 +575,7 @@ mod system {
         // SAFETY: no name is given, so the system's own font is made at this size.
         let font = Owned::new(
             unsafe { CTFontCreateUIFontForLanguage(SYSTEM_FONT, FOOT_SIZE, ptr::null()) },
-            "the font",
+            lang::exporting::the_font(),
         )?;
         for index in 0..count {
             let media = source.pages[index].1;
@@ -593,7 +602,7 @@ mod system {
                                 UTF8,
                                 ptr::null(),
                             );
-                            if let Ok(url) = Owned::new(url, "a link") {
+                            if let Ok(url) = Owned::new(url, lang::exporting::a_link()) {
                                 CGPDFContextSetURLForRect(context.0, url.0, link.rect);
                             }
                         }
@@ -604,7 +613,11 @@ mod system {
                     }
                 }
                 if count > 1 {
-                    let number = line(&format!("{} of {count}", index + 1), &font, &ink)?;
+                    let number = line(
+                        &lang::common::number_of_count(count, index + 1),
+                        &font,
+                        &ink,
+                    )?;
                     let taken = CTLineGetTypographicBounds(
                         number.0,
                         ptr::null_mut(),
@@ -622,7 +635,7 @@ mod system {
                     let room = right - taken - 24. - left;
                     if let Ok(name) = Owned::new(
                         CTLineCreateTruncatedLine(name.0, room, CUT_AT_END, mark.0),
-                        "the title",
+                        lang::exporting::the_title(),
                     ) {
                         CGContextSetTextPosition(context.0, left, up);
                         CTLineDraw(name.0, context.0);
