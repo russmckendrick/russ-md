@@ -8,6 +8,7 @@ Find what you are adding in section 2, its icon in 3, its reactions in 4 to 7 an
 
 ## 1. Before a change is done
 
+- [ ] **It is in the app and in the terminal version.** The two have the same features (section 11). A change to one is not done until the other has it, in the same piece of work, or section 11 lists it as something a terminal cannot do.
 - [ ] It is a named action, and the palette, the menus, the button and the key all send that one action.
 - [ ] It is where section 2 says, in the order section 2 gives.
 - [ ] Its icon has that meaning in section 3, and no other icon in the app has it.
@@ -16,7 +17,7 @@ Find what you are adding in section 2, its icon in 3, its reactions in 4 to 7 an
 - [ ] A button that acts on selected text keeps the selection. A page or a list says something when it is empty, is loading or has failed.
 - [ ] It has the same name in the menu, the palette, the tooltip, the terminal version and the user's guide.
 - [ ] It has a role and a spoken label. It has been looked at in a light and a dark theme, and with Reduce Motion on.
-- [ ] The terminal version does it too, or section 11 says why not. A new key is in [keyboard-shortcuts.md](../guide/keyboard-shortcuts.md).
+- [ ] A new key is in [keyboard-shortcuts.md](../guide/keyboard-shortcuts.md), and one of the terminal version in [from-a-terminal.md](../guide/from-a-terminal.md) and behind its `?`.
 
 ## 2. Where things go
 
@@ -246,7 +247,13 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 ## 11. In a terminal
 
-`russmd` does the same things as the app, with the same names, in the same order. It differs only where a terminal cannot do the thing. Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in `crates/cli/src/tui`. Colours, kept searches and the daily folder are those set in the app.
+**The terminal version has the same features as the app.** The user asked for this to be a rule on 27 December 2026. What a user can do in one they can do in the other, with the same names, in the same order.
+
+- Build both halves together. What a feature decides or writes goes in `core`, so that both use it, and each has only its own drawing and keys.
+- "It is a terminal" is a reason only when a terminal cannot do the thing: no pointer to hover with, no system panel to choose a file in, no window to put a second one beside. That it is more work, or looks plainer there, is not one.
+- Something left out is in one of the two lists at the end of this section, in the same commit, with the reason. Nothing is left out without being said.
+
+Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in `crates/cli/src/tui`. Colours, kept searches and the daily folder are those set in the app.
 
 | In the app | In a terminal |
 |------------|---------------|
@@ -255,7 +262,8 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 | Selected, and the ring | The same tint, and `▌` at the edge while the keyboard is there |
 | Menu bar, palette | `?` lists every key |
 | Context menu, button | A key, which the foot shows while it does something |
-| Sheet, chooser (`⌘K`, `⌥⌘N`) | A box in the middle over a dimmed page: a line to type in, and the choices under it |
+| Sheet, chooser (`⌘K`, `⌥⌘N`) | A box in the middle over a dimmed page: a line to type in, and the choices under it. What can be done besides choosing is at its foot |
+| Bar over a selection, list at a `/` | The same two, by the text, with the page not dimmed |
 | Quick add, New Note | A line at the foot, where `tab` changes what it makes |
 | Callout, alert | A line at the foot for four seconds |
 | Double click, drag | Nothing. A second click on the chosen row goes to the note |
@@ -264,7 +272,34 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - `esc` is as in section 5: a box or a line, then the search, then from the note to the list. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
 - `↩` opens or follows, `space` ticks or reads on, `tab` goes to the next link or box and then the next column, and the arrows or `h j k l` move.
 - A click outside a box closes it. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
+- `esc` in the list chooses nothing, as in the app, and in the sidebar it does nothing.
+- A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `-` a task. The bar over the selection has them, and so does the foot.
+- A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
 - When something cannot be done there, the foot says so and where it can be: "A saved page is changed in Russ.MD".
+
+### What a terminal cannot do
+
+| In the app | Why, and what there is instead |
+|------------|--------------------------------|
+| Choosing an image or a file for a note | There is no system panel. The foot says that it is done in Russ.MD |
+| The menu bar icon, the capture panel and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
+| Printing, sharing and dragging | They belong to macOS. `o` opens the note in the app |
+| Pictures and drawn diagrams, outside Ghostty and kitty | The terminal does not draw them. They are named |
+
+### What it does not have yet
+
+These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
+
+- Renaming, moving, duplicating, pinning and deleting a note, and the Trash. Adding and removing tags.
+- Making, renaming and customising a folder or a collection.
+- The calendar of the daily notes and of Todo, and the Explore page.
+- The order chosen for a list, and choosing several notes.
+- The information panel: earlier versions, the outline and what a note links to. `L` has what links to it.
+- Changing a saved link, and highlighting in a saved page.
+- Notes offered while `[[` is typed, find and replace in a note, and spelling. Image from Address… after a slash.
+- Exporting a note as HTML or PDF.
+- Keeping a search. Those kept in the app are there.
+- Settings. They are read and not written (the plan, section 3.30).
 
 ## 12. Not settled yet
 
