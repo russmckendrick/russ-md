@@ -297,7 +297,11 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | The map beside the headings, and the picture of the links | Braille dots, four rows of the map to a cell, and lines joined as a table's are |
 | A comparison on the sheet | In the place of the note, with note info out of the way of it until it is closed |
 | Callout, an alert that only tells, a notification | At the foot for four seconds, or longer when it takes longer to read, in as many lines as it needs |
-| Copy on a block of code, Save on a diagram and an image | Copy and Save at the right of the bar over the code or the diagram's text. `tab` goes to them as it does to a link, and to a drawn diagram or an image itself. The foot says which it is and `↩` does it |
+| Copy on a block of code, Save on an image | Copy at the right of the bar over the code. `tab` goes to it as it does to a link, and to a drawn image itself. The foot says which it is and `↩` does it |
+| A diagram shown larger with a click, its Save, and the diagram that is selected in Inline with the bar over it | One page of its own over everything, from `↩` on the diagram or Edit Diagram: its parts in a list and the drawing beside them, with the chosen one outlined. In a terminal that draws no pictures its text is beside them. What the bar has is in the menu, `.`, in the same order |
+| A field over a part of a diagram | A box with the words, all of them selected, so that typing replaces them. `↩` keeps them and `⌃J` breaks a line. So are Members and Attributes |
+| A drag from one box of a diagram to another | The same in the drawing, and Join To in the menu, which lists the boxes. In a mind map it is Move Under |
+| Source in the bar over a diagram, with the drawing under the text | Edit Source, or `e`: the note's text at the source with the drawing beside it, and over that why it cannot be drawn. It ends when the caret leaves the source, as in the app |
 | Save to Links on the card of a page | `u` on a link or a card, which begins the line for a page to save with its address |
 | The save panel | A line at the foot with the place and the name it begins with, which can be changed. A box asks before a file is replaced |
 | An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
@@ -347,6 +351,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **In a table `tab`, `⇧tab` and `↩` are the table's,** as in the app: the next cell, the one before and a new row. Anywhere else `tab` moves an item of a list in.
 - **In the find bar `↩` and `↓` go on and `↑` goes back.** `tab` goes to Replace with, where `↩` replaces one and `⌃R` replaces all, as one thing to undo. A note that is read is opened to be written in for that. `esc` closes the bar and leaves what it was on selected. `⌃Z`, `⌃Y` and `⌃S` work from the bar, and a click in the text puts it away.
 - **On a calendar** the arrows go by the day in a month, and `↓` under the last week goes on to what is under the days. In a week they go through everything there is. `tab` goes to the next thing on a day in both, and after the last to the next column. `↩` goes to what it is on, `esc` from something on a day goes to the day, and a todo has the keys it has in the list. What is cut short on a day is whole in the line over the days while the keys are on it.
+- **On the page of a diagram** `↑`, `↓` and `tab` go through its parts, with the diagram itself first, and `←` and `→` to the nearest that way in the drawing. `↩` writes on a part, `a` adds one, `⌫` removes it, `e` is its source, `z` the drawing alone and `s` saves it. `esc` goes from a part to the whole and then back. Letters are commands there, where in the app they begin to write on the part. A part that Mermaid could not draw is refused with the app's words, and its box stays to be put right. Removing the whole diagram leaves the note open to be written in, where `⌃Z` puts it back.
 - **On the map** the keys are the app's: the arrows go to the next note that way, `↩` chooses it and then opens it, `⌫` goes to the note before and `esc` steps out, from a note to every note and then to the whole map. `←` past the first note goes to the sidebar, and `→` past the last to what is beside the map, where `↑`, `↓` and `↩` follow a link. A note that is opened is over the map, and `esc` goes back to that.
 - **`[` and `]` are the one before and the one after** of what is on the page: a day while a day's note is there, whether or not it has one, and a week or a month on a calendar. A day with no note says so, and `↩` starts it. Looking at one makes nothing.
 - **In note info** the arrows are the app's: `←` and `→` another tab, `↑` and `↓` another section, link or change, `↩` opens it. `esc` puts the panel away and the keyboard goes back to where it was. A version has `r` Restore and `c` Copy, here and in the comparison, and the two sides of a conflict have `n` Keep This Note and `m` Use My Version. What can be pressed is written as a button too, for the mouse.
@@ -374,10 +379,9 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 ### What it does not have yet
 
-These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
+This is a gap and not a decision. Take a line out when it is built, and do not add one to put off half of a new feature.
 
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
-- Changing a diagram by its parts, and looking at one on a page of its own.
 
 ## 12. Not settled yet
 

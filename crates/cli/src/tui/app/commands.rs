@@ -16,11 +16,13 @@ use russmd_core::sketch::Family;
 use russmd_core::table::{self, Align};
 use russmd_core::{address, article, lang, link, template, vault};
 
+use super::diagrams::Drawing;
 use super::filing::Wanted;
 use super::picking::{Choice, For, Offer, Picker};
 use super::preferences::Act;
 use super::{App, Ask, Column, Input, Pane, Place, Spot, To, Which, saved};
 use crate::notes::{Job, Setting};
+use crate::render::Goes;
 use crate::tui::editor::Make;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +45,8 @@ pub enum Command {
     /// The week or the month before on a calendar, the one after, and the one with today.
     StepCalendar(i32),
     CalendarNow,
+    /// Something about a diagram, most of it on the page of the one that is open.
+    Diagram(Drawing),
     /// Go to a line of a note, counted from 1.
     ShowLine(PathBuf, usize),
     ToggleSidebar,
@@ -599,6 +603,7 @@ impl App {
                 self.show_menu(Thing::Table, self.menu_near);
             }
             Command::TextCommands => self.offer_text_commands(),
+            Command::Diagram(act) => return self.in_diagram(act),
             Command::Learn(word) => return Some(Ask::Learn(word)),
             Command::Ignore(word) => self.ignore_word(word),
             Command::Pictures => {
@@ -1116,6 +1121,15 @@ impl App {
                 Do::ShowSaved,
             ),
             (
+                matches!(
+                    self.chosen_mark().map(|mark| &mark.goes),
+                    Some(Goes::Diagram(_))
+                ),
+                lang::terminal::edit_diagram(),
+                "↩",
+                Do::Diagram(Drawing::Open),
+            ),
+            (
                 link.is_some_and(|link| !link.cloud),
                 lang::terminal::details_of_this_link(),
                 "i",
@@ -1239,6 +1253,7 @@ impl App {
             return;
         };
         let in_table = editor.is_in_table();
+        let in_diagram = editor.diagram_here().is_some();
         let text = |name: &str, make| {
             let command = Command::Text(make);
             Offer::new(name.to_owned(), "", Choice::Do(command))
@@ -1335,6 +1350,10 @@ impl App {
             all.extend(named.map(|(_, name, command)| text(name, Make::InTable(*command))));
         }
         let named = |name: &str, command| Offer::new(name.to_owned(), "", Choice::Do(command));
+        if in_diagram {
+            let name = lang::terminal::edit_diagram();
+            all.push(named(name, Command::Diagram(Drawing::Open)));
+        }
         let info = lang::commands::show_or_hide_note_info();
         let versions = lang::common::show_earlier_versions();
         all.extend([
@@ -1387,6 +1406,11 @@ impl App {
         }
         if editor.is_in_table() {
             menu.push(item(lang::common::table(), "▸", Command::TableMenu));
+            menu.push(Offer::rule());
+        }
+        if editor.diagram_here().is_some() {
+            let name = lang::terminal::edit_diagram();
+            menu.push(item(name, "", Command::Diagram(Drawing::Open)));
             menu.push(Offer::rule());
         }
         let selected = editor.is_selecting();
@@ -1473,6 +1497,7 @@ impl App {
             Thing::Todo => (String::new(), self.todo_menu(), None),
             Thing::Text => (String::new(), self.text_menu(), None),
             Thing::Table => (String::new(), App::table_menu(), None),
+            Thing::Diagram => (String::new(), self.board_menu(), None),
             Thing::List => (String::new(), self.sort_menu(), None),
             Thing::File(rel) if self.is_selected(&rel) && self.has_selected() => {
                 let notes = self.all_selected();
@@ -1734,4 +1759,6 @@ pub(super) enum Thing {
     /// What is at the caret of the note that is written in, and the table that it is in.
     Text,
     Table,
+    /// The part of a diagram that is chosen on its page, or the whole of it.
+    Diagram,
 }

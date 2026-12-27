@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::attachment;
 use crate::diagram::DiagramTheme;
 use crate::formatting::Change;
+use crate::reading;
 use text::Edits;
 
 /// The kinds of diagram that can be changed by their parts.
@@ -89,6 +90,15 @@ impl Family {
         }
     }
 
+    /// What the lines inside a box are called.
+    pub fn details_name(self) -> &'static str {
+        if self == Family::Entity {
+            lang::diagrams::attributes()
+        } else {
+            lang::diagrams::members()
+        }
+    }
+
     fn of(source: &str) -> Option<Family> {
         let header = text::statements(source, false).into_iter().next()?;
         let word = source[header.at].split_whitespace().next()?;
@@ -116,6 +126,16 @@ pub enum Part {
     Group(String),
     /// A note, by its place among the notes.
     Note(usize),
+}
+
+impl Part {
+    /// The name in the source of a box, which is what a line is drawn between.
+    pub fn end(&self) -> Option<&str> {
+        match self {
+            Part::Node(id) | Part::Group(id) => Some(id),
+            Part::Link(_) | Part::Note(_) => None,
+        }
+    }
 }
 
 /// A part, and what is written on it.
@@ -242,6 +262,28 @@ impl Sketch {
         self.items().into_iter().find(|item| item.part == *part)
     }
 
+    /// The diagram's kind, and what is selected in it, in words.
+    pub fn described(&self, part: Option<&Part>) -> String {
+        let name = self.family.name();
+        match part.and_then(|part| self.item(part)) {
+            None => name.to_owned(),
+            Some(item) => match (&item.ends, item.label.replace('\n', " ")) {
+                (Some((from, to)), words) if words.is_empty() => {
+                    lang::diagrams::line_from_to(from, name, to)
+                }
+                (Some((from, to)), words) => lang::diagrams::from_to(from, name, to, &words),
+                (None, words) => format!("{name}: {words}"),
+            },
+        }
+    }
+
+    /// Whether a line can be drawn from a part. In a mind map that moves it, and the root is
+    /// under nothing.
+    pub fn can_join(&self, part: &Part) -> bool {
+        part.end()
+            .is_some_and(|id| self.family != Family::MindMap || id != "0")
+    }
+
     /// What can be chosen for a part, or for the diagram as a whole.
     pub fn choices(&self, part: Option<&Part>) -> Vec<Choices> {
         self.reading.choices(part)
@@ -323,6 +365,87 @@ pub fn body(block: &str) -> Option<Range<usize>> {
         block.len()
     };
     Some(start..end.max(start))
+}
+
+/// The fenced block of a diagram whose first line `at` is on: from its opening fence to the
+/// end of the closing one, or of the note if there is none.
+pub fn block_at(text: &str, at: usize) -> Option<Range<usize>> {
+    let (language, block) = fence_at(text, at)?;
+    (language == reading::MERMAID).then_some(block)
+}
+
+/// The same for a block of anything, with the language that its fence names.
+fn fence_at(text: &str, at: usize) -> Option<(&str, Range<usize>)> {
+    let from = text.get(..at)?.rfind('\n').map_or(0, |end| end + 1);
+    let mut lines = text[from..].split_inclusive('\n');
+    let first = lines.next()?;
+    let written = first.trim_start();
+    let mark = written
+        .chars()
+        .next()
+        .filter(|mark| matches!(mark, '`' | '~'))?;
+    let long = written.chars().take_while(|next| *next == mark).count();
+    // They are one byte each.
+    let language = written.get(long..)?.split_whitespace().next();
+    let language = language.unwrap_or_default();
+    if long < 3 {
+        return None;
+    }
+    let start = from + first.len() - written.len();
+    let mut end = from + first.len();
+    for line in lines {
+        let closing = line.trim();
+        if closing.len() >= long && closing.chars().all(|next| next == mark) {
+            return Some((language, start..end + line.trim_end().len()));
+        }
+        end += line.len();
+    }
+    Some((language, start..text.len()))
+}
+
+/// The fenced block of the diagram that `at` is in, from fence to fence.
+pub fn block_round(text: &str, at: usize) -> Option<Range<usize>> {
+    let mut from = 0;
+    while from <= at && from < text.len() {
+        let block = fence_at(text, from).map(|(_, block)| block);
+        if let Some(block) = block
+            .as_ref()
+            .filter(|block| block.contains(&at) || block.end == at)
+        {
+            return block_at(text, block.start);
+        }
+        let past = block.map_or(from, |block| block.end);
+        from = past + text[past..].find('\n').map_or(text.len(), |end| end + 1);
+    }
+    None
+}
+
+/// What is to be replaced in a diagram's text as it is in a note for it to be `source`, and
+/// with what. It is only what is different, so that undo is of that and no more. The line
+/// endings stay as they are.
+pub fn difference(written: &str, source: &str) -> (Range<usize>, String) {
+    let mut new = source.to_owned();
+    if written.ends_with('\n') {
+        new.push('\n');
+    }
+    if written.contains("\r\n") {
+        new = new.replace('\n', "\r\n");
+    }
+    let same = |pairs: &mut dyn Iterator<Item = (char, char)>| -> usize {
+        pairs
+            .take_while(|(a, b)| a == b)
+            .map(|(a, _)| a.len_utf8())
+            .sum()
+    };
+    let before = same(&mut written.chars().zip(new.chars()));
+    let after = same(
+        &mut written[before..]
+            .chars()
+            .rev()
+            .zip(new[before..].chars().rev()),
+    );
+    let with = new[before..new.len() - after].to_owned();
+    (before..written.len() - after, with)
 }
 
 /// The text of a note's diagram as `merman` is given it: with plain line endings, and

@@ -16,6 +16,8 @@ const BREAK: &str = "⏎";
 pub struct Input {
     parts: Vec<String>,
     caret: usize,
+    /// All of it is selected, so that what is typed takes its place.
+    chosen: bool,
 }
 
 impl Input {
@@ -27,8 +29,15 @@ impl Input {
         self.parts.is_empty()
     }
 
+    /// Selects all of it.
+    pub fn choose_all(&mut self) {
+        self.caret = self.parts.len();
+        self.chosen = !self.parts.is_empty();
+    }
+
     /// Puts text in at the caret. A paste can bring line breaks, which are kept.
     pub fn insert(&mut self, text: &str) {
+        self.take_out_chosen();
         let text: String = text
             .replace("\r\n", "\n")
             .replace(['\r'], "\n")
@@ -50,10 +59,27 @@ impl Input {
         self.caret = self.caret.min(self.parts.len());
     }
 
+    /// Takes the whole of it out if it is selected. Says whether it was.
+    fn take_out_chosen(&mut self) -> bool {
+        let chosen = std::mem::take(&mut self.chosen);
+        if chosen {
+            self.parts.clear();
+            self.caret = 0;
+        }
+        chosen
+    }
+
     /// Acts on a key. `false` if it means nothing to a line of text.
     pub fn key(&mut self, key: KeyEvent) -> bool {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let option = key.modifiers.contains(KeyModifiers::ALT);
+        let is_typed = matches!(key.code, KeyCode::Char(_)) && !control && !option;
+        let deletes = matches!(key.code, KeyCode::Backspace | KeyCode::Delete);
+        if deletes && self.take_out_chosen() {
+            return true;
+        }
+        // Anything else but a letter goes from the end of it, with nothing selected.
+        self.chosen &= is_typed;
         match key.code {
             KeyCode::Char('a') if control => self.caret = 0,
             KeyCode::Char('e') if control => self.caret = self.parts.len(),
@@ -171,6 +197,9 @@ impl Input {
         let drawn = lines.iter().enumerate().skip(top).take(height);
         drawn
             .map(|(nth, line)| {
+                if is_on && self.chosen {
+                    return Line::styled(run(&self.parts[line.clone()]), look.caret);
+                }
                 if !is_on || nth != on {
                     return Line::raw(run(&self.parts[line.clone()]));
                 }
@@ -197,6 +226,12 @@ impl Input {
                 part.clone()
             }
         };
+        if self.chosen {
+            let all = self.parts.iter().map(shown).collect::<String>();
+            if all.width() <= width {
+                return vec![Span::styled(all, look.caret)];
+            }
+        }
         let under = self.parts.get(self.caret).map_or(" ".to_owned(), shown);
         let mut room = width.saturating_sub(under.width());
         let mut from = self.caret;
@@ -247,6 +282,28 @@ mod tests {
         assert_eq!(input.text(), "call the r");
         typed(&mut input, KeyCode::Char('u'), KeyModifiers::CONTROL);
         assert_eq!(input.text(), "r");
+    }
+
+    #[test]
+    fn what_is_typed_takes_the_place_of_what_is_selected() {
+        let chosen = || {
+            let mut input = Input::default();
+            input.insert("New step");
+            input.choose_all();
+            input
+        };
+        let mut input = chosen();
+        typed(&mut input, KeyCode::Char('A'), KeyModifiers::NONE);
+        typed(&mut input, KeyCode::Char('b'), KeyModifiers::NONE);
+        assert_eq!(input.text(), "Ab");
+        let mut input = chosen();
+        typed(&mut input, KeyCode::Backspace, KeyModifiers::NONE);
+        assert!(input.is_empty());
+        // Going anywhere in it is to keep it.
+        let mut input = chosen();
+        typed(&mut input, KeyCode::Left, KeyModifiers::NONE);
+        typed(&mut input, KeyCode::Char('!'), KeyModifiers::NONE);
+        assert_eq!(input.text(), "New ste!p");
     }
 
     #[test]

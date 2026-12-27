@@ -660,3 +660,44 @@ fn a_line_goes_where_it_is_drawn() {
         round.path
     );
 }
+
+#[test]
+fn a_diagram_is_found_in_a_note_by_its_first_line() {
+    let note = "# Flow\n\n```mermaid\nflowchart LR\n  a --> b\n```\n\nMore.\n\n  ~~~~ mermaid wide\n  pie\n  ~~~\n  ~~~~\n";
+    let at = note.find("```").expect("a fence");
+    let block = block_at(note, at).expect("a block");
+    assert_eq!(&note[block], "```mermaid\nflowchart LR\n  a --> b\n```");
+    // Anywhere on that line, with an indent and a longer fence.
+    let at = note.find("wide").expect("a word");
+    let block = block_at(note, at).expect("a block");
+    assert_eq!(&note[block], "~~~~ mermaid wide\n  pie\n  ~~~\n  ~~~~");
+    assert_eq!(block_at(note, 0), None);
+    assert_eq!(block_at(note, note.find("a -->").expect("a line")), None);
+    // One that is not closed goes on to the end.
+    let open = "```mermaid\nflowchart LR\n";
+    assert_eq!(block_at(open, 0), Some(0..open.len()));
+    assert_eq!(block_at("```rust\n```\n", 0), None);
+    // And by anywhere in it.
+    let round = |words: &str| {
+        let block = block_round(note, note.find(words).expect("words"));
+        block.map(|block| note[block].lines().count())
+    };
+    assert_eq!(round("a -->"), Some(4));
+    assert_eq!(round("pie"), Some(4));
+    assert_eq!(round("More."), None);
+    // What is in another block is the text of that.
+    let shown = "````md\n```mermaid\npie\n```\n````\n";
+    assert_eq!(block_round(shown, shown.find("pie").expect("words")), None);
+}
+
+#[test]
+fn only_what_is_different_is_replaced() {
+    let written = "flowchart LR\r\n  a[One] --> b\r\n";
+    let (range, with) = difference(written, "flowchart LR\n  a[Two] --> b");
+    assert_eq!(&written[range.clone()], "One");
+    assert_eq!(with, "Two");
+    let (range, with) = difference("a\nb\n", "a\nx\nb");
+    let mut text = "a\nb\n".to_owned();
+    text.replace_range(range, &with);
+    assert_eq!(text, "a\nx\nb\n");
+}

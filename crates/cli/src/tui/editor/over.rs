@@ -650,7 +650,7 @@ impl Editor {
     /// Makes a change that `core` has worked out from the text as it is. What is new goes in
     /// first and then what it takes the place of is taken out, so that the text between the
     /// two is like no other, and undoing one undoes the other.
-    pub(super) fn make(&mut self, change: &Change, now: Instant) {
+    pub fn make(&mut self, change: &Change, now: Instant) {
         let old = self.text.get(change.range.clone()).unwrap_or_default();
         if old == change.with {
             // Going to another cell of a table writes nothing, and is nothing to undo.

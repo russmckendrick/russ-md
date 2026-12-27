@@ -71,6 +71,7 @@ impl Command {
                 | Do::ShowInFinder
                 | Do::Text(_)
                 | Do::TableMenu
+                | Do::Diagram(_)
                 | Do::TextCommands
                 | Do::Learn(_)
                 | Do::Ignore(_)
