@@ -1809,7 +1809,8 @@ fn unescape(text: &str) -> String {
 }
 
 /// A heading's id: its words in lower case with `-` between them, as an address after
-/// `#` names it. `Project plan: 2027` is `project-plan-2027`.
+/// `#` names it. `Project plan: 2027` is `project-plan-2027`, and `The app's icon` is
+/// `the-apps-icon`, as on GitHub.
 pub fn slug(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
@@ -1823,7 +1824,7 @@ pub fn slug(text: &str) -> String {
         } else if c == '_' {
             gap = false;
             out.push('_');
-        } else {
+        } else if !matches!(c, '\'' | '’') {
             gap = true;
         }
     }
@@ -2610,6 +2611,11 @@ mod tests {
         assert_eq!(slug("Project plan: 2027"), "project-plan-2027");
         assert_eq!(slug("  Café — menu  "), "café-menu");
         assert_eq!(slug("snake_case name"), "snake_case-name");
+        assert_eq!(
+            slug("A folder's icon, and Sam’s"),
+            "a-folders-icon-and-sams"
+        );
+        assert_eq!(slug("The 'best' of it"), "the-best-of-it");
         assert_eq!(slug("!!!"), "");
     }
 

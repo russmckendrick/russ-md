@@ -4,15 +4,16 @@
 //! This module reads the note with the same parser and the same options, so the two agree
 //! about what is a task, a code block or the end of the note. It does four things:
 //!
-//! - [`prepare`] builds the text the read view is given. It is the note, with the text of
-//!   each done task wrapped in `~~` so that it is drawn struck through (the design
-//!   document, section 6.2), each wiki link written as an ordinary link with an address
-//!   of its own ([`WIKI_SCHEME`]) so that the view draws it as a link and reports a click
-//!   on it, each tag written as a link with an address of its own ([`TAG_SCHEME`]) so
-//!   that the view draws it as a chip, the front matter given as a row of its tags in
-//!   the same form, or as nothing when it has none, and a marker after the last line
-//!   that the view turns into the space below the note. The note itself is never
-//!   changed by this.
+//! - [`prepare`] builds the text the read view is given. It is the note, with the text
+//!   of each done task wrapped in `~~` so that it is drawn struck through (the design
+//!   document, section 6.2), a space that counts as text in an item of a list with no
+//!   words, so that its box or bullet is drawn, each wiki link written as an ordinary
+//!   link with an address of its own ([`WIKI_SCHEME`]) so that the view draws it as a
+//!   link and reports a click on it, each tag written as a link with an address of its
+//!   own ([`TAG_SCHEME`]) so that the view draws it as a chip, the front matter given
+//!   as a row of its tags in the same form, or as nothing when it has none, and a
+//!   marker after the last line that the view turns into the space below the note. The
+//!   note itself is never changed by this.
 //! - [`ReadSource::to_note`] maps a place in that text back to the note, which is how a
 //!   click on a checkbox finds the character to change.
 //! - [`flip_task`] says which single character a checkbox click changes.
@@ -38,6 +39,10 @@ pub const END_OF_NOTE: &str = "russmd-end-of-note";
 pub const MERMAID: &str = "mermaid";
 
 const STRIKE: &str = "~~";
+
+/// What an item of a list with no words is given, so that the view has something there: a
+/// space that is not white space to its parser, and is drawn as nothing.
+const BLANK: &str = "\u{A0}";
 
 /// The scheme of the address a wiki link is given in the read view's text. What follows
 /// it is the link's target and heading, percent-encoded. It is never written to a file.
@@ -194,7 +199,8 @@ pub fn prepare_with(note: &str, embeds: &Embeds, hidden: &[Range<usize>]) -> Rea
     collect(&root, note, &mut found);
 
     // What is put into the note's text, as ranges of the note and what stands there: the
-    // marks either side of a done task, which replace nothing, and each wiki link.
+    // marks either side of a done task and what gives an item with no words its bullet or
+    // box, which replace nothing, and each wiki link.
     let mut pieces: Vec<(Range<usize>, String)> = Vec::new();
     let hidden = folds::without_definitions(note, hidden);
     let is_hidden = |at: usize| {
@@ -204,6 +210,14 @@ pub fn prepare_with(note: &str, embeds: &Embeds, hidden: &[Range<usize>]) -> Rea
     for range in found.done.iter().filter(|done| !is_hidden(done.start)) {
         pieces.push((range.start..range.start, STRIKE.to_owned()));
         pieces.push((range.end..range.end, STRIKE.to_owned()));
+    }
+    for at in found.blank.iter().filter(|at| !is_hidden(**at)) {
+        let space = if note[..*at].ends_with([' ', '\t']) {
+            ""
+        } else {
+            " "
+        };
+        pieces.push((*at..*at, format!("{space}{BLANK}")));
     }
     // Whatever else is made of the text in one of these is passed over with it.
     for range in hidden.iter().cloned() {
@@ -421,6 +435,9 @@ fn percent_encode(text: &str) -> String {
 struct Found {
     /// The text of each done task, as a range in the note.
     done: Vec<Range<usize>>,
+    /// Where the words would begin in each item of a list that has none, after the bullet,
+    /// number or box and its space.
+    blank: Vec<usize>,
     diagrams: Vec<String>,
     /// What is not running text, as ranges in the note: code, links, images, HTML, maths
     /// and the front matter.
@@ -438,6 +455,26 @@ fn collect(node: &Node, note: &str, found: &mut Found) {
                 && let Some(range) = strikeable(note, position.start.offset..position.end.offset)
             {
                 found.done.push(range);
+            }
+        }
+        // The view's parser takes a box with nothing after it for text, where the list of
+        // todos and the terminal version have it as a task. An item with nothing in it is
+        // one to the parser, but the view draws no bullet or number without a text.
+        Node::ListItem(item) if item.checked.is_none() => {
+            let begins = match item.children.first() {
+                Some(Node::Paragraph(paragraph)) => paragraph.position.as_ref(),
+                None => item.position.as_ref(),
+                Some(_) => None,
+            };
+            if let Some(position) = begins
+                && let Some(written) = note.get(position.start.offset..position.end.offset)
+                && let mark = written.trim_end()
+                && (item.children.is_empty() || matches!(mark, "[ ]" | "[x]" | "[X]"))
+                && let after = &note[position.start.offset + mark.len()..]
+                && after.starts_with([' ', '\t', '\n', '\r'])
+            {
+                let space = usize::from(after.starts_with([' ', '\t']));
+                found.blank.push(note.len() - after.len() + space);
             }
         }
         Node::Code(code) if code.lang.as_deref() == Some(MERMAID) => {
@@ -949,6 +986,76 @@ mod tests {
     }
 
     #[test]
+    fn a_task_with_no_words_is_a_task_wherever_the_list_of_todos_has_one() {
+        /// The box of each task that the view's parser finds, as `true` for a done one.
+        fn boxes(node: &Node, found: &mut Vec<bool>) {
+            if let Node::ListItem(item) = node {
+                found.extend(item.checked);
+            }
+            for child in node.children().into_iter().flatten() {
+                boxes(child, found);
+            }
+        }
+        for note in [
+            "- [ ] \n",
+            "- [ ]\n",
+            "- [ ]",
+            "- [x] \n- [ ] \n- [ ] One\n",
+            "## Three things\n\n- [ ] \n- [ ] \n- [ ] \n\n## Notes\n",
+            "1. [ ] \n",
+            "- [ ] \n  - [X] \n",
+            "- [ ] \r\n- [ ] Two\r\n",
+            "> - [ ] \n",
+            "- [ ] \n\n  More of it.\n",
+            "- [] \n- [  ] \n- \\[ ] \n[ ] \n",
+            "```\n- [ ] \n```\n",
+        ] {
+            let read = prepare(note);
+            let mut seen = Vec::new();
+            if let Some(root) = parse(read.text()) {
+                boxes(&root, &mut seen);
+            }
+            let listed: Vec<bool> = crate::passage::tasks(note)
+                .iter()
+                .map(|task| task.done)
+                .collect();
+            assert_eq!(seen, listed, "{note:?}");
+        }
+        // The box is still the note's, so a click ticks it, and a click beside it is a click
+        // after its space, where the words go.
+        let note = "- [x] One\n- [ ] \n";
+        let read = prepare(note);
+        let words = read.text().find(BLANK).unwrap_or_default();
+        assert_eq!(read.to_note(words), note.len() - 1);
+        assert_eq!(read.to_note(words + BLANK.len()), note.len() - 1);
+        let at = read.text().find("[ ]").unwrap_or_default();
+        assert_eq!(
+            flip_task(note, read.range_to_note(at..at + 3)).map(|flip| flip.with),
+            Some("x")
+        );
+    }
+
+    #[test]
+    fn an_item_with_no_words_has_something_after_its_bullet() {
+        for (note, read_as) in [
+            ("- \n", "- \u{A0}\n"),
+            ("One\n\n-\n", "One\n\n- \u{A0}\n"),
+            ("1. One\n2. \n", "1. One\n2. \u{A0}\n"),
+            ("- One\n- \n- Three\n", "- One\n- \u{A0}\n- Three\n"),
+            // What is not an item, or has something in it, is left as it is.
+            ("One\n- \n", "One\n- \n"),
+            ("- ```\n  code\n  ```\n", "- ```\n  code\n  ```\n"),
+            ("```\n- \n```\n", "```\n- \n```\n"),
+        ] {
+            assert_eq!(
+                prepare(note).text(),
+                format!("{read_as}{}", end()),
+                "{note:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_done_task_over_two_lines_is_wrapped_whole() {
         let note = "- [x] First line\n  second line\n- [ ] Next\n";
         let read = prepare(note);
@@ -965,7 +1072,6 @@ mod tests {
             "- [x] Ends with a backslash\\\n",
             "- [x] An odd `tick\n",
             "- [x] Some <b>html</b>\n",
-            "- [x]\n",
         ] {
             let read = prepare(note);
             assert!(
