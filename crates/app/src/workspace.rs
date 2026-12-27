@@ -87,6 +87,7 @@ use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Places, S
 use russmd_core::link::{self, Place};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
+use russmd_core::preferences;
 use russmd_core::resume::LastNote;
 use russmd_core::settings::{EditorStyle, SidebarRow};
 use russmd_core::template::{self, Template};
@@ -173,29 +174,6 @@ pub fn templates_of(root: &Path, cx: &App) -> Vec<Template> {
         .filter(|counts| counts.root == root)
         .map(|counts| counts.templates.clone())
         .unwrap_or_default()
-}
-
-/// Every folder in a tree, parents before their children.
-fn folder_paths(folders: &[russmd_core::library::Folder]) -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    for folder in folders {
-        paths.push(folder.rel.clone());
-        paths.extend(folder_paths(&folder.children));
-    }
-    paths
-}
-
-/// The folders that can be kept from assistants: every one in the tree, and the links
-/// folder with its collections, which is not in the tree while it holds only links.
-fn private_choices(library: &Library, links: &str) -> Vec<PathBuf> {
-    let links = Path::new(links);
-    let mut paths = folder_paths(&library.folders);
-    if !library.links.is_empty() || !library.collections.is_empty() {
-        paths.retain(|path| !path.starts_with(links));
-        paths.push(links.to_path_buf());
-        paths.extend(folder_paths(&library.collections));
-    }
-    paths
 }
 
 /// How long the folder must be quiet before it is read again. A save is several events.
@@ -1007,7 +985,7 @@ impl Workspace {
             notes: self.library.notes.len(),
             links: self.library.links.len(),
             folders: self.library.folder_count(),
-            tree: private_choices(&self.library, &self.links_folder),
+            tree: preferences::folders_of(&self.library, &self.links_folder),
         });
 
         // A selected or open folder may have gone.
@@ -3678,7 +3656,7 @@ fn segment_width(label: &'static str, palette: &Palette, window: &mut Window) ->
 /// it does: raised when it is the one in force. The quick entry box's choice of
 /// destination and the font choice in Settings are built from it.
 pub fn segment_shape(
-    label: &'static str,
+    label: impl Into<SharedString>,
     active: bool,
     palette: &Palette,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
@@ -3692,15 +3670,16 @@ pub fn segment_shape(
 
 /// A segment's label, in the colour of the one in force or of the others.
 fn segment_label(
-    label: &'static str,
+    label: impl Into<SharedString>,
     active: bool,
     palette: &Palette,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let label = label.into();
     div()
-        .id(label)
+        .id(label.clone())
         // One of a group: which is in force is its selected state.
         .role(Role::RadioButton)
-        .aria_label(label)
+        .aria_label(label.clone())
         .aria_selected(active)
         .px(px(SEGMENT_PADDING))
         .py(px(3.))

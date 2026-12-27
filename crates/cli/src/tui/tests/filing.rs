@@ -483,7 +483,7 @@ fn the_trash_is_emptied_from_its_row_and_from_the_commands() {
         assert!(run.app.trash.is_empty());
         // With nothing in it there is nothing to empty.
         run.keys(":empty");
-        assert!(run.app.picker.as_ref().unwrap().offers.is_empty());
+        assert!(!run.offered().iter().any(|name| name == "Empty Trash…"));
     }
 }
 

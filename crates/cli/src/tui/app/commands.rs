@@ -15,7 +15,8 @@ use russmd_core::{address, article, lang, link, template, vault};
 
 use super::filing::Wanted;
 use super::picking::{Choice, For, Offer, Picker};
-use super::{App, Ask, Column, Input, Place, Spot, To, Which, saved};
+use super::preferences::Act;
+use super::{App, Ask, Column, Input, Pane, Place, Spot, To, Which, saved};
 use crate::notes::{Job, Setting};
 use crate::tui::editor::Make;
 
@@ -149,6 +150,9 @@ pub enum Command {
     Mouse,
     Menu,
     Commands,
+    /// Open Settings at one of its panes, and do something there.
+    Settings(Pane),
+    Settle(Act),
     Help,
     Quit,
 }
@@ -208,6 +212,7 @@ impl Command {
             'm' => Command::Mouse,
             '.' => Command::Menu,
             ':' => Command::Commands,
+            ',' => Command::Settings(Pane::default()),
             '?' => Command::Help,
             'q' => Command::Quit,
             _ => return None,
@@ -336,7 +341,17 @@ impl App {
     /// Does a command. `on` is the note, the saved page or the thing in the Trash that it is
     /// about, if it is about one.
     pub(super) fn run_on(&mut self, command: Command, on: Option<PathBuf>) -> Option<Ask> {
+        // Anything that is done to the notes is done where they are.
+        let stays = matches!(
+            command,
+            Command::Settle(_) | Command::Set(_) | Command::Mouse | Command::Help
+        );
+        if !stays {
+            self.panes = None;
+        }
         match command {
+            Command::Settings(pane) => return self.open_settings(pane),
+            Command::Settle(act) => return self.settle(act),
             Command::NewNote => {
                 let folder = self.a_folder(on.as_deref());
                 let is_template = folder.as_ref().map_or(self.is_in_templates(), |folder| {
@@ -644,6 +659,12 @@ impl App {
                 Do::SaveAsTemplate,
             ),
             (
+                true,
+                lang::commands::new_template_for_daily_notes(),
+                "",
+                Do::Settle(Act::DailyTemplate),
+            ),
+            (
                 folder.is_some(),
                 customise,
                 "",
@@ -910,6 +931,12 @@ impl App {
             (true, lang::common::show_links(), "4", Do::Go(Place::Links)),
             (true, lang::common::add_a_link(), "u", Do::AddLink),
             (
+                true,
+                lang::common::save_from_your_browser(),
+                "",
+                Do::Settle(Act::Bookmark),
+            ),
+            (
                 !self.is_checking(),
                 lang::common::check_for_dead_links(),
                 "",
@@ -966,6 +993,12 @@ impl App {
                 lang::common::empty_trash(),
                 "",
                 Do::EmptyTrash,
+            ),
+            (
+                true,
+                lang::common::settings(),
+                ",",
+                Do::Settings(Pane::default()),
             ),
         ];
         let own = [

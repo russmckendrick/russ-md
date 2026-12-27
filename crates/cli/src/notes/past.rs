@@ -70,7 +70,7 @@ impl Notes {
         let (_, format) = text::decode(expected);
         let whole = text::encode(&text::decode(version).0, format);
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
-        let saved = history::writing(&self.history, by, || {
+        let saved = history::writing(&self.history(), by, || {
             vault::save_note(&path, &whole, Some(expected))
         });
         match saved.map_err(|problem| problem.to_string())? {
@@ -79,11 +79,6 @@ impl Notes {
                 Err(lang::terminal::that_note_has_been_changed_since().to_owned())
             }
         }
-    }
-
-    #[cfg(test)]
-    pub fn history(&self) -> &history::History {
-        &self.history
     }
 
     /// Deletes every version of a note.

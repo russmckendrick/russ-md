@@ -44,7 +44,7 @@ fn run(cli: Cli) -> Result<bool, String> {
         if !terminal || !std::io::stdin().is_terminal() {
             return Err(lang::command_line::the_terminal_version_needs_a_terminal().to_owned());
         }
-        return tui::run(Notes::open(cli.places)?).map(|()| true);
+        return tui::run(cli.places).map(|()| true);
     };
     if let Command::Completions { shell } = command {
         let mut script = Vec::new();

@@ -98,7 +98,7 @@ pub fn save<T: State>(dir: &Path, known: &T, mine: &T) -> Result<T> {
 
 /// `theirs`, with what `mine` has changed since both were `known`. Where both have changed
 /// the same thing it is as in `mine`.
-fn joined<T: State>(known: &T, mine: &T, theirs: &T) -> T {
+pub fn joined<T: State>(known: &T, mine: &T, theirs: &T) -> T {
     if theirs == known {
         return mine.clone();
     }

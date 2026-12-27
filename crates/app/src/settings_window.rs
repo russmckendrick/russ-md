@@ -30,7 +30,6 @@ use gpui_kit::{
 };
 use russmd_core::access::AccessLevel;
 use russmd_core::assistant;
-use russmd_core::attachment::size_label;
 use russmd_core::clients::{self, Server, State};
 use russmd_core::command::Link;
 use russmd_core::daily;
@@ -38,7 +37,7 @@ use russmd_core::due;
 use russmd_core::file_text::work::Standing;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
-use russmd_core::remind;
+use russmd_core::preferences::{self, Private, ahead_label, note_name, note_path, sentence};
 use russmd_core::settings::{
     Collections, GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, KeptFor,
     LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont,
@@ -48,10 +47,7 @@ use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::template::{self, Part, Template};
 use russmd_core::theme::{Accent, Appearance, Highlight, Status};
 use russmd_core::update::{Install, UPGRADE_COMMAND};
-use russmd_core::{
-    lang::{self, grouped},
-    library, text, vault,
-};
+use russmd_core::{lang, library, text, vault};
 
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates, ClearHistory,
@@ -69,7 +65,7 @@ use crate::actions::{
     SetTerminalSidebar, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark, ShowNote,
     ToggleFullWidth, TryReminder,
 };
-use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
+use crate::ai_access::{self, AiAccess, Client, Pending, Said};
 use crate::assets::Icon;
 use crate::file_text::FileText;
 use crate::folder_choice;
@@ -679,40 +675,12 @@ impl SettingsView {
         let session = Session::global(cx);
         let settings = &session.settings;
         let folder = session.notes_folder();
-        let own = Path::new(settings.ai_folder());
         let tree = cx
             .try_global::<LibraryCounts>()
             .filter(|counts| Some(counts.root.as_path()) == folder)
             .map(|counts| counts.tree.as_slice())
             .unwrap_or_default();
-        // The assistant's own folder is left out: kept from assistants, it would be no
-        // use to them.
-        let mut folders: Vec<FolderRow> = tree
-            .iter()
-            .filter(|rel| !rel.starts_with(own))
-            .map(|rel| {
-                let private = settings.ai_private_folders.contains(rel);
-                FolderRow {
-                    rel: rel.clone(),
-                    depth: rel.components().count().saturating_sub(1),
-                    private,
-                    covered: !private && settings.is_private(rel),
-                    gone: false,
-                }
-            })
-            .collect();
-        // A folder that was made private and has since gone can still be let go of.
-        for listed in &settings.ai_private_folders {
-            if !tree.contains(listed) {
-                folders.push(FolderRow {
-                    rel: listed.clone(),
-                    depth: 0,
-                    private: true,
-                    covered: false,
-                    gone: true,
-                });
-            }
-        }
+        let folders = preferences::private_folders(tree, settings);
 
         let state = cx.global::<AiAccess>();
         let today = session.clock.today();
@@ -1042,7 +1010,7 @@ struct AiModel {
     on: bool,
     level: AccessLevel,
     /// Every folder but the assistant's own, with whether it is kept from assistants.
-    folders: Vec<FolderRow>,
+    folders: Vec<Private>,
     /// Whether a notes folder has been chosen.
     has_folder: bool,
     /// The name of the assistant's folder, as the settings have it.
@@ -1061,19 +1029,6 @@ struct AiModel {
     working: bool,
     said: Option<Said>,
     log: log::Log,
-}
-
-/// One folder, as the list of private folders shows it.
-struct FolderRow {
-    rel: PathBuf,
-    /// How far inside the notes folder it is: 0 for a folder at the top.
-    depth: usize,
-    /// It is itself kept from assistants.
-    private: bool,
-    /// A folder it is inside is.
-    covered: bool,
-    /// It is listed as private and is no longer in the notes folder.
-    gone: bool,
 }
 
 /// One system-wide shortcut, as the Shortcuts pane shows it.
@@ -1865,26 +1820,18 @@ fn search(model: &Model) -> AnyElement {
         .child(labelled_row(
             lang::settings::files_read(),
             caption(
-                files_read(model.search_files, model.files.as_ref()),
+                preferences::files_read(
+                    model.search_files,
+                    model
+                        .files
+                        .as_ref()
+                        .map(|files| (files.files, files.read, files.takes)),
+                ),
                 palette,
             ),
             div(),
         ))
         .into_any_element()
-}
-
-fn files_read(on: bool, files: Option<&Standing>) -> SharedString {
-    match files {
-        _ if !on => lang::settings::none_the_text_that_was_kept().into(),
-        None => "".into(),
-        Some(files) if files.files == 0 => lang::settings::there_are_none_in_your_notes().into(),
-        Some(files) => lang::settings::of_their_text_takes_on_this(
-            grouped(files.read),
-            size_label(files.takes),
-            grouped(files.files),
-        )
-        .into(),
-    }
 }
 
 fn history(model: &Model) -> AnyElement {
@@ -1909,14 +1856,8 @@ fn history(model: &Model) -> AnyElement {
                 },
             )
         }));
-    let (space, any) = match model.history_size {
-        None => ("".into(), false),
-        Some(0) => (lang::settings::there_are_none_on_this_mac().into(), false),
-        Some(size) => (
-            lang::settings::they_take_on_this_mac(size_label(size)),
-            true,
-        ),
-    };
+    let any = model.history_size.is_some_and(|size| size > 0);
+    let space = preferences::history_takes(model.history_size);
     div()
         .flex()
         .flex_col()
@@ -2232,17 +2173,10 @@ fn links_kept(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let (about, colour): (SharedString, _) = match &model.links_refused {
         Some(refused) => (refused.clone(), palette.status(Status::Warning).mark),
-        None => {
-            let kept = match model.links_count {
-                0 => lang::settings::each_link_is_a_file_in().to_owned(),
-                1 => lang::settings::the_1_link_you_have_saved().to_owned(),
-                many => lang::settings::the_links_you_have_saved_are(many),
-            };
-            (
-                lang::settings::a_new_name_does_not_rename(&kept).into(),
-                palette.secondary,
-            )
-        }
+        None => (
+            preferences::links_kept(model.links_count).into(),
+            palette.secondary,
+        ),
     };
     labelled_row(
         lang::common::folder_name(),
@@ -2569,7 +2503,7 @@ fn source_settings(model: &Model) -> AnyElement {
     use russmd_core::settings::SourceSettings;
     let s = model.source;
     let p = &model.palette;
-    let choices = |items: Vec<(&'static str, SourceSettings)>| {
+    let choices = |items: Vec<(SharedString, SourceSettings)>| {
         div()
             .flex()
             .flex_none()
@@ -2600,18 +2534,24 @@ fn source_settings(model: &Model) -> AnyElement {
         .child(setting_row(
             lang::settings::font(),
             lang::settings::for_markdown_source_only(),
-            choices(vec![
-                ("SF Mono", SourceSettings { menlo: false, ..s }),
-                ("Menlo", SourceSettings { menlo: true, ..s }),
-            ]),
+            choices(
+                [false, true]
+                    .map(|menlo| {
+                        (
+                            SourceSettings::font(menlo).into(),
+                            SourceSettings { menlo, ..s },
+                        )
+                    })
+                    .to_vec(),
+            ),
             p,
         ))
         .child(setting_row(
             lang::settings::size(),
             lang::settings::in_points(),
             choices(
-                [("12", 12), ("14", 14), ("16", 16), ("18", 18)]
-                    .map(|(label, size)| (label, SourceSettings { size, ..s }))
+                SourceSettings::SIZES
+                    .map(|size| (size.to_string().into(), SourceSettings { size, ..s }))
                     .to_vec(),
             ),
             p,
@@ -2625,7 +2565,7 @@ fn source_settings(model: &Model) -> AnyElement {
                     (lang::settings::light(), Some(false)),
                     (lang::settings::dark(), Some(true)),
                 ]
-                .map(|(label, dark)| (label, SourceSettings { dark, ..s }))
+                .map(|(label, dark)| (label.into(), SourceSettings { dark, ..s }))
                 .to_vec(),
             ),
             p,
@@ -2730,16 +2670,6 @@ fn quick_add(model: &Model) -> AnyElement {
         .into_any_element()
 }
 
-/// How long before its time a todo's reminder is, in words.
-fn ahead_label(minutes: u16) -> String {
-    match minutes {
-        0 => lang::settings::at_its_time().to_owned(),
-        1 => lang::settings::one_minute_before().to_owned(),
-        60 => lang::settings::one_hour_before().to_owned(),
-        minutes => lang::settings::minutes_before(minutes),
-    }
-}
-
 /// Whether todos that are due are said, and when the day's are.
 fn todo_reminders(model: &Model) -> AnyElement {
     let palette = &model.palette;
@@ -2759,16 +2689,7 @@ fn todo_reminders(model: &Model) -> AnyElement {
         .gap(px(6.))
         .child(svg_icon(Icon::ChevronDown, 10., palette.secondary))
         .on_click(move |event, window, cx| {
-            let mut times: Vec<due::Time> = (6..=12)
-                .flat_map(|hour| [(hour, 0), (hour, 30)])
-                .chain([(17, 0), (18, 0), (20, 0)])
-                .collect();
-            // One written in the settings file by hand is kept in the list.
-            if !times.contains(&now) {
-                times.push(now);
-                times.sort_unstable();
-            }
-            let entries = times
+            let entries = preferences::reminder_times(now)
                 .into_iter()
                 .map(|time| Entry::ticked(due::clock(time), time == now, SetReminderTime { time }))
                 .collect();
@@ -2783,12 +2704,7 @@ fn todo_reminders(model: &Model) -> AnyElement {
         .gap(px(6.))
         .child(svg_icon(Icon::ChevronDown, 10., palette.secondary))
         .on_click(move |event, window, cx| {
-            let mut choices = remind::AHEAD.to_vec();
-            if !choices.contains(&before) {
-                choices.push(before);
-                choices.sort_unstable();
-            }
-            let entries = choices
+            let entries = preferences::aheads(before)
                 .into_iter()
                 .map(|minutes| {
                     let action = SetReminderAhead { minutes };
@@ -2843,12 +2759,6 @@ fn todo_reminders(model: &Model) -> AnyElement {
 /// What can be written in a todo to say when it is due. A click copies one.
 fn todo_words(model: &Model) -> AnyElement {
     let palette = &model.palette;
-    let words = [
-        ("due:friday", lang::settings::the_day_it_is_due()),
-        ("at:15:30", lang::settings::a_time_with_a_reminder_then()),
-        ("every:week", lang::settings::again_each_time_it_is_done()),
-        ("every:2-months", lang::settings::and_so_on_for_days_to()),
-    ];
     div()
         .flex()
         .flex_col()
@@ -2858,28 +2768,16 @@ fn todo_words(model: &Model) -> AnyElement {
             palette,
         ))
         .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .mx(px(-6.))
-                .children(words.map(|(word, about)| copied_word(word, about.to_owned(), palette))),
+            div().flex().flex_wrap().mx(px(-6.)).children(
+                preferences::todo_words()
+                    .map(|(word, about)| copied_word(word, about.to_owned(), palette)),
+            ),
         )
         .into_any_element()
 }
 
 /// The notes folder: where it is, what it holds, and the way to change it.
 /// What each system-wide shortcut is for, under its name.
-fn hotkey_purpose(hotkey: Hotkey) -> &'static str {
-    match hotkey {
-        Hotkey::Capture => lang::settings::opens_the_capture_panel_over_any(),
-        Hotkey::Today => lang::settings::brings_up_todays_note_ready_to(),
-        Hotkey::Todo => lang::settings::opens_a_box_that_adds_a(),
-        Hotkey::Link => lang::settings::opens_a_box_with_the_address_you_copied_over_any(),
-    }
-}
-
-/// The Shortcuts pane: the system-wide shortcuts, each with the keys it has. A click
-/// on the keys waits for new ones.
 fn shortcuts(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let warning = palette.status(Status::Warning).mark;
@@ -2898,7 +2796,7 @@ fn shortcuts(model: &Model) -> AnyElement {
         } else if let Some(problem) = row.problem.clone().filter(|_| row.keys.is_some()) {
             (problem, warning)
         } else {
-            (hotkey_purpose(hotkey).into(), palette.secondary)
+            (preferences::purpose(hotkey).into(), palette.secondary)
         };
         let keys: SharedString = if row.recording {
             lang::settings::press_keys().into()
@@ -3378,18 +3276,7 @@ fn ai_private(model: &Model) -> AnyElement {
     }
     for (index, row) in model.ai.folders.iter().enumerate() {
         let folder = row.rel.clone();
-        let name = row
-            .rel
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let note = if row.gone {
-            Some(lang::settings::not_in_the_notes_folder_now())
-        } else if row.covered {
-            Some(lang::settings::inside_a_private_folder())
-        } else {
-            None
-        };
+        let (name, note) = (row.name(), row.about());
         let switch = Switch::new(("ai-private", index))
             .accessibility_label(lang::settings::keep_private(&name))
             .checked(row.private || row.covered)
@@ -3417,11 +3304,7 @@ fn ai_private(model: &Model) -> AnyElement {
                         .flex()
                         .items_baseline()
                         .gap(px(8.))
-                        .child(div().truncate().child(if row.gone {
-                            row.rel.to_string_lossy().into_owned()
-                        } else {
-                            name
-                        }))
+                        .child(div().truncate().child(name))
                         .children(note.map(|note| caption(note, palette).flex_none())),
                 )
                 .child(div().flex_none().child(switch)),
@@ -3618,35 +3501,7 @@ fn pending_change(
     server: &Server,
     palette: &Palette,
 ) -> impl IntoElement + use<> {
-    let kept = lang::settings::the_rest_of_the_file_is(russmd_core::APP_NAME);
-    let (about, shown): (String, Option<String>) = match &pending.step {
-        Step::Write(change) if pending.connect && change.before.is_some() => (
-            lang::settings::this_will_be_merged_into(&kept, change.path.display()),
-            Some(server.snippet().trim_end().to_owned()),
-        ),
-        Step::Write(change) if pending.connect => (
-            lang::settings::will_be_made(change.path.display()),
-            Some(server.snippet().trim_end().to_owned()),
-        ),
-        Step::Write(change) => (
-            lang::settings::the_entry_will_be_taken_out(
-                &kept,
-                change.path.display(),
-                clients::SERVER_NAME,
-            ),
-            None,
-        ),
-        Step::Run { commands, .. } => (
-            lang::settings::this_will_be_run().to_owned(),
-            Some(
-                commands
-                    .iter()
-                    .map(|command| clients::command_line(command))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ),
-        ),
-    };
+    let (about, shown) = (pending.about(), pending.shows(server));
     div()
         .flex()
         .flex_col()
@@ -3660,11 +3515,7 @@ fn pending_change(
                 .gap(px(8.))
                 .child(button(
                     "confirm-client-change",
-                    if pending.connect {
-                        lang::settings::connect()
-                    } else {
-                        lang::settings::disconnect()
-                    },
+                    pending.verb(),
                     Some(Box::new(ConfirmClientChange)),
                     palette,
                 ))
@@ -3675,28 +3526,6 @@ fn pending_change(
                     palette,
                 )),
         )
-}
-
-/// A note as the list names it: its path inside the notes folder, without the `.md`.
-fn note_name(rel: &Path) -> String {
-    note_path(&rel.with_extension(""))
-}
-
-/// A path inside the notes folder, written with `/` whatever the system uses.
-fn note_path(rel: &Path) -> String {
-    rel.components()
-        .map(|part| part.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-/// A reason as `core` gives it, which starts in lower case, as a sentence of its own.
-pub(crate) fn sentence(reason: &str) -> String {
-    let mut letters = reason.chars();
-    match letters.next() {
-        Some(first) => first.to_uppercase().chain(letters).collect(),
-        None => String::new(),
-    }
 }
 
 /// Text to be read exactly: a configuration, or a line for a terminal.
@@ -3847,27 +3676,3 @@ trait ChosenStyle: Styled + Sized {
 }
 
 impl<T: Styled> ChosenStyle for T {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_note_is_named_by_its_path_without_the_extension() {
-        assert_eq!(
-            note_name(Path::new("Daily/2026-12-19.md")),
-            "Daily/2026-12-19"
-        );
-        assert_eq!(note_name(Path::new("Plan.md")), "Plan");
-        assert_eq!(
-            note_path(Path::new("AI/Instructions.md")),
-            "AI/Instructions.md"
-        );
-    }
-
-    #[test]
-    fn a_reason_starts_with_a_capital() {
-        assert_eq!(sentence("a folder needs a name"), "A folder needs a name");
-        assert_eq!(sentence(""), "");
-    }
-}

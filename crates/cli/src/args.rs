@@ -44,6 +44,14 @@ pub struct Places {
     )]
     pub data_dir: Option<PathBuf>,
     #[arg(
+        help = lang::command_help::look_for_the_apps_of_assistants(),
+        long,
+        global = true,
+        value_name = lang::command_help::a_folder(),
+        help_heading = lang::command_help::for_trying_things_out()
+    )]
+    pub clients_home: Option<PathBuf>,
+    #[arg(
         help = lang::command_help::start_the_clock_at_this_local(),
         long,
         global = true,

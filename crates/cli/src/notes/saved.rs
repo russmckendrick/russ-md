@@ -49,7 +49,7 @@ impl Notes {
 
     /// Keeps what a check found, for the app too.
     pub fn keep_checks(&self, tally: &Tally) -> Result<Checks, String> {
-        let library = library::scan(&self.root, self.settings.places())
+        let library = library::scan(&self.root, self.settings().places())
             .map_err(|problem| problem.to_string())?;
         let is_saved = |address: &str| {
             let mut links = library.links.iter();

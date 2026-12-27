@@ -5,7 +5,7 @@ use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEven
 use ratatui::layout::{Position, Rect};
 
 use super::commands::{Command, Thing};
-use super::{App, Ask, At, Column, Place};
+use super::{App, Ask, At, Column, Pane, Place};
 use crate::render::Goes;
 
 /// The lines a turn of the wheel goes.
@@ -46,6 +46,12 @@ pub enum Spot {
     InfoRow(usize),
     Map,
     Do(Command),
+    /// A pane of Settings, a row of the one that is open, what is at the right of that, and
+    /// the marks beside it that choose the one before and after.
+    Pane(Pane),
+    Setting(usize),
+    SettingOf(usize),
+    StepSetting(usize, isize),
     /// The box over the page, and a row in it.
     Over,
     Offer(usize),
@@ -75,6 +81,9 @@ impl App {
 
     pub fn mouse(&mut self, event: MouseEvent) -> Option<Ask> {
         let at = Position::new(event.column, event.row);
+        if self.panes.is_some() && !self.is_boxed() && !self.help {
+            return self.panes_mouse(&event);
+        }
         let presses = matches!(event.kind, MouseEventKind::Down(_));
         if !self.is_boxed() && self.finding.is_some() && presses {
             match self.spot(at) {
@@ -267,6 +276,7 @@ impl App {
                 return self.act(&goes);
             }
             Spot::Find { .. } | Spot::FindBar | Spot::On(_) => {}
+            Spot::Pane(_) | Spot::Setting(_) | Spot::SettingOf(_) | Spot::StepSetting(..) => {}
             Spot::Info | Spot::InfoRow(_) | Spot::Map | Spot::Do(_) => {}
             Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
         }

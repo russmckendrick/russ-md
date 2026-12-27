@@ -1010,6 +1010,7 @@ Brought up to the Pro window on 26 December 2026, at the user's request: "apply 
 - **A comparison** is in the place of the note, at the same width. Its title is where the note's folder is, with the switch at the right, and under the hairline is what it says of itself, with Copy and Restore beside it. It opens three lines above the first that differs.
 - **The commands** print on whatever background the terminal has, so they use the terminal's own named colours and not the theme's.
 - Nothing moves but the lines where nothing is chosen, slowly, and not with Reduce Motion on.
+- **Settings** has the panes in the sidebar's tone at the left, 26 cells wide, and the rows of the open one on the sheet, no wider than 90. A group's name is in the `label` style, a row's name in `fg` with what it has at the right edge, and what it does under it in `muted`, or in the overdue colour when something is wrong. The chosen row is tinted as in a list, with everything that is said under it. A switch is `━●` and `●━` beside its word. A button and a field have the ground of inline code, and that of the sheet on the tinted row. A colour is `■` before its name. In a window under 72 cells the panes and the rows take turns.
 
 ### 7.25 Links
 

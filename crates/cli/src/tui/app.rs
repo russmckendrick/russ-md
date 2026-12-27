@@ -20,6 +20,7 @@ mod mouse;
 mod organising;
 mod past;
 mod picking;
+mod preferences;
 mod saved;
 mod spelling;
 mod tagging;
@@ -33,6 +34,7 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use russmd_core::clip::Link;
+use russmd_core::connecting::{Client, Pending};
 use russmd_core::dates::{Clock, Date, LocalTime};
 use russmd_core::deleted::Entry;
 use russmd_core::embed::{self, Embeds};
@@ -72,6 +74,7 @@ use self::marking::{Marking, PageText};
 pub use self::mouse::{Spot, matters};
 pub use self::past::{Past, Sheet, is_told};
 pub use self::picking::Picker;
+pub use self::preferences::{Has as PaneHas, Line as PaneLine, Pane, Panes, Row as PaneRow, Words};
 use self::saved::Checking;
 use self::spelling::{Guesses, Spelling};
 pub use self::tagging::TagSheet;
@@ -82,7 +85,7 @@ use super::editor::{Editor, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
 use crate::look::Look;
-use crate::notes::{Binned, Filed, Found, Job, Pair, Setting};
+use crate::notes::{Binned, Facts, Filed, Found, Job, Pair, Setting};
 use crate::render::{self, Drawn, Gallery};
 
 /// How long what was said stays at the foot.
@@ -341,6 +344,25 @@ pub enum Ask {
     ClearHistory(Option<PathBuf>),
     /// Keep something that was chosen, for the app too.
     Set(Setting),
+    /// Look at what Settings shows that is not among the settings.
+    ReadFacts,
+    /// Have the notes be in this folder.
+    UseFolder(PathBuf),
+    /// Work out what connecting an assistant's app would change, or disconnecting it, and
+    /// make that change.
+    Propose {
+        client: Client,
+        connect: bool,
+    },
+    Connect(Pending),
+    /// Go to the note for assistants, or to a template of the app's own daily note, which are
+    /// made for it.
+    Instructions,
+    DailyTemplate,
+    /// Show the folder for the user's own themes in the Finder.
+    ShowThemes,
+    /// Read the folder again: where some of the notes are has another name.
+    ReadAgain,
     /// Give the app an address.
     Open(String),
     Quit,
@@ -360,6 +382,10 @@ impl Ask {
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
                 | Ask::Set(_)
+                | Ask::ReadFacts
+                | Ask::Propose { .. }
+                | Ask::Connect(_)
+                | Ask::ShowThemes
                 | Ask::Fold { .. }
                 | Ask::Spell(_)
                 | Ask::Learn(_)
@@ -382,6 +408,23 @@ pub enum Told {
     Picture(Box<Came>),
     /// It was done, and what to say of it, if anything.
     Did(Option<String>),
+    /// Something that was chosen was kept or could not be, and the settings as they are.
+    Kept {
+        now: Option<Box<Settings>>,
+        problem: Option<String>,
+    },
+    /// What Settings looks up.
+    Facts(Box<Facts>),
+    /// The notes are in another folder from now on.
+    UsesFolder,
+    Proposed {
+        client: Client,
+        change: Result<Option<Pending>, String>,
+    },
+    Connected {
+        client: Client,
+        done: Result<String, String>,
+    },
     /// Notes were moved, renamed, copied or deleted. The notes as they are since come with
     /// it, so that there is no moment at which what moved is known by a path that is not.
     Filed {
@@ -769,6 +812,9 @@ pub struct App {
     pub picker: Option<Picker>,
     pub tag_sheet: Option<TagSheet>,
     pub form: Option<Form>,
+    /// Settings, while it is open, and how many changes of a setting are being kept.
+    pub panes: Option<Panes>,
+    pub keeping: usize,
     /// Which links are dead, the check that is being done, and how the last one went.
     checks: Checks,
     checking: Option<Checking>,
@@ -894,6 +940,8 @@ impl App {
             picker: None,
             tag_sheet: None,
             form: None,
+            panes: None,
+            keeping: 0,
             checks: Checks::default(),
             checking: None,
             checked: None,
@@ -1417,6 +1465,7 @@ impl App {
                 }
                 self.show_what_came();
                 self.show_text_that_came();
+                self.look_again();
                 // Something was put back, or it changed in the app.
                 if self.place == Place::Trash {
                     self.asks.push_back(Ask::ReadTrash);
@@ -1436,6 +1485,22 @@ impl App {
                 }
             }
             Told::Did(Some(text)) => self.say(text, false),
+            Told::Kept { now, problem } => {
+                self.keeping = self.keeping.saturating_sub(1);
+                // While another is on its way to the file, what is here is newer.
+                if let Some(now) = now.filter(|_| self.keeping == 0) {
+                    self.settings_are(*now);
+                }
+                if let Some(problem) = problem {
+                    self.say(problem, true);
+                }
+                self.look_again();
+            }
+            Told::Facts(facts) => self.facts_came(*facts),
+            // The program opens again in it: see `run`.
+            Told::UsesFolder => {}
+            Told::Proposed { client, change } => self.proposed(client, change),
+            Told::Connected { client, done } => self.connected(client, done),
             Told::Did(None) => {}
             Told::Filed { filed, found } => {
                 self.filed(*filed);
@@ -1494,7 +1559,10 @@ impl App {
             }
             Told::TextPut { rel, before, after } => self.text_put(rel, before, after),
             Told::TextTurned { rel, before, after } => self.text_turned(&rel, &before, &after),
-            Told::HistoryCleared => self.history_cleared(),
+            Told::HistoryCleared => {
+                self.history_cleared();
+                self.look_again();
+            }
             Told::Spelt(checked) => self.spelt(checked),
             Told::Learned => self.learned(),
             // A note that was named for an address is named for its card now.
@@ -1953,6 +2021,9 @@ impl App {
         if self.tag_sheet.is_some() {
             return self.tag_sheet_paste(text);
         }
+        if self.panes.is_some() && self.picker.is_none() {
+            return self.panes_paste(text);
+        }
         if self.form.is_some() && self.picker.is_none() {
             return self.form_paste(text);
         }
@@ -2011,6 +2082,9 @@ impl App {
 
     fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        if self.panes.is_some() && self.picker.is_none() && !self.help {
+            return self.panes_key(key);
+        }
         // A box that is up over a note that is written in is for that, and has the keys.
         if self.picker.is_none() {
             if self.finding.is_some() {

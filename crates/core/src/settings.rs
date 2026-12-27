@@ -381,6 +381,15 @@ pub struct SourceSettings {
     /// None follows the window. Otherwise true selects Pro Dark.
     pub dark: Option<bool>,
 }
+impl SourceSettings {
+    /// The sizes that Settings offers.
+    pub const SIZES: [u8; 4] = [12, 14, 16, 18];
+
+    /// The name of the font, one or the other.
+    pub fn font(menlo: bool) -> &'static str {
+        if menlo { "Menlo" } else { "SF Mono" }
+    }
+}
 impl Default for SourceSettings {
     fn default() -> Self {
         Self {

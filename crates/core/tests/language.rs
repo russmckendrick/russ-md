@@ -30,12 +30,11 @@ const NOT_READ: [&str; 11] = [
 /// begin.
 const NOT_SAID: [(&str, &str); 35] = [
     // Names of files and folders, of fonts, of programs, of services and of keys.
-    ("app/src/ai_access.rs", "Claude "),
     ("app/src/reader.rs", "Helvetica Neue"),
-    ("app/src/settings_window.rs", "SF Mono"),
     ("cli/src/tui/draw.rs", "g G, pg up, pg dn"),
     ("cli/src/tui/pictures.rs", "Helvetica Neue"),
     ("core/src/clients.rs", "Application Support"),
+    ("core/src/connecting.rs", "Claude "),
     ("core/src/export.rs", "Helvetica Neue"),
     ("core/src/file_text.rs", "File text"),
     ("core/src/link.rs", "New Collection"),
@@ -44,6 +43,7 @@ const NOT_SAID: [(&str, &str); 35] = [
     ("core/src/locations.rs", "Google Drive"),
     ("core/src/locations.rs", "iCloud Drive"),
     ("core/src/settings.rs", "Application Support"),
+    ("core/src/settings.rs", "SF Mono"),
     ("core/src/vault.rs", "New Folder"),
     // What another program is given, or says.
     ("app/src/document.rs", " (os error"),

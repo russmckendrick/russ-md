@@ -8,6 +8,7 @@ mod info;
 mod over;
 mod past;
 mod picker;
+mod preferences;
 mod sizing;
 mod tagging;
 
@@ -61,8 +62,8 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("⌃Z ⌃Y", lang::terminal::undo_redo_what_was_done_to()),
             ("⌃S", lang::terminal::keep_what_is_searched_for()),
             ("s", lang::terminal::the_next_search_that_is_kept()),
-            ("b, v", lang::terminal::show_or_hide_the_sidebar_the()),
-            ("z", lang::terminal::the_note_alone_and_back()),
+            ("b, v, z", lang::terminal::hide_the_sidebar_the_list()),
+            (",", lang::common::settings_label()),
             ("p", lang::terminal::show_the_pictures_or_their_names()),
             ("m", lang::terminal::give_the_mouse_up_to_select()),
             ("q", lang::terminal::quit()),
@@ -217,25 +218,10 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         height: area.height - foot_height,
         ..area
     };
-    let columns = Columns::of(app, page);
-    surfaces(frame, area, page, &columns, &look);
-    for (area, column) in [
-        (columns.sidebar, Column::Sidebar),
-        (columns.list, Column::List),
-        (columns.note, Column::Note),
-    ] {
-        if let Some(area) = area {
-            app.drew(area, Spot::Column(column));
-        }
-    }
-    if let Some(column) = columns.sidebar {
-        sidebar(app, frame, column, &look);
-    }
-    if let Some(column) = columns.list {
-        list(app, frame, column, &look);
-    }
-    if let Some(column) = columns.note {
-        note(app, frame, column, &look);
+    if app.panes.is_some() {
+        preferences::settings(app, frame, area, page, &look);
+    } else {
+        columns(app, frame, area, page, &look);
     }
     foot(app, frame, row(area, usize::from(area.height) - 1));
     if app.picker.is_some() {
@@ -249,6 +235,30 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     if app.help {
         help(app, frame, area);
+    }
+}
+
+/// The sidebar, the list and the note.
+fn columns(app: &mut App, frame: &mut Frame<'_>, area: Rect, page: Rect, look: &Look) {
+    let columns = Columns::of(app, page);
+    surfaces(frame, area, page, &columns, look);
+    for (area, column) in [
+        (columns.sidebar, Column::Sidebar),
+        (columns.list, Column::List),
+        (columns.note, Column::Note),
+    ] {
+        if let Some(area) = area {
+            app.drew(area, Spot::Column(column));
+        }
+    }
+    if let Some(column) = columns.sidebar {
+        sidebar(app, frame, column, look);
+    }
+    if let Some(column) = columns.list {
+        list(app, frame, column, look);
+    }
+    if let Some(column) = columns.note {
+        note(app, frame, column, look);
     }
 }
 
@@ -644,6 +654,15 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[],
             )
         };
+    }
+    if let Some(panes) = &app.panes {
+        const ALWAYS: Keys = &[
+            ("?", lang::terminal::keys()),
+            ("q", lang::terminal::quit_word()),
+        ];
+        let is_typed = panes.typing.is_some();
+        let always = if is_typed { &[] } else { ALWAYS };
+        return (preferences::keys_of(app, panes), always);
     }
     if let Some(keys) = info::keys_of(app) {
         return (keys, &[]);

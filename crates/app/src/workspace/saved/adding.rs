@@ -395,7 +395,7 @@ impl LinkBox {
                 match vault::folder_name(&name) {
                     Ok(name) => folder = self.shelf.folder.join(name),
                     Err(why) => {
-                        self.refused = Some(crate::settings_window::sentence(why).into());
+                        self.refused = Some(russmd_core::preferences::sentence(why).into());
                         cx.notify();
                         return;
                     }

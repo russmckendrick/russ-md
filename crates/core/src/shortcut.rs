@@ -123,6 +123,11 @@ impl Shortcut {
     /// may come in any order and any capitalisation. `None` if it is not a shortcut the
     /// app will take.
     pub fn parse(written: &str) -> Option<Shortcut> {
+        Shortcut::read(written).ok()
+    }
+
+    /// The same, with the reason for one that will not be taken.
+    pub fn read(written: &str) -> Result<Shortcut, Refused> {
         let written = written.trim();
         // The key is last, and may itself be `+`-free only: `+` is `=` with shift held.
         let (modifiers, key_name) = match written.rsplit_once('+') {
@@ -136,10 +141,10 @@ impl Shortcut {
                 "alt" | "option" | "opt" => option = true,
                 "shift" => shift = true,
                 "cmd" | "command" | "super" | "meta" => command = true,
-                _ => return None,
+                _ => return Err(Refused::UnknownKey),
             }
         }
-        Shortcut::new(control, option, shift, command, key_name.trim()).ok()
+        Shortcut::new(control, option, shift, command, key_name.trim())
     }
 
     /// The key's name: `space`, `t`, `f5`.

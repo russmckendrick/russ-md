@@ -7,12 +7,14 @@
 mod adding;
 mod filing;
 mod past;
+mod preferences;
 mod saved;
 mod setting;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
+use russmd_core::clients;
 use russmd_core::clip::{self, Clip, Link};
 use russmd_core::dates::Clock;
 use russmd_core::file_text::{self, Texts};
@@ -29,17 +31,23 @@ use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 pub use self::adding::file_typed;
 pub use self::filing::{Binned, Filed, Job};
 pub use self::past::{Apart, Pair};
+pub use self::preferences::Facts;
 pub use self::setting::Setting;
 use crate::args::Places;
 
 pub struct Notes {
     pub root: PathBuf,
-    pub settings: Settings,
+    /// As they are now: the app and Settings here can change them while the program runs.
+    settings: RwLock<Arc<Settings>>,
     pub data_dir: PathBuf,
     /// The folder for what the app can make again. The command only reads there.
     caches: PathBuf,
     pub clock: Clock,
     history: History,
+    /// Where the apps of assistants are looked for, and the folders that this run was given,
+    /// for the server that they start.
+    clients: clients::Places,
+    given: Vec<String>,
 }
 
 /// What a scan of the folder found, and the text of every note.
@@ -78,6 +86,7 @@ impl Notes {
     pub fn open(places: Places) -> Result<Notes, String> {
         // The files that the app shares name a folder by its whole path.
         let whole = |path: PathBuf| std::path::absolute(&path).unwrap_or(path);
+        let own_data = places.data_dir.is_some();
         let (data_dir, caches) = match places.data_dir.map(whole) {
             Some(given) => {
                 let caches = settings::cache_dir_in(&given);
@@ -86,9 +95,18 @@ impl Notes {
             None => usual_dirs()?,
         };
         let settings = Settings::load(&data_dir).map_err(|problem| problem.to_string())?;
-        let root = places
-            .notes
-            .map(whole)
+        let clients = preferences::clients(places.clients_home, own_data, &data_dir);
+        let notes = places.notes.map(whole);
+        let given = [
+            ("--data-dir", own_data.then_some(&data_dir)),
+            ("--notes", notes.as_ref()),
+        ];
+        let given = given
+            .into_iter()
+            .filter_map(|(name, folder)| Some([name.to_owned(), folder?.display().to_string()]))
+            .flatten()
+            .collect();
+        let root = notes
             .or_else(|| settings.notes_folder.clone())
             .ok_or_else(|| lang::command_line::no_notes_folder_has_been_chosen(APP_NAME))?;
         // Looked at first, because a capture makes the folders it needs. A folder on a
@@ -101,19 +119,34 @@ impl Notes {
         }
         let clock = places.now.unwrap_or_default();
         Ok(Notes {
-            history: History::new(&data_dir, &root)
-                .keeping(settings.keep_history)
-                .with_clock(clock),
+            history: History::new(&data_dir, &root).with_clock(clock),
             root,
-            settings,
+            settings: RwLock::new(Arc::new(settings)),
             data_dir,
             caches,
             clock,
+            clients,
+            given,
         })
     }
 
+    pub fn settings(&self) -> Arc<Settings> {
+        let held = self.settings.read();
+        held.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn settings_are(&self, settings: Settings) {
+        let held = self.settings.write();
+        *held.unwrap_or_else(PoisonError::into_inner) = Arc::new(settings);
+    }
+
+    /// The earlier versions, which are kept while the settings say so.
+    pub fn history(&self) -> History {
+        self.history.clone().keeping(self.settings().keep_history)
+    }
+
     fn as_the_user<T>(&self, job: impl FnOnce() -> russmd_core::Result<T>) -> Result<T, String> {
-        history::writing(&self.history, By::You, job).map_err(|problem| problem.to_string())
+        history::writing(&self.history(), By::You, job).map_err(|problem| problem.to_string())
     }
 
     /// What the app has been told of the folders. With none, or a file that cannot be read,
@@ -123,15 +156,14 @@ impl Notes {
     }
 
     /// Where the daily notes are, and what a new one begins from. The template is as it is
-    /// now: it may have been moved since the program began, from here or in the app.
+    /// in the file: it may have been moved a moment ago, from here or in the app.
     fn days(&self) -> daily::Days {
-        let template = Settings::load(&self.data_dir).map_or_else(
-            |_| self.settings.daily_template(),
-            |now| now.daily_template(),
-        );
+        let settings = self.settings();
+        let template = Settings::load(&self.data_dir)
+            .map_or_else(|_| settings.daily_template(), |now| now.daily_template());
         daily::Days {
             template,
-            ..self.settings.days()
+            ..settings.days()
         }
     }
 
@@ -161,12 +193,13 @@ impl Notes {
         title: &str,
         text: &str,
     ) -> Result<Option<PathBuf>, String> {
+        let settings = self.settings();
         let begins = self
             .folders()
             .get(&self.root, folder)
             .and_then(|said| said.template.clone())
             .filter(|template| {
-                template::is_template(self.settings.templates_folder(), template)
+                template::is_template(settings.templates_folder(), template)
                     && vault::resolve(&self.root, template).is_ok_and(|file| file.is_file())
             });
         let when = self.clock.now();
@@ -199,7 +232,7 @@ impl Notes {
         change: impl FnOnce(&Path) -> russmd_core::Result<bool>,
     ) -> Result<(), String> {
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
-        history::writing(&self.history, By::You, || change(&path))
+        history::writing(&self.history(), By::You, || change(&path))
             .map(|_| ())
             .map_err(|problem| {
                 // Which note it is has just been shown, and its whole path would hide the rest.
@@ -233,13 +266,15 @@ impl Notes {
 
     /// Makes a template with this name, to be written.
     pub fn add_template(&self, name: &str) -> Result<PathBuf, String> {
-        let folder = Path::new(self.settings.templates_folder());
+        let settings = self.settings();
+        let folder = Path::new(settings.templates_folder());
         self.as_the_user(|| template::create_template_called(&self.root, folder, name))
     }
 
     /// Makes a template of a note, which is not changed.
     pub fn template_of(&self, note: &Path) -> Result<PathBuf, String> {
-        let folder = self.settings.templates_folder();
+        let settings = self.settings();
+        let folder = settings.templates_folder();
         self.as_the_user(|| template::create_from_note(&self.root, folder, note))
     }
 
@@ -248,8 +283,9 @@ impl Notes {
     pub fn save_page(&self, typed: &str, folder: Option<&Path>) -> Result<SavedPage, String> {
         let (address, words) =
             link::from_words(typed).ok_or(lang::command_line::that_has_no_address_of_a())?;
-        let library = library::scan(&self.root, self.settings.places())
-            .map_err(|problem| problem.to_string())?;
+        let settings = self.settings();
+        let library =
+            library::scan(&self.root, settings.places()).map_err(|problem| problem.to_string())?;
         if let Some(saved) = link::already(&library.links, &address) {
             return Ok(SavedPage {
                 rel: saved.rel.clone(),
@@ -262,7 +298,7 @@ impl Notes {
             words,
             ..link::New::default()
         };
-        let folder = folder.unwrap_or(Path::new(self.settings.links_folder()));
+        let folder = folder.unwrap_or(Path::new(settings.links_folder()));
         let when = self.clock.now();
         let rel = self.as_the_user(|| link::create(&self.root, folder, &new, when))?;
         Ok(SavedPage {
@@ -287,7 +323,7 @@ impl Notes {
 
     /// Where today's note is, whether it is there or not.
     pub fn today(&self) -> PathBuf {
-        daily::rel(self.settings.daily_folder(), self.clock.today())
+        daily::rel(self.settings().daily_folder(), self.clock.today())
     }
 
     /// The text of a note, as its file holds it.
@@ -299,8 +335,9 @@ impl Notes {
 
     /// Reads the folder, and of the notes the ones that have changed since `before`.
     pub fn scan(&self, before: &Index) -> Result<Found, String> {
-        let library = library::scan(&self.root, self.settings.places())
-            .map_err(|problem| problem.to_string())?;
+        let settings = self.settings();
+        let library =
+            library::scan(&self.root, settings.places()).map_err(|problem| problem.to_string())?;
         let index = Arc::new(before.updated(&library));
         Ok(Found { library, index })
     }
@@ -310,7 +347,7 @@ impl Notes {
     pub fn file_texts(&self) -> Texts {
         // As it is now: the terminal version may have been open since before it was changed.
         let on = Settings::load(&self.data_dir)
-            .map_or(self.settings.search_files, |now| now.search_files);
+            .map_or(self.settings().search_files, |now| now.search_files);
         if on {
             file_text::kept(&self.caches, &self.root)
         } else {
@@ -386,7 +423,7 @@ impl Notes {
         let done = job(&path);
         let changed = library::read_note(&path).is_ok_and(|after| after != before);
         if changed {
-            self.history
+            self.history()
                 .keep(rel, &before, Some(By::You))
                 .map_err(|problem| problem.to_string())?;
         }
@@ -402,7 +439,7 @@ impl Notes {
 
 impl Found {
     pub fn todos(&self, notes: &Notes) -> Vec<Group> {
-        self.index.todos(&self.library, notes.settings.places())
+        self.index.todos(&self.library, notes.settings().places())
     }
 
     /// The note `named` names: by its path in the notes folder, or as a wiki link does.
@@ -481,6 +518,7 @@ mod tests {
         let places = Places {
             notes: Some("src".into()),
             data_dir: Some(data.path().to_path_buf()),
+            clients_home: None,
             now: None,
         };
         // The app looks for the pins and the colours of a folder under this.

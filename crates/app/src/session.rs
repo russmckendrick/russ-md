@@ -11,7 +11,7 @@ use gpui_kit::{App, AppContext, Global, SharedString, Task, WindowAppearance};
 use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::locations;
-use russmd_core::settings::Settings;
+use russmd_core::settings::{Hotkey, Settings};
 use russmd_core::shared::{self, Held};
 use russmd_core::theme::{self as themes, Appearance, Contrast, ThemeInfo, ThemeTokens, Themes};
 
@@ -313,9 +313,27 @@ impl Session {
         let file = cx.default_global::<SettingsFile>();
         let held = file.held.get_or_insert_with(|| Held::new(settings.clone()));
         take(held, &mut settings);
-        if settings != Session::global(cx).settings {
+        let before = &Session::global(cx).settings;
+        if settings != *before {
+            let hotkeys = Hotkey::ALL
+                .iter()
+                .any(|hotkey| settings.hotkey(*hotkey) != before.hotkey(*hotkey));
+            let files = settings.search_files != before.search_files;
+            let menus = settings.highlight != before.highlight
+                || settings.editor_full_width != before.editor_full_width;
+            let on = settings.search_files;
             cx.global_mut::<Session>().settings = settings;
             theme::refresh(cx);
+            // What the actions do besides, when one of these is chosen here.
+            if hotkeys && cx.has_global::<crate::hotkeys::Hotkeys>() {
+                crate::hotkeys::apply(cx);
+            }
+            if files {
+                crate::file_text::turned(on, cx);
+            }
+            if menus {
+                crate::menu_bar::refresh(cx);
+            }
         }
     }
 

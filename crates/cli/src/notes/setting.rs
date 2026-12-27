@@ -3,10 +3,10 @@
 //! has saved in it since.
 
 use russmd_core::library::SortBy;
-use russmd_core::link;
 use russmd_core::settings::{ListKey, Settings, SidebarRow};
 use russmd_core::shared;
 use russmd_core::theme::{Accent, Highlight};
+use russmd_core::{file_text, link};
 
 use super::Notes;
 
@@ -34,9 +34,25 @@ pub enum Setting {
     },
     /// Keep the search for these words no more.
     DropSearch(String),
+    /// Anything that is changed in Settings: the settings as they were, and as they are to
+    /// be. Only what is different is changed.
+    Changed {
+        from: Box<Settings>,
+        to: Box<Settings>,
+    },
 }
 
 impl Setting {
+    /// What `change` does to the settings as they are in `from`.
+    pub fn changed(from: &Settings, change: impl FnOnce(&mut Settings)) -> Setting {
+        let mut to = from.clone();
+        change(&mut to);
+        Setting::Changed {
+            from: Box::new(from.clone()),
+            to: Box::new(to),
+        }
+    }
+
     /// Makes the change. `false` if it was so already.
     pub fn put(&self, settings: &mut Settings) -> bool {
         let before = settings.clone();
@@ -56,15 +72,31 @@ impl Setting {
             Setting::TodosAsCalendar(on) => settings.todos_as_calendar = *on,
             Setting::KeepSearch { name, words } => settings.keep_search(name, words),
             Setting::DropSearch(words) => settings.drop_search(words),
+            Setting::Changed { from, to } => *settings = shared::joined(from.as_ref(), to, &before),
         }
         *settings != before
     }
 }
 
 impl Notes {
-    pub fn set(&self, setting: &Setting) -> Result<(), String> {
-        shared::change::<Settings>(&self.data_dir, |settings| setting.put(settings))
-            .map(|_| ())
-            .map_err(|problem| problem.to_string())
+    /// Keeps something that was chosen, and does what goes with it: the text of the PDFs and
+    /// pictures is let go of when they are not to be searched, and assistants have their
+    /// note once they are let in. Gives back the settings as they are then.
+    pub fn set(&self, setting: &Setting) -> Result<Settings, String> {
+        let mut before = None;
+        let now = shared::change::<Settings>(&self.data_dir, |settings| {
+            before = Some(settings.clone());
+            setting.put(settings)
+        })
+        .map_err(|problem| problem.to_string())?;
+        self.settings_are(now.clone());
+        let before = before.unwrap_or_default();
+        if before.search_files && !now.search_files {
+            file_text::clear(&self.caches).map_err(|problem| problem.to_string())?;
+        }
+        if !before.ai_access && now.ai_access {
+            self.instructions()?;
+        }
+        Ok(now)
     }
 }

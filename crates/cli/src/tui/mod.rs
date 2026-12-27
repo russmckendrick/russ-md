@@ -44,9 +44,10 @@ use russmd_core::settings::{self, Settings};
 use russmd_core::speller;
 use russmd_core::watch;
 
-use self::app::{App, Ask, Card, To, Told};
+use self::app::{App, Ask, Card, Pane, To, Told};
 use self::pictures::Pictures;
 pub use self::pictures::row_of;
+use crate::args::Places;
 use crate::commands::{open_in_app, show_in_finder};
 use crate::look::Look;
 use crate::notes::{Notes, shown};
@@ -99,10 +100,30 @@ enum Job {
     Fill(Answer),
 }
 
-pub fn run(notes: Notes) -> Result<(), String> {
+/// How it ended.
+enum Ended {
+    Quit,
+    /// Another notes folder was chosen, and it is to open again in that.
+    Elsewhere,
+}
+
+pub fn run(mut places: Places) -> Result<(), String> {
+    let mut pane = None;
+    loop {
+        match run_in(Notes::open(places.clone())?, pane)? {
+            Ended::Quit => return Ok(()),
+            // Choosing a folder is a decision for this run too, and is made in Settings,
+            // which is still open.
+            Ended::Elsewhere => (places.notes, pane) = (None, Some(Pane::NotesFolder)),
+        }
+    }
+}
+
+fn run_in(notes: Notes, pane: Option<Pane>) -> Result<Ended, String> {
     let notes = Arc::new(notes);
-    let look = Look::of_settings(&notes.settings, &notes.data_dir);
-    let mut app = App::new(look, notes.settings.clone(), notes.clock.today());
+    let settings = notes.settings();
+    let look = Look::of_settings(&settings, &notes.data_dir);
+    let mut app = App::new(look, Settings::clone(&settings), notes.clock.today());
     app.root.clone_from(&notes.root);
     app.folders = notes.folders();
     app.pins = notes.pins();
@@ -131,6 +152,9 @@ pub fn run(notes: Notes) -> Result<(), String> {
     }
     let _ = jobs.send(Job::Scan);
     let _ = jobs.send(Job::Do(Ask::ReadTrash));
+    if let Some(ask) = pane.and_then(|pane| app.open_settings(pane)) {
+        let _ = jobs.send(Job::Do(ask));
+    }
     let worker = {
         let notes = notes.clone();
         std::thread::spawn(move || work(&notes, &todo, &tell))
@@ -151,7 +175,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
     }
 
     let mut terminal = start(app.mouse_on).map_err(|problem| terminal_problem(&problem))?;
-    let mut pages = Pages::new(notes.settings.links_keep_text);
+    let mut pages = Pages::new(settings.links_keep_text);
     let ended = main_loop(
         &mut app,
         &mut terminal,
@@ -172,11 +196,11 @@ pub fn run(notes: Notes) -> Result<(), String> {
     drop(jobs);
     let finished = worker.join();
     let trouble = last_trouble(&told);
-    ended.map_err(|problem| terminal_problem(&problem))?;
+    let ended = ended.map_err(|problem| terminal_problem(&problem))?;
     if finished.is_err() {
         return Err(lang::terminal::something_went_wrong_while_the_notes().to_owned());
     }
-    trouble.map_or(Ok(()), Err)
+    trouble.map_or(Ok(ended), Err)
 }
 
 fn terminal_problem(problem: &io::Error) -> String {
@@ -411,10 +435,10 @@ fn main_loop(
     wants: &Sender<pictures::Want>,
     (tell, told): (&Sender<Told>, &Receiver<Told>),
     pages: &mut Pages,
-) -> io::Result<()> {
+) -> io::Result<Ended> {
     let mut stale = true;
-    let mut settings = SettingsWatch::new(notes);
-    let mut columns = (app.sidebar, app.list);
+    let mut watch = SettingsWatch::new(notes);
+    let mut dressed = app.settings.clone();
     loop {
         if stale {
             terminal.draw(|frame| {
@@ -462,7 +486,7 @@ fn main_loop(
             }
             match ask {
                 None => {}
-                Some(Ask::Quit) => return Ok(()),
+                Some(Ask::Quit) => return Ok(Ended::Quit),
                 Some(Ask::Edit(rel)) => {
                     stop(app);
                     let said = edit(notes, &rel);
@@ -498,9 +522,19 @@ fn main_loop(
             if let Told::Saved { rel, address } = &told {
                 pages.ask(rel.clone(), address.clone(), false);
             }
+            if matches!(told, Told::UsesFolder) {
+                return Ok(Ended::Elsewhere);
+            }
             app.told(told);
             stale = true;
         }
+        // Another theme has to be read. The colours that are chosen for a few things, and
+        // everything else, are there already.
+        if !same_theme(&dressed, &app.settings) && app.keeping == 0 {
+            app.restyle(Look::of_settings(&app.settings, &notes.data_dir));
+            dressed.clone_from(&app.settings);
+        }
+        pages.keep_text = app.settings.links_keep_text;
         stale |= pages.pass_on(jobs, app);
         let writing = app.editor.is_some();
         match app.due(Instant::now()) {
@@ -514,14 +548,13 @@ fn main_loop(
         stale |= writing != app.editor.is_some();
         stale |= app.tick(notes.clock.today());
         stale |= app.backdrop.moves(Instant::now());
-        if let Some(settings) = settings.changed() {
+        // While a change of a setting is on its way to the file, what it has is out of date.
+        if app.keeping == 0
+            && let Some(settings) = watch.changed()
+        {
             app.restyle(Look::of_settings(&settings, &notes.data_dir));
-            // What b and v did here stays, until it is this that is changed in Settings.
-            let chosen = (settings.terminal_sidebar, settings.terminal_list);
-            if chosen != columns {
-                columns = chosen;
-                (app.sidebar, app.list) = chosen;
-            }
+            dressed.clone_from(&settings);
+            notes.settings_are(settings.clone());
             app.settings_are(settings);
             app.folders = notes.folders();
             app.pins_are(notes.pins());
@@ -532,6 +565,21 @@ fn main_loop(
             stale = true;
         }
     }
+}
+
+/// Whether the page is in the same theme with these settings as with those.
+fn same_theme(one: &Settings, other: &Settings) -> bool {
+    let theme = |settings: &Settings| {
+        let chosen = [
+            &settings.theme,
+            &settings.light_theme,
+            &settings.dark_theme,
+            &settings.terminal_theme,
+        ];
+        let how = (settings.follow_system, settings.terminal_follows_app);
+        (chosen.map(String::clone), how, settings.accent)
+    };
+    theme(one) == theme(other)
 }
 
 /// Asks macOS which words are misspelt. It answers on a thread of its own.
@@ -908,7 +956,37 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 Err(problem) => Err(problem),
             }
         }
-        Ask::Set(setting) => notes.set(&setting).map(|()| None),
+        Ask::Set(setting) => {
+            let (now, problem) = match notes.set(&setting) {
+                Ok(now) => (Some(now), None),
+                // It is shown as the file has it.
+                Err(problem) => (Settings::load(&notes.data_dir).ok(), Some(problem)),
+            };
+            return Told::Kept {
+                now: now.map(Box::new),
+                problem,
+            };
+        }
+        Ask::ReadFacts => return Told::Facts(Box::new(notes.facts(index))),
+        Ask::UseFolder(folder) => match notes.use_folder(&folder) {
+            Ok(()) => return Told::UsesFolder,
+            Err(problem) => Err(problem),
+        },
+        Ask::Propose { client, connect } => {
+            let change = notes.propose(client, connect);
+            return Told::Proposed { client, change };
+        }
+        Ask::Connect(pending) => {
+            let (client, done) = (pending.client, notes.connect(&pending));
+            return Told::Connected { client, done };
+        }
+        Ask::Instructions => return made(notes.instructions()),
+        Ask::DailyTemplate => return made(notes.daily_template()),
+        Ask::ShowThemes => notes
+            .themes_folder()
+            .and_then(|folder| show_in_finder(&folder))
+            .map(|()| None),
+        Ask::ReadAgain => Ok(None),
         Ask::File(job) => {
             return Told::Filed {
                 filed: Box::new(notes.file(index, job)),

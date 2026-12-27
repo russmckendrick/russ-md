@@ -229,6 +229,22 @@ To highlight, press `=` and move to the first word with the arrows. Press `space
 
 **Check for Dead Links** is in the menu under the list's name, which `S` opens, and behind `:`. The list says how far it is and then what it found, and those that have gone are under **Dead links**, below your collections in the sidebar. The details of one say why. What is found here shows in the app too. [Finding dead links](saving-links.md#finding-dead-links) says what counts as dead.
 
+### Settings
+
+Press `,` for Settings. The panes are the same as in the app, in the same order. Move to one with the arrows and press `↩` to go into it.
+
+| Key | What it does |
+|-----|--------------|
+| `↑` `↓` | Go from one setting to the next |
+| `space` or `↩` | Turn one on or off, or press its button |
+| `←` `→` | Go through what one can be, such as the themes |
+| `↩` | List everything it can be, or type a new name |
+| `esc` | Go back to the panes, and then to your notes |
+
+A change applies at once and is kept, in the app as well. A new shortcut is typed, such as `ctrl+alt+space`, instead of pressed. To keep your notes in another folder, choose **Change…** under **Notes folder**, then **Choose…**, and type its path or drop the folder on the terminal.
+
+Opening the app at login, looking for updates and installing the `russmd` command stay in the app.
+
 ### Icon colours
 
 **Icon Colour**, in the menu of Today, All notes, Inbox, Todo or Links, changes the colour of that row's icon here and in the app.
@@ -313,7 +329,7 @@ While the terminal version has the mouse, the terminal does not select text with
 
 To have it open without the sidebar or the list, turn them off in **Settings → Terminal**.
 
-It is in Pro Dark until you choose another theme in **Settings → Terminal**. Every theme the app has is there, your own included, and **Use the app’s theme** keeps the two the same. A change shows at once in a terminal that is open. If the app follows macOS between light and dark, the terminal takes that up when it is next opened.
+It is in Pro Dark until you choose another theme in **Settings → Terminal**, here or in the app. Every theme the app has is there, your own included, and **Use the app’s theme** keeps the two the same. A change shows at once in a terminal that is open. If the app follows macOS between light and dark, the terminal takes that up when it is next opened.
 
 ## What to know
 

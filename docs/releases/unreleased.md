@@ -26,6 +26,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Earlier versions of a note are in the terminal version too. Open one to see what changed, compare the whole note, restore it with `r` or copy it with `c`. A conflict copy can be compared with its note there, and either one kept.
 - Saved links can be changed in the terminal version. `i` opens a link's details, `e` goes to the page's text and fetches it if it is not saved, and `=` highlights words in it. **Check for Dead Links** is there too, and what either version finds shows in both.
 - The terminal version has the calendar of your daily notes and the one of your todos, by the week or the month. Press `D`. On the Todo calendar `↩` on a day adds a todo due then, and you can drag a todo to another day.
+- The terminal version has Settings. Press `,` for the same panes as in the app. What you change there applies in the app at once, and the other way round. Themes, colours, folder names, shortcuts, private folders and connecting an assistant are all there.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 - Choose the colour of highlighted words: yellow, orange, pink, purple, blue or green. It is under **Highlight** in Settings → Appearance and in **Format → Highlight Colour**, and behind `:` in the terminal version.

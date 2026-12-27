@@ -291,16 +291,17 @@ impl Notes {
                 (step.name, way, changes.map(back).collect())
             }
         };
+        let settings = self.settings();
         let tools = Tools {
             root: self.root.clone(),
             bin: self.bin(),
             index: index.clone(),
             open_text: None,
             now: self.moment(),
-            links: PathBuf::from(self.settings.links_folder()),
-            templates: self.settings.templates_folder().to_owned(),
+            links: PathBuf::from(settings.links_folder()),
+            templates: settings.templates_folder().to_owned(),
         };
-        let done = history::writing(&self.history, By::You, || tools.run(acts, None, None));
+        let done = history::writing(&self.history(), By::You, || tools.run(acts, None, None));
         let (pins, folders, lost) = self.carry(&done);
         let unlinked = self.relink(index, &done);
         let moves = done.moves();
@@ -499,7 +500,7 @@ impl Notes {
         renames.push(Renames::new(index.names().clone(), notes));
         let mut failed = Vec::new();
         for renames in renames.iter().filter(|renames| !renames.is_empty()) {
-            let done = history::writing(&self.history, By::Links, || {
+            let done = history::writing(&self.history(), By::Links, || {
                 links::rewrite_on_disk(&self.root, index.linking(renames), renames, None)
             });
             failed.extend(done.failed);
@@ -560,7 +561,7 @@ impl Notes {
 
     /// Makes a folder in `parent`, or a collection if that is in the links folder.
     pub fn new_folder(&self, parent: &Path, name: &str) -> Result<PathBuf, String> {
-        let made = if parent.starts_with(self.settings.links_folder()) {
+        let made = if parent.starts_with(self.settings().links_folder()) {
             link::new_collection_named(&self.root, parent, name)
         } else {
             vault::create_folder_named(&self.root, parent, name)

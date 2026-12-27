@@ -2,7 +2,7 @@
 //! to start the MCP server, the changes that connect and disconnect one, and the list of
 //! what assistants have changed.
 //!
-//! The work itself is in `core`: [`clients`] reads and changes a client's configuration,
+//! The work itself is in `core`: [`connecting`] reads and changes a client's configuration,
 //! [`activity`] keeps the list, [`assistant`] makes the instructions note. This module
 //! runs them off the main thread and holds what the Settings pane shows.
 //!
@@ -19,56 +19,15 @@ use std::time::SystemTime;
 use gpui_kit::{App, AppContext, Global, SharedString};
 use russmd_core::activity::{self, Entry};
 use russmd_core::assistant;
-use russmd_core::clients::{self, Places, Server, State};
+use russmd_core::clients::{Server, State};
+use russmd_core::connecting;
+pub use russmd_core::connecting::{Client, Pending};
 use russmd_core::dates::Date;
 
 use crate::session::Session;
 
-/// The folder, in the app's own data folder, that keeps copies of a client's
-/// configuration as it was before the app changed it.
-const BACKUPS: &str = "backups";
-
 /// What assistants have changed, by day, and newest first in each.
 pub type Changes = Arc<BTreeMap<Date, Vec<Entry>>>;
-
-/// A client the app can connect itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Client {
-    ClaudeDesktop,
-    ClaudeCode,
-}
-
-impl Client {
-    pub const ALL: [Client; 2] = [Client::ClaudeDesktop, Client::ClaudeCode];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Client::ClaudeDesktop => "Claude Desktop",
-            Client::ClaudeCode => "Claude Code",
-        }
-    }
-}
-
-/// What confirming a change will do.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Step {
-    /// Write a client's configuration file.
-    Write(clients::Change),
-    /// Run Claude Code's own command, once for each list of arguments.
-    Run {
-        program: PathBuf,
-        commands: Vec<Vec<String>>,
-    },
-}
-
-/// A change to a client that has been worked out and shown, and not yet made.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Pending {
-    pub client: Client,
-    /// Connecting, or disconnecting.
-    pub connect: bool,
-    pub step: Step,
-}
 
 /// How the last thing asked of a client went.
 #[derive(Clone, Debug, PartialEq)]
@@ -170,24 +129,14 @@ pub fn look(only_if_changed: bool, cx: &mut App) {
         if only_if_changed && seen.as_ref() == Some(&stamps) {
             return None;
         }
-        // With no server to compare with, an entry can still be seen to be there.
-        let asked = server.unwrap_or_else(|| Server {
-            command: PathBuf::new(),
-            args: Vec::new(),
-        });
-        let code = if clients::claude_code_found(&places) {
-            clients::state(&places.claude_code, &asked)
-        } else {
-            State::Absent
-        };
         let listed = activity::recent(&data_dir, usize::MAX).unwrap_or_else(|problem| {
             eprintln!("russmd: {problem}");
             Vec::new()
         });
         Some(Looked {
             stamps,
-            desktop: clients::state(&places.claude_desktop, &asked),
-            code,
+            desktop: Client::ClaudeDesktop.state(&places, server.as_ref()),
+            code: Client::ClaudeCode.state(&places, server.as_ref()),
             code_program: places.claude_code_program.is_some(),
             activity: Arc::new(activity::by_day(listed)),
             instructions: instructions.is_some_and(|path| path.is_file()),
@@ -230,14 +179,6 @@ pub fn look(only_if_changed: bool, cx: &mut App) {
     .detach();
 }
 
-/// Where a client's configuration is.
-fn config_of(client: Client, places: &Places) -> &Path {
-    match client {
-        Client::ClaudeDesktop => &places.claude_desktop,
-        Client::ClaudeCode => &places.claude_code,
-    }
-}
-
 /// Works out the change that connects a client, or disconnects it, and shows it. Nothing
 /// is changed until it is confirmed.
 pub fn propose(client: Client, connect: bool, cx: &mut App) {
@@ -256,49 +197,17 @@ pub fn propose(client: Client, connect: bool, cx: &mut App) {
     state.working = true;
     state.said = None;
     state.pending = None;
-    let worked_out = cx.background_spawn(async move {
-        let config = config_of(client, &places);
-        match client {
-            Client::ClaudeDesktop if connect => clients::connect(config, &server)
-                .map(|change| Some(Step::Write(change)))
-                .map_err(|problem| problem.to_string()),
-            Client::ClaudeDesktop => clients::disconnect(config)
-                .map(|change| change.map(Step::Write))
-                .map_err(|problem| problem.to_string()),
-            Client::ClaudeCode => {
-                let Some(program) = places.claude_code_program.clone() else {
-                    return Err(lang::assistants::the_claude_command_was_not_found().to_owned());
-                };
-                // Claude Code refuses to add a server it already has, and to remove one
-                // it has not, so what is run follows what its file says now.
-                let there = !matches!(
-                    clients::state(config, &server),
-                    State::NotConnected | State::Absent
-                );
-                let mut commands = Vec::new();
-                if there {
-                    commands.push(clients::claude_code_remove());
-                }
-                if connect {
-                    commands.push(server.claude_code_add());
-                }
-                Ok((!commands.is_empty()).then_some(Step::Run { program, commands }))
-            }
-        }
-    });
+    let worked_out =
+        cx.background_spawn(
+            async move { connecting::propose(client, connect, &places, Some(&server)) },
+        );
     cx.spawn(async move |cx| {
         let worked_out = worked_out.await;
         cx.update(|cx| {
             let state = cx.global_mut::<AiAccess>();
             state.working = false;
             match worked_out {
-                Ok(Some(step)) => {
-                    state.pending = Some(Pending {
-                        client,
-                        connect,
-                        step,
-                    });
-                }
+                Ok(Some(pending)) => state.pending = Some(pending),
                 Ok(None) => {
                     state.said = Some(Said {
                         client: Some(client),
@@ -318,7 +227,7 @@ pub fn propose(client: Client, connect: bool, cx: &mut App) {
 /// Makes the change that is on show.
 pub fn confirm(cx: &mut App) {
     let session = Session::global(cx);
-    let backups = session.data_dir.join(BACKUPS);
+    let data_dir = session.data_dir.clone();
     let stamp = session.clock.stamp();
     let state = cx.global_mut::<AiAccess>();
     if state.working {
@@ -329,21 +238,7 @@ pub fn confirm(cx: &mut App) {
     };
     state.working = true;
     let client = pending.client;
-    let connect = pending.connect;
-    let made = cx.background_spawn(async move {
-        match pending.step {
-            Step::Write(change) => {
-                clients::apply(&change, &backups, &stamp).map_err(|problem| problem.to_string())
-            }
-            Step::Run { program, commands } => {
-                for command in &commands {
-                    clients::run_claude_code(&program, command)
-                        .map_err(|problem| problem.to_string())?;
-                }
-                Ok(None)
-            }
-        }
-    });
+    let made = cx.background_spawn(async move { pending.make(&data_dir, &stamp) });
     cx.spawn(async move |cx| {
         let made = made.await;
         cx.update(|cx| {
@@ -351,10 +246,10 @@ pub fn confirm(cx: &mut App) {
             state.working = false;
             state.made += 1;
             state.said = Some(match made {
-                Ok(backup) => Said {
+                Ok(done) => Said {
                     client: Some(client),
                     problem: false,
-                    text: done(client, connect, backup.as_deref()).into(),
+                    text: done.into(),
                     settled: false,
                 },
                 Err(why) => problem(client, why),
@@ -370,26 +265,6 @@ pub fn cancel(cx: &mut App) {
     let state = cx.global_mut::<AiAccess>();
     state.pending = None;
     state.said = None;
-}
-
-/// What is said once a change has been made.
-fn done(client: Client, connect: bool, backup: Option<&Path>) -> String {
-    let mut said = match (client, connect) {
-        (Client::ClaudeDesktop, true) => {
-            lang::assistants::connected_quit_claude_desktop_and_open().to_owned()
-        }
-        (Client::ClaudeDesktop, false) => {
-            lang::assistants::disconnected_quit_claude_desktop_and_open().to_owned()
-        }
-        (Client::ClaudeCode, true) => {
-            lang::assistants::connected_claude_code_has_it_from().to_owned()
-        }
-        (Client::ClaudeCode, false) => lang::assistants::disconnected().to_owned(),
-    };
-    if let Some(backup) = backup {
-        said.push_str(&lang::assistants::the_file_as_it_was_is(backup.display()));
-    }
-    said
 }
 
 fn problem(client: Client, why: String) -> Said {
@@ -451,39 +326,4 @@ pub fn ensure_instructions(cx: &mut App, then: impl FnOnce(PathBuf, &mut App) + 
         });
     })
     .detach();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_is_said_names_the_copy_that_was_kept() {
-        assert_eq!(
-            done(Client::ClaudeCode, true, None),
-            "Connected. Claude Code has it from its next session."
-        );
-        let said = done(
-            Client::ClaudeDesktop,
-            true,
-            Some(Path::new("/data/backups/claude_desktop_config-2026.json")),
-        );
-        assert!(said.starts_with("Connected. Quit Claude Desktop"));
-        assert!(said.ends_with("is kept at /data/backups/claude_desktop_config-2026.json"));
-        assert_eq!(done(Client::ClaudeCode, false, None), "Disconnected.");
-    }
-
-    #[test]
-    fn each_client_has_its_own_file() {
-        let places = Places::under(Path::new("/stand-in"));
-        assert_eq!(
-            config_of(Client::ClaudeDesktop, &places),
-            places.claude_desktop
-        );
-        assert_eq!(config_of(Client::ClaudeCode, &places), places.claude_code);
-        assert_eq!(
-            Client::ALL.map(Client::name),
-            ["Claude Desktop", "Claude Code"]
-        );
-    }
 }

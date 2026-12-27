@@ -15,6 +15,7 @@ mod listing;
 mod organising;
 mod over;
 mod past;
+mod preferences;
 mod reaching;
 mod saved;
 mod spelling;
@@ -53,18 +54,28 @@ impl Run {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
+        // What is asked of the checker is tested by itself.
+        let data = dir.path().join("data");
+        let settings = Settings {
+            spell_check: false,
+            ..Settings::default()
+        };
+        settings.save(&data).unwrap();
         let notes = Notes::open(Places {
             notes: Some(root),
-            data_dir: Some(dir.path().join("data")),
+            data_dir: Some(data),
+            clients_home: None,
             now: Clock::starting_at("2026-12-24T14:32:00"),
         })
         .unwrap();
         let look = Look::theme(&ThemeTokens::pro_light(Accent::default()), Depth::Full);
-        let mut app = App::new(look, notes.settings.clone(), notes.clock.today());
+        let mut app = App::new(
+            look,
+            Settings::clone(&notes.settings()),
+            notes.clock.today(),
+        );
         app.clock = notes.clock;
         app.root.clone_from(&notes.root);
-        // What is asked of the checker is tested by itself.
-        app.settings.spell_check = false;
         let mut run = Run {
             _dir: dir,
             notes,

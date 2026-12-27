@@ -341,7 +341,7 @@ fn the_map_is_what_is_left_of_the_panel_in_a_small_window() {
 
 impl Notes {
     fn as_another(&self, by: By, path: &Path, now: &str, was: &str) {
-        history::writing(self.history(), by, || {
+        history::writing(&self.history(), by, || {
             russmd_core::vault::save_note(path, now, Some(was))
         })
         .unwrap();

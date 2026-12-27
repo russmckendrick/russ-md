@@ -31,7 +31,14 @@ impl App {
         if self.settings == settings {
             return;
         }
+        // What b and v did here stays, until it is this that is changed in Settings.
+        let columns = |settings: &Settings| (settings.terminal_sidebar, settings.terminal_list);
+        if columns(&settings) != columns(&self.settings) {
+            (self.sidebar, self.list) = columns(&settings);
+            self.leave_hidden();
+        }
         self.settings = settings;
+        self.follow_folders();
         if let Place::Search(words) = &self.place
             && self.settings.kept_search(words).is_none()
         {
@@ -44,16 +51,31 @@ impl App {
         }
     }
 
+    /// The folders that the app has a use for can have other names now, and what is in them is
+    /// something else for it.
+    fn follow_folders(&mut self) {
+        let places = self.settings.places();
+        let (daily, links, templates) = (places.daily, places.links, places.templates);
+        if (daily, links, templates) == (&self.daily, &self.links, &self.templates) {
+            return;
+        }
+        (self.daily, self.links, self.templates) =
+            (daily.to_owned(), links.to_owned(), templates.to_owned());
+        self.asks.push_back(Ask::ReadAgain);
+    }
+
     /// Changes one thing, at once here and then in the file.
     pub(super) fn set(&mut self, setting: Setting) -> Option<Ask> {
         let mut settings = self.settings.clone();
         if !setting.put(&mut settings) {
             return None;
         }
-        if matches!(setting, Setting::Highlight(_) | Setting::IconColour(..)) {
+        let dress = |settings: &Settings| (settings.highlight, settings.sidebar_colours.clone());
+        if dress(&settings) != dress(&self.settings) {
             self.restyle(self.look.dressed(&settings));
         }
         self.settings_are(settings);
+        self.keeping += 1;
         Some(Ask::Set(setting))
     }
 

@@ -60,6 +60,7 @@ pub mod command;
 pub mod compare;
 pub mod compared;
 pub mod complete;
+pub mod connecting;
 pub mod contours;
 pub mod daily;
 pub mod dates;
@@ -108,6 +109,7 @@ pub mod past;
 #[cfg(target_os = "macos")]
 pub mod picture;
 pub mod pins;
+pub mod preferences;
 pub mod rank;
 pub mod reach;
 pub mod reading;

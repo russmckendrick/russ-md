@@ -527,6 +527,9 @@ impl App {
             KeyCode::Enter => return self.pick(),
             KeyCode::Down | KeyCode::Tab => picker.move_by(1),
             KeyCode::Up | KeyCode::BackTab => picker.move_by(-1),
+            // With a box to type in they are for that.
+            KeyCode::Home | KeyCode::PageUp if !picker.has_field() => picker.move_by(isize::MIN),
+            KeyCode::End | KeyCode::PageDown if !picker.has_field() => picker.move_by(isize::MAX),
             KeyCode::Char('n') if control => picker.move_by(1),
             KeyCode::Char('p') if control => picker.move_by(-1),
             KeyCode::Char('o') if control && !picker.has_field() => self.picker = None,

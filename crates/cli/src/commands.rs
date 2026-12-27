@@ -116,7 +116,7 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
                     &page.rel,
                 )));
             }
-            let clip = Notes::ask(&page.address, notes.settings.links_keep_text);
+            let clip = Notes::ask(&page.address, notes.settings().links_keep_text);
             let rel = match &clip {
                 Some(clip) => notes.fill(&page.rel, clip)?.unwrap_or(page.rel),
                 None => page.rel,

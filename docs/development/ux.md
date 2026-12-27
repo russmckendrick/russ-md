@@ -267,7 +267,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - "It is a terminal" is a reason only when a terminal cannot do the thing: no pointer to hover with, no system panel to choose a file in, no window to put a second one beside. That it is more work, or looks plainer there, is not one.
 - Something left out is in one of the two lists at the end of this section, in the same commit, with the reason. Nothing is left out without being said.
 
-Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in `crates/cli/src/tui`. Colours, kept searches and the daily folder are those set in the app.
+Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in `crates/cli/src/tui`. The settings are the app's, and either can change them.
 
 | In the app | In a terminal |
 |------------|---------------|
@@ -304,6 +304,10 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | "2 more" on a day, which goes to the week | The menu of everything on that day |
 | `+` on a day | `↩` on the day. A line at the foot, with the day after what is typed |
 | The todos with no day, in rows of what fits | One to a line, with their notes |
+| The Settings window, its panes at the left | `,`, in the place of the three columns. The same panes in the same order, and what is in the one that is chosen at the right. `→` or `↩` goes in, `esc` comes back and then closes it |
+| A switch, a slider, swatches, a menu | The word and `━●`, or what is chosen between `‹` and `›`. `←` and `→` go through what it can be, `↩` lists it, and one that is the app's own says so: "70%, the default" |
+| A field in Settings | Typed where it is. `↩` keeps it, and one that is refused stays there with the reason under its name |
+| The calendar of what assistants changed | One day of it at a time, with the changes under it. `←` and `→` go to the day before and the one after that have any |
 | Double click | Nothing. A second click on the chosen row goes to the note |
 | Drag | A todo to another day of the calendar, or to those with no day. Words, while they are written or highlighted, and the map of note info. Nothing else |
 
@@ -322,7 +326,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **How far a check of the links is stands in the place of the count,** as in the app, and so does what it found until another list is shown. Stop Checking Links is in the menu under the list's name and behind `:`.
 - **What changes in many notes at once is seen first,** in a box with the lines before and after, as the app's sheet has them. The arrows scroll the lines and `↩` does it, with its words at the foot of the box: "Rename in 4 Notes". `r` on a tag in the sidebar opens it, because what the sidebar has chosen is what `r` is about there.
 - **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight. The next note in the list is chosen.
-- **In a menu,** the arrows pass over the lines and what cannot be used, and a letter goes to the next thing that begins with it. `.` closes it again.
+- **In a menu,** the arrows pass over the lines and what cannot be used, `home` and `end` go to the first and the last, and a letter goes to the next thing that begins with it. `.` closes it again.
 - A new command goes in `Command` (`tui/app/commands.rs`), so that its key, the menu and the list behind `:` have the same one.
 - A click outside a box closes it, unless a new name has been typed in it, which would be lost. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
 - `esc` in the list chooses nothing, as in the app, and in the sidebar it does nothing.
@@ -335,6 +339,8 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **`[` and `]` are the one before and the one after** of what is on the page: a day while a day's note is there, whether or not it has one, and a week or a month on a calendar. A day with no note says so, and `↩` starts it. Looking at one makes nothing.
 - **In note info** the arrows are the app's: `←` and `→` another tab, `↑` and `↓` another section, link or change, `↩` opens it. `esc` puts the panel away and the keyboard goes back to where it was. A version has `r` Restore and `c` Copy, here and in the comparison, and the two sides of a conflict have `n` Keep This Note and `m` Use My Version. What can be pressed is written as a button too, for the mouse.
 - **A version that was put back is undone with `⌃Z`,** for as long as the note says just what it did then. In a note that is written in it is one of the editor's own steps.
+- **A setting applies at once,** as in the app, and is kept in the same file. What each changes only takes hold of itself, so that two changes made in the two programs at once are both kept. Choosing how much an assistant may do is a list with a mark before the one in force, and not something the arrows go through: a slip should not give access.
+- **What an assistant's app has in its configuration is changed only after it was shown,** here as there. The keyboard goes to "Make this change", with "Leave it as it is" under it.
 - **A file follows its title,** as in the app, once the note is closed. A daily note, a template and a conflict copy keep their names.
 - **What is gone to is never hidden.** A heading folded over it is open for as long as the note is shown, and is still folded the next time.
 - A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
@@ -345,6 +351,9 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | In the app | Why, and what there is instead |
 |------------|--------------------------------|
 | The menu bar icon, the capture panel and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
+| Opening the app at login, sending a reminder to see how it looks, looking for a new release and installing it | They are the app's own doing. Settings has each in its place, and says "In the app" where its switch or button would be |
+| Putting the `russmd` command in place and taking it away | macOS asks for a password in a panel of its own, for the app. Settings → Terminal says so |
+| Recording a shortcut by pressing it | A terminal passes on few keys with `⌃`, `⌥` or `⌘`, and not which they were. It is typed: ctrl+alt+space |
 | Printing, sharing and dragging | They belong to macOS. `o` opens the note in the app |
 | Opening a note in a window of its own | There is one page. The menu has Open in Russ.MD in its place |
 | The icons of folders | A row has one cell for one. It has `■` in the folder's colour, and Customise Folder… has the icons by name, for the app to show |
@@ -357,8 +366,7 @@ These are gaps and not decisions. Take a line out when it is built, and do not a
 - The Explore page, with the button in note info's Links that opens it.
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
 - Exporting a note as HTML or PDF.
-- Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the highlight colour, the order of a list, the searches, and how Todo and the two calendars are shown.
-- Importing notes from Bear and links from a file, Markdown files outside the notes folder, and changing a diagram by its parts.
+- Importing notes from Bear and links from a file, with the row for that in Settings → Links, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet
 
