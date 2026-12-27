@@ -28,15 +28,17 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::execute;
 use russmd_core::clip::{self, Clip, Link};
 use russmd_core::file_text::Texts;
+use russmd_core::filing::stem_of;
 use russmd_core::folders::Folders;
 use russmd_core::index::Index;
+use russmd_core::pins::Pins;
 use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
 
 use self::app::{App, Ask, Card, To, Told};
 use self::pictures::Pictures;
 pub use self::pictures::row_of;
-use crate::commands::open_in_app;
+use crate::commands::{open_in_app, show_in_finder};
 use crate::look::Look;
 use crate::notes::{Notes, shown};
 
@@ -82,10 +84,12 @@ pub fn run(notes: Notes) -> Result<(), String> {
         notes.settings.show_done_todos,
     );
     app.templates = notes.settings.templates_folder().to_owned();
+    app.links = notes.settings.links_folder().to_owned();
     app.searches = notes.settings.searches.clone();
     app.all_notes = notes.settings.all_notes();
     app.root.clone_from(&notes.root);
     app.folders = notes.folders();
+    app.pins = notes.pins();
     app.clock = notes.clock;
     app.backdrop.still = backdrop::reduce_motion();
     app.sidebar = notes.settings.terminal_sidebar;
@@ -106,6 +110,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
         );
     }
     let _ = jobs.send(Job::Scan);
+    let _ = jobs.send(Job::Do(Ask::ReadTrash));
     let worker = {
         let notes = notes.clone();
         std::thread::spawn(move || work(&notes, &todo, &tell))
@@ -298,7 +303,7 @@ fn main_loop(
     pages: &mut Pages,
 ) -> io::Result<()> {
     let mut stale = true;
-    let mut settings = SettingsWatch::new(&notes.data_dir);
+    let mut settings = SettingsWatch::new(notes);
     let mut columns = (app.sidebar, app.list);
     loop {
         if stale {
@@ -400,39 +405,47 @@ fn main_loop(
             app.list_in_all_notes(settings.all_notes());
             app.keep_searches(settings.searches);
             app.folders = notes.folders();
+            app.pins_are(notes.pins());
+            // Something may have been put back or deleted in the app.
+            let _ = jobs.send(Job::Do(Ask::ReadTrash));
             stale = true;
         }
     }
 }
 
-/// Watches for the settings being saved: another theme, another search kept, or another
-/// colour for a folder, which has a file of its own.
+/// Watches for what the app keeps being saved: the settings, which have the theme and the
+/// searches that are kept, the folders' colours and the pinned notes, which have a file of
+/// their own each, and the Trash.
 struct SettingsWatch {
     data_dir: PathBuf,
+    kept: [PathBuf; 4],
     looked: Instant,
-    saved: [Option<SystemTime>; 2],
+    saved: [Option<SystemTime>; 4],
 }
 
 impl SettingsWatch {
-    fn new(data_dir: &Path) -> SettingsWatch {
+    fn new(notes: &Notes) -> SettingsWatch {
+        let kept = [
+            settings::file(&notes.data_dir),
+            Folders::file(&notes.data_dir),
+            Pins::file(&notes.data_dir),
+            notes.trash_folder(),
+        ];
         SettingsWatch {
-            data_dir: data_dir.to_path_buf(),
+            data_dir: notes.data_dir.clone(),
             looked: Instant::now(),
-            saved: SettingsWatch::saved(data_dir),
+            saved: kept.each_ref().map(|file| modified(file)),
+            kept,
         }
     }
 
-    fn saved(data_dir: &Path) -> [Option<SystemTime>; 2] {
-        [saved(data_dir), modified(&Folders::file(data_dir))]
-    }
-
-    /// The settings, once they have been saved again.
+    /// The settings, once any of it has been saved again.
     fn changed(&mut self) -> Option<Settings> {
         if self.looked.elapsed() < LOOK_EVERY {
             return None;
         }
         self.looked = Instant::now();
-        let saved = SettingsWatch::saved(&self.data_dir);
+        let saved = self.kept.each_ref().map(|file| modified(file));
         if saved == self.saved {
             return None;
         }
@@ -499,19 +512,32 @@ fn edit(notes: &Notes, rel: &Path) -> Result<(), String> {
 
 /// Reads and writes notes until there is nobody left to ask for it.
 fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
-    let mut index = Index::default();
+    let mut index = Arc::new(Index::default());
     while let Ok(first) = jobs.recv() {
         let mut job = first;
+        let mut stale = false;
+        // What was moved is told of along with the notes as they are since.
+        let mut moved = None;
         // What is asked for is done at once. The folder is read once it has settled.
         loop {
+            stale |= !matches!(&job, Job::Do(ask) if ask.leaves_notes());
             let quiet = match job {
                 Job::Do(_) | Job::Fill(_) => {
                     let done = match job {
-                        Job::Do(ask) => perform(notes, ask),
+                        Job::Do(ask) => perform(notes, &index, ask),
                         Job::Fill((rel, clip)) => fill(notes, &rel, clip.as_ref()),
                         Job::Scan => Told::Did(None),
                     };
-                    let _ = tell.send(done);
+                    match done {
+                        Told::Filed { filed, .. } => {
+                            if let Some(filed) = moved.replace(filed) {
+                                let _ = tell.send(Told::Filed { filed, found: None });
+                            }
+                        }
+                        done => {
+                            let _ = tell.send(done);
+                        }
+                    }
                     if let Some(trouble) = notes.trouble() {
                         let _ = tell.send(Told::Failed(trouble));
                     }
@@ -526,13 +552,24 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         }
-        let _ = tell.send(match notes.scan(&index) {
-            Ok(found) => {
-                index = found.index.clone();
-                Told::Scanned(Box::new(found))
-            }
-            Err(problem) => Told::Failed(problem),
+        if !stale {
+            continue;
+        }
+        let found = notes.scan(&index).map(|found| {
+            index = found.index.clone();
+            Box::new(found)
         });
+        let _ = match (moved, found) {
+            (Some(filed), Ok(found)) => tell.send(Told::Filed {
+                filed,
+                found: Some(found),
+            }),
+            (None, Ok(found)) => tell.send(Told::Scanned(found)),
+            (Some(filed), Err(problem)) => tell
+                .send(Told::Filed { filed, found: None })
+                .and_then(|()| tell.send(Told::Failed(problem))),
+            (None, Err(problem)) => tell.send(Told::Failed(problem)),
+        };
     }
 }
 
@@ -549,7 +586,8 @@ fn fill(notes: &Notes, rel: &Path, clip: Option<&Clip>) -> Told {
     }
 }
 
-fn perform(notes: &Notes, ask: Ask) -> Told {
+/// Does what was asked for. `index` is of the notes as they were last read.
+fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
     let done = match ask {
         Ask::Add(To::Link, text) => match notes.save_page(&text) {
             Ok(page) if page.already => Ok(Some(lang::terminal::that_page_is_saved_already(
@@ -571,12 +609,13 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
                 ),
                 To::Todo => (lang::assistants::added_to(), notes.add_todo(&text)),
                 To::Template => return made(notes.add_template(&text)),
-                // This has a folder, and is asked for as `Ask::AddNote`.
-                To::Note => (lang::terminal::made(), notes.add_note(&text, "")),
+                // These have a folder and a note, and are asked for as `Ask::AddNote` and
+                // `Ask::File`.
+                To::Note | To::Name => (lang::terminal::made(), notes.add_note(&text, "")),
             };
             let links = match to {
                 To::Entry | To::Note => clip::captured(&text),
-                To::Todo | To::Template | To::Link => Vec::new(),
+                To::Todo | To::Template | To::Link | To::Name => Vec::new(),
             };
             match added {
                 Ok(Some(rel)) => {
@@ -633,6 +672,42 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
             Ok(Some(to)) => return Told::Carded { from: rel, to },
             other => other.map(|_| None),
         },
+        Ask::File(job) => {
+            return Told::Filed {
+                filed: Box::new(notes.file(index, job)),
+                found: None,
+            };
+        }
+        Ask::Pin {
+            notes: which,
+            pinned,
+        } => match notes.pin(&which, pinned) {
+            Ok(pins) => return Told::Pinned(pins),
+            Err(problem) => Err(problem),
+        },
+        Ask::ReadTrash => return Told::Trash(notes.trash()),
+        Ask::PutBack(entry) => match notes.put_back(&entry.id) {
+            // Put back where it was, it goes without saying. Under another name it would not
+            // be found where it is looked for.
+            Ok(back) => match back.problems.first() {
+                Some(problem) => Err(problem.to_string()),
+                None if back.rel.file_name() == entry.rel.file_name() => Ok(None),
+                None => Ok(Some(lang::trash::was_put_back_as(
+                    stem_of(&back.rel),
+                    &entry.title,
+                ))),
+            },
+            Err(problem) => Err(problem),
+        },
+        Ask::DeleteNow(id) => match notes.delete_now(&id) {
+            Ok(()) => return Told::Trash(notes.trash()),
+            Err(problem) => Err(problem),
+        },
+        Ask::EmptyTrash => match notes.empty_trash() {
+            Ok(()) => return Told::Trash(notes.trash()),
+            Err(problem) => Err(problem),
+        },
+        Ask::Reveal(rel) => show_in_finder(&notes.root.join(rel)).map(|()| None),
         // These are the loop's to do.
         Ask::Edit(_) | Ask::Preview { .. } | Ask::Quit => Ok(None),
     };

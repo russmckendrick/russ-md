@@ -1,0 +1,435 @@
+//! Moving, renaming, copying and deleting notes, taking that back, and the Trash. What is
+//! asked for is done one job after another, each once the notes have been read again after
+//! the last, so that a link is never looked for under a name its note no longer has.
+
+use std::path::{Path, PathBuf};
+
+use russmd_core::filing::{Change, Way, followed, stem_of};
+use russmd_core::library::Folder;
+use russmd_core::{dates, lang, template};
+
+use super::picking::{Choice, For, Offer, Picker};
+use super::{App, Ask, Column, Hit, Input, Place, To, binned_in, briefly, found_at};
+use crate::notes::{Binned, Filed, Job, shown};
+
+/// Something asked for.
+pub(super) enum Wanted {
+    Job(Job),
+    Pin { notes: Vec<PathBuf>, pinned: bool },
+    Undo,
+    Redo,
+}
+
+/// How far the job that is being done has got.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Doing {
+    #[default]
+    Nothing,
+    /// It has been asked for.
+    Job,
+    /// It is done, and the notes are being read again.
+    Reading,
+}
+
+/// A folder that a note can be moved to.
+pub(super) struct Into {
+    pub rel: PathBuf,
+    pub name: String,
+    /// The folders it is in, as words.
+    pub above: String,
+    pub depth: usize,
+}
+
+impl App {
+    // ----- The jobs --------------------------------------------------------------------------
+
+    pub(super) fn file(&mut self, wanted: Wanted) -> Option<Ask> {
+        self.waiting.push_back(wanted);
+        self.next_job()
+    }
+
+    /// The next job, if none is being done.
+    pub(super) fn next_job(&mut self) -> Option<Ask> {
+        if self.doing != Doing::Nothing {
+            return None;
+        }
+        let (way, nothing) = match self.waiting.pop_front()? {
+            Wanted::Job(job) => {
+                self.doing = Doing::Job;
+                return Some(Ask::File(job));
+            }
+            Wanted::Pin { notes, pinned } => return Some(Ask::Pin { notes, pinned }),
+            Wanted::Undo => (Way::Back, lang::terminal::there_is_nothing_to_undo()),
+            Wanted::Redo => (Way::Again, lang::terminal::there_is_nothing_to_redo()),
+        };
+        let Some(step) = self.steps.take(way) else {
+            self.say(nothing.to_owned(), false);
+            return None;
+        };
+        self.doing = Doing::Job;
+        Some(Ask::File(Job::Turn { way, step }))
+    }
+
+    /// A job is done: everything here that named what it moved follows, and the way back is
+    /// kept.
+    pub(super) fn filed(&mut self, filed: Filed) {
+        self.doing = Doing::Reading;
+        for (from, to) in &filed.moves {
+            self.follow(from, to);
+        }
+        self.say_filed(&filed);
+        let (mut binned, mut arrived) = (filed.way != Way::Forward, None);
+        for change in &filed.step.changes {
+            match change {
+                Change::Trashed { rel, .. } => {
+                    binned = true;
+                    self.let_go(rel);
+                }
+                Change::Arrived { rel, folder: false } => {
+                    arrived.get_or_insert_with(|| rel.clone());
+                }
+                _ => {}
+            }
+        }
+        if binned {
+            self.asks.push_back(Ask::ReadTrash);
+        }
+        // What came is chosen, unless it is the Trash that is being looked at.
+        if self.place != Place::Trash {
+            self.reveal = arrived;
+        }
+        (self.pins, self.folders) = (filed.pins, filed.folders);
+        self.steps.done(filed.way, filed.step);
+        self.aim();
+    }
+
+    /// Says what cannot be seen on the page: where something has gone, and that it can come
+    /// back.
+    fn say_filed(&mut self, filed: &Filed) {
+        if let Some(problem) = filed.problems.first() {
+            self.say(problem.clone(), true);
+            return;
+        }
+        if let [(note, _), more @ ..] = filed.unlinked.as_slice() {
+            let name = stem_of(note);
+            let said = match more.len() {
+                0 => lang::problems::still_has_its_old_links(name),
+                more => lang::problems::and_more_still_have_their_old(more, name),
+            };
+            self.say(said, true);
+            return;
+        }
+        let said = match (filed.to_finder.as_slice(), filed.renamed.first()) {
+            ([name], _) => Some(lang::folders::is_in_the_finders_trash(name)),
+            ([_, ..], _) => Some(lang::folders::notes_are_in_the_finders_trash(
+                filed.to_finder.len(),
+            )),
+            (_, Some((was, now))) => Some(lang::trash::was_put_back_as(stem_of(now), stem_of(was))),
+            _ => match (filed.way, filed.step.changes.first()) {
+                (_, None) => None,
+                (Way::Back, _) => Some(lang::terminal::step_undone(filed.step.name)),
+                (Way::Again, _) => Some(lang::terminal::step_done_again(filed.step.name)),
+                (_, Some(Change::Trashed { rel, .. })) => {
+                    Some(lang::terminal::is_in_the_trash(self.title_of(rel)))
+                }
+                (_, Some(Change::Moved { from, to, .. })) if from.parent() != to.parent() => {
+                    let title = self.title_of(from);
+                    Some(lang::terminal::is_in_now(place_of(to), title))
+                }
+                _ => None,
+            },
+        };
+        if let Some(said) = said {
+            self.say(said, false);
+        }
+    }
+
+    /// The title of a note, or the name of its file.
+    pub(super) fn title_of(&self, rel: &Path) -> String {
+        if let Some(binned) = self.binned(rel) {
+            return binned.entry.title.clone();
+        }
+        let page = self.saved(rel).map(|saved| saved.page.title.clone());
+        let note = || self.listed(rel).map(|note| note.title.clone());
+        page.or_else(note).unwrap_or_else(|| stem_of(rel))
+    }
+
+    /// What was at `from`, or in it, is at `to` now.
+    pub(super) fn follow(&mut self, from: &Path, to: &Path) {
+        if from == to {
+            return;
+        }
+        let follow = |path: &mut PathBuf| {
+            if let Some(now) = followed(path, from, to) {
+                *path = now;
+            }
+        };
+        let trail = self.trail.iter_mut().chain([&mut self.shown]);
+        trail.flatten().for_each(|shown| follow(&mut shown.rel));
+        self.hits.iter_mut().for_each(|hit| follow(&mut hit.rel));
+        self.left.values_mut().for_each(follow);
+        self.befores
+            .iter_mut()
+            .for_each(|before| before.follow(&follow));
+        let cards = self.cards.iter_mut().map(|card| &mut card.rel);
+        cards.chain(&mut self.naming).for_each(follow);
+        if let Place::Folder(path) | Place::LinksTo(path) = &mut self.place {
+            follow(path);
+        }
+        for wanted in &mut self.waiting {
+            match wanted {
+                Wanted::Job(job) => job.follow(from, to),
+                Wanted::Pin { notes, .. } => notes.iter_mut().for_each(follow),
+                Wanted::Undo | Wanted::Redo => {}
+            }
+        }
+        self.steps.follow(from, to);
+    }
+
+    /// What was at `rel` has gone. The one after it in the list is chosen, and what was read
+    /// of it is put away.
+    fn let_go(&mut self, rel: &Path) {
+        let gone = |path: &Path| path.starts_with(rel);
+        let before = self.hits.iter().take(self.hit);
+        let before = before.filter(|hit| gone(&hit.rel)).count();
+        let all = self.hits.len();
+        self.hits.retain(|hit| !gone(&hit.rel));
+        self.matched = self.matched.saturating_sub(all - self.hits.len());
+        let last = self.hits.len().saturating_sub(1);
+        self.hit = self.hit.saturating_sub(before).min(last);
+        self.trail
+            .retain(|shown| !shown.as_ref().is_some_and(|shown| gone(&shown.rel)));
+        let read = self.shown.as_ref().is_some_and(|shown| gone(&shown.rel));
+        if read && !self.back() {
+            self.shown = None;
+            if self.column == Column::Note {
+                self.column = Column::List;
+            }
+        }
+    }
+
+    /// Chooses what a job brought, once it has been read.
+    pub(super) fn show_what_came(&mut self) {
+        let Some(rel) = self.reveal.take_if(|rel| found_at(&self.found, rel)) else {
+            return;
+        };
+        let at = self.hits.iter().position(|hit| hit.rel == rel);
+        match at.filter(|_| self.place != Place::Todo) {
+            Some(at) => {
+                self.home();
+                (self.hit, self.unchosen) = (at, false);
+                self.aim();
+            }
+            None => self.visit(rel, None),
+        }
+    }
+
+    // ----- What a job is asked for with ------------------------------------------------------
+
+    /// The line at the foot, with the name the note has now.
+    pub(super) fn begin_name(&mut self, on: Option<PathBuf>) {
+        let Some(note) = self.a_note(on) else {
+            return;
+        };
+        if !self.can_rename(&note) {
+            let said = lang::terminal::a_daily_note_is_called_by();
+            self.say(said.to_owned(), false);
+            return;
+        }
+        // A template is called by its file, and its heading is mostly to be filled in.
+        let name = if template::is_template(&self.templates, &note) {
+            stem_of(&note)
+        } else {
+            self.title_of(&note)
+        };
+        let mut input = Input::default();
+        input.insert(&name);
+        self.typing = Some((To::Name, input));
+        self.naming = Some(note);
+    }
+
+    pub(super) fn named(&mut self, title: &str) -> Option<Ask> {
+        let note = self.naming.take()?;
+        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        if title == self.title_of(&note) {
+            return None;
+        }
+        self.file(Wanted::Job(Job::Rename { note, title }))
+    }
+
+    /// Offers every folder the note could go to: all but the one it is in.
+    pub(super) fn offer_folders(&mut self, on: Option<PathBuf>) {
+        fn list(folders: &[Folder], above: &str, depth: usize, into: &mut Vec<Into>) {
+            for folder in folders {
+                into.push(Into {
+                    rel: folder.rel.clone(),
+                    name: folder.name.clone(),
+                    above: above.to_owned(),
+                    depth,
+                });
+                let within = if above.is_empty() {
+                    folder.name.clone()
+                } else {
+                    format!("{above} / {}", folder.name)
+                };
+                list(&folder.children, &within, depth + 1, into);
+            }
+        }
+        let Some(note) = self.a_note(on) else {
+            return;
+        };
+        let Some(found) = &self.found else {
+            return;
+        };
+        let mut all = vec![Into {
+            rel: PathBuf::new(),
+            name: lang::folders::notes_folder().to_owned(),
+            above: String::new(),
+            depth: 0,
+        }];
+        list(&found.library.folders, "", 0, &mut all);
+        all.retain(|into| Some(into.rel.as_path()) != note.parent());
+        let what = For::Into {
+            notes: vec![note],
+            all,
+        };
+        let title = lang::common::move_to().to_owned();
+        self.picker = Some(Picker::new(title, what, self.today));
+    }
+
+    pub fn is_pinned(&self, note: &Path) -> bool {
+        self.pins.is_pinned(&self.root, note)
+    }
+
+    // ----- The Trash -------------------------------------------------------------------------
+
+    /// What is in the Trash, by its id, which is what stands for its path here: a note of the
+    /// same name may have been made since.
+    pub fn binned(&self, id: &Path) -> Option<&Binned> {
+        binned_in(&self.trash, id)
+    }
+
+    pub(super) fn trash_read(&mut self, trash: Vec<Binned>) {
+        self.steps
+            .only_in_trash(|id| trash.iter().any(|binned| binned.entry.id == id));
+        self.trash = trash;
+        if self.place != Place::Trash {
+            return;
+        }
+        self.search();
+        self.aim();
+        if self.shown.is_none() && self.column == Column::Note {
+            self.column = Column::List;
+        }
+    }
+
+    pub(super) fn trash_hits(&self) -> Vec<Hit> {
+        let hit = |binned: &Binned| {
+            let entry = &binned.entry;
+            let about = if entry.folder {
+                self.notes_in(binned)
+            } else {
+                entry.snippet.clone()
+            };
+            let place = entry.was_in();
+            let under = match (place.is_empty(), about.is_empty()) {
+                (false, false) => format!("{place} · {about}"),
+                (false, true) => place,
+                (true, _) => about,
+            };
+            Hit {
+                folder: entry.folder,
+                when: dates::local(entry.deleted)
+                    .map(|when| briefly(when, self.today, false))
+                    .unwrap_or_default(),
+                ..Hit::plain(Path::new(&entry.id), &entry.title, under)
+            }
+        };
+        self.trash.iter().map(hit).collect()
+    }
+
+    /// How many notes a folder in the Trash has in it, or links if it was a collection.
+    pub fn notes_in(&self, binned: &Binned) -> String {
+        let links = binned.entry.rel.starts_with(&self.links);
+        match (binned.entry.notes, links) {
+            (0, false) => lang::common::no_notes().to_owned(),
+            (0, true) => lang::trash::no_links().to_owned(),
+            (count, false) => lang::common::notes(count),
+            (count, true) => lang::common::links(count),
+        }
+    }
+
+    /// When something was deleted and from where, as the app has it over the note.
+    pub fn deleted_from(&self, binned: &Binned) -> String {
+        let label = dates::local(binned.entry.deleted)
+            .map(|when| dates::relative_label(when, self.today))
+            .unwrap_or_default();
+        // It is in the middle of a sentence there.
+        let words = [lang::common::today(), lang::common::yesterday()];
+        let word = words.into_iter().find(|word| label.starts_with(word));
+        let when = match word {
+            Some(word) => label.replacen(word, &word.to_lowercase(), 1),
+            None => label,
+        };
+        lang::trash::in_the_trash_deleted_from(place_of(&binned.entry.rel), when)
+    }
+
+    pub(super) fn ask_to_delete(&mut self, id: &Path) {
+        let Some(binned) = self.binned(id) else {
+            return;
+        };
+        let (entry, for_good) = (&binned.entry, lang::trash::this_cant_be_undone());
+        let (title, detail) = if entry.folder {
+            let detail = match entry.notes {
+                0 => lang::trash::it_will_be_deleted_immediately(for_good),
+                1 => lang::trash::it_and_the_note_in_it(for_good),
+                count => lang::trash::it_and_the_notes_in_it(count, for_good),
+            };
+            (lang::trash::delete_the_folder_now(&entry.title), detail)
+        } else {
+            (
+                lang::trash::delete_now(&entry.title),
+                lang::trash::it_will_be_deleted_immediately(for_good),
+            )
+        };
+        let ask = Ask::DeleteNow(entry.id.clone());
+        self.make_sure(title, detail, lang::trash::delete(), ask);
+    }
+
+    pub(super) fn ask_to_empty(&mut self) {
+        let for_good = lang::trash::this_cant_be_undone();
+        let detail = match self.trash.len() {
+            0 => {
+                self.say(lang::trash::the_trash_is_empty().to_owned(), false);
+                return;
+            }
+            1 => lang::trash::the_item_in_the_trash_will(for_good),
+            count => lang::trash::the_items_in_the_trash_will(count, for_good),
+        };
+        let title = lang::trash::empty_the_trash().to_owned();
+        self.make_sure(title, detail, lang::trash::empty_trash(), Ask::EmptyTrash);
+    }
+
+    /// Asks before something that cannot be taken back. What does nothing is chosen first.
+    fn make_sure(&mut self, title: String, detail: String, yes: &'static str, ask: Ask) {
+        let all = vec![
+            Offer::new(lang::common::cancel().to_owned(), "", Choice::No),
+            Offer::new(yes.to_owned(), "", Choice::Yes),
+        ];
+        let mut picker = Picker::new(title, For::Sure { all, ask }, self.today);
+        picker.detail = detail;
+        self.picker = Some(picker);
+    }
+}
+
+/// The folder something is in, as it reads in a sentence.
+fn place_of(rel: &Path) -> String {
+    match rel.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder
+            .iter()
+            .map(|part| shown(Path::new(part)))
+            .collect::<Vec<_>>()
+            .join(" / "),
+        _ => lang::trash::the_notes_folder().to_owned(),
+    }
+}

@@ -10,7 +10,7 @@ use super::*;
 
 impl Run {
     /// The first cell from which the screen says `words`, in the furthest left column.
-    fn place(&mut self, words: &str) -> Position {
+    pub(super) fn place(&mut self, words: &str) -> Position {
         let screen = self.screen();
         let found = screen.lines().enumerate().filter_map(|(row, line)| {
             let column = line[..line.find(words)?].chars().count();

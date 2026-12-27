@@ -27,12 +27,27 @@ pub(super) struct Before {
     shown: Option<Shown>,
 }
 
+impl Before {
+    /// Has every path in it changed by `follow`.
+    pub(super) fn follow(&mut self, follow: &impl Fn(&mut PathBuf)) {
+        let shown = self.trail.iter_mut().chain([&mut self.shown]).flatten();
+        shown.for_each(|shown| follow(&mut shown.rel));
+        self.hit.iter_mut().for_each(follow);
+        if let Place::Folder(path) | Place::LinksTo(path) = &mut self.place {
+            follow(path);
+        }
+    }
+}
+
 impl App {
     // ----- The trail -------------------------------------------------------------------------
 
     /// Whether there is still something to show for `rel`. Today's note need not be written.
     pub(super) fn is_there(&self, rel: &Path) -> bool {
-        self.has(rel) || self.saved(rel).is_some() || rel == self.today_rel()
+        self.has(rel)
+            || self.saved(rel).is_some()
+            || self.binned(rel).is_some()
+            || rel == self.today_rel()
     }
 
     /// Shows the note at `rel` on top of the one that is read, from the place `from` in it.

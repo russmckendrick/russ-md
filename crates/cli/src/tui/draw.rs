@@ -2,6 +2,7 @@
 //! are scrolled, which can be settled only when the size of the page is known.
 
 mod over;
+mod picker;
 
 use ratatui::Frame;
 use ratatui::layout::{Offset, Rect};
@@ -16,7 +17,7 @@ use russmd_core::settings::SidebarRow;
 use russmd_core::todo::Item;
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Column, Hit, Place, Row, Side, Spot};
+use super::app::{App, Column, Hit, Place, Row, Side, Spot, To};
 use super::editor::State;
 use crate::look::Look;
 use crate::notes::clean;
@@ -45,6 +46,9 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             ("g G, pg up, pg dn", lang::terminal::first_last_a_page()),
             ("1 2 3 4", lang::terminal::today_todo_all_notes_links()),
             ("/", lang::common::search()),
+            (":", lang::terminal::every_command_by_name()),
+            (".", lang::terminal::the_menu_of_what_is_chosen()),
+            ("⌃Z ⌃Y", lang::terminal::undo_redo_what_was_done_to()),
             ("s", lang::terminal::the_next_search_kept_in_russ()),
             ("b, v", lang::terminal::show_or_hide_the_sidebar_the()),
             ("z", lang::terminal::the_note_alone_and_back()),
@@ -99,6 +103,8 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             ("d", lang::terminal::change_the_day_the_todo_is()),
             ("L", lang::terminal::what_links_to_it()),
             ("[ ]", lang::terminal::the_daily_note_before_and_after()),
+            ("r", lang::terminal::rename_it()),
+            ("⌫", lang::terminal::move_it_to_the_trash()),
             ("e", lang::terminal::write_in_it()),
             ("E", lang::terminal::the_same_in_your_own_editor()),
             ("o", lang::terminal::open_in_russ_md_or_a()),
@@ -202,7 +208,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     foot(app, frame, row(area, usize::from(area.height) - 1));
     if app.picker.is_some() {
-        picker(app, frame, area);
+        picker::picker(app, frame, area);
     }
     if app.help {
         help(app, frame, area);
@@ -358,7 +364,10 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
     let look = &app.look;
     if let Some((to, input)) = &app.typing {
         let label = format!("{}  ", cut_to(&app.typing_label(*to), 40));
-        let hint = lang::terminal::foot_of_a_box();
+        let hint = match to {
+            To::Name => lang::terminal::rename_foot(),
+            _ => lang::terminal::foot_of_a_box(),
+        };
         let width = usize::from(line.width);
         // The keys are said while there is room to type beside them.
         let hint = if width > label.width() + hint.width() + 30 {
@@ -383,8 +392,13 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
         return;
     }
     let (keys, always) = keys_of(app);
-    let end = hints(always, look);
     let width = usize::from(line.width);
+    // In a narrow window what can be done here is worth more than the first of these.
+    let always = match always {
+        [_, rest @ ..] if width < usize::from(ROOM_FOR_SIDEBAR) => rest,
+        all => all,
+    };
+    let end = hints(always, look);
     let mut room = width.saturating_sub(end.width() + 3);
     // As many as fit whole, so that none is cut in two.
     let fit = keys.iter().take_while(|(key, what)| {
@@ -549,6 +563,26 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
+        (Column::Sidebar, Place::Trash) => {
+            const {
+                &[
+                    ("→", lang::terminal::list()),
+                    (".", lang::terminal::menu()),
+                    ("/", lang::terminal::search()),
+                ]
+            }
+        }
+        (Column::List, Place::Trash) => {
+            const { &[(".", lang::terminal::menu()), ("↩", lang::terminal::read())] }
+        }
+        (Column::Note, Place::Trash) => {
+            const {
+                &[
+                    (".", lang::terminal::menu()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
         (Column::Sidebar, _) => {
             const {
                 &[
@@ -568,6 +602,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     ("t", lang::terminal::add()),
                     ("↩", lang::terminal::read()),
                     ("c", lang::terminal::completed()),
+                    (".", lang::terminal::menu()),
                 ]
             }
         }
@@ -577,6 +612,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     ("↩", lang::terminal::read()),
                     ("o", lang::terminal::open_in_the_browser()),
                     ("u", lang::terminal::save_one()),
+                    (".", lang::terminal::menu()),
                     ("/", lang::terminal::search()),
                 ]
             }
@@ -596,6 +632,8 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     ("/", lang::terminal::search()),
                     ("n", lang::terminal::new()),
                     ("e", lang::terminal::edit()),
+                    (".", lang::terminal::menu()),
+                    ("r", lang::terminal::rename()),
                     ("o", lang::terminal::open_in_russ_md()),
                 ]
             }
@@ -628,6 +666,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
         keys,
         const {
             &[
+                (":", lang::terminal::commands()),
                 ("?", lang::terminal::keys()),
                 ("q", lang::terminal::quit_word()),
             ]
@@ -721,12 +760,16 @@ fn line_at(lines: &[Drawn], at: usize) -> usize {
         .saturating_sub(1)
 }
 
-fn not_here(app: &App, rel: &std::path::Path) -> &'static str {
-    match app.listed(rel) {
+fn not_here(app: &App, rel: &std::path::Path) -> String {
+    if let Some(binned) = app.binned(rel).filter(|binned| binned.entry.folder) {
+        return lang::trash::put_it_back_to_see_them(app.notes_in(binned));
+    }
+    let said = match app.listed(rel) {
         Some(note) if note.cloud => lang::terminal::this_note_has_not_been_downloaded(),
         Some(_) => lang::terminal::this_note_could_not_be_read(),
         None => lang::terminal::nothing_is_written_here_yet_press(),
-    }
+    };
+    said.to_owned()
 }
 
 fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
@@ -737,11 +780,15 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         "",
         look,
     );
-    let rows = app.side();
+    let mut rows = app.side();
+    // The Trash is at the foot of the column, wherever the rest has been scrolled to, as it
+    // is in the app. The blank line that is over it in the list of rows is there always.
+    let trash = rows.pop();
+    rows.pop();
     // Nothing is under its name but what is in it, so there is always a blank line there.
     let area = Rect {
         y: column.y + 2,
-        height: column.height.saturating_sub(2),
+        height: column.height.saturating_sub(4),
         ..column
     };
     let height = usize::from(area.height);
@@ -753,55 +800,65 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     };
     for (at, listed) in rows.iter().enumerate().skip(app.side_top).take(height) {
         let place = row(area, at - app.side_top);
-        match listed {
-            Side::Gap => {}
-            Side::Heading(name) => put(frame, inside(place), Line::styled(*name, look.label)),
-            Side::Place {
-                place: to,
-                name,
-                depth,
-                count,
-                open,
-                ..
-            } => {
-                let is_chosen = chosen == Some(at);
-                let style = if is_chosen { look.strong } else { Style::new() };
-                let line = inside(place);
-                let end = count.map(|count| count.to_string()).unwrap_or_default();
-                let before = "  ".repeat(*depth);
-                let (mark, tint) = mark_of(app, to, *open);
-                let used = before.width() + mark.width() + end.width() + 1;
-                let room = usize::from(line.width).saturating_sub(used);
-                let written = Line::from(vec![
-                    Span::raw(before),
-                    Span::styled(mark, tint),
-                    Span::styled(cut_to(&clean(name), room), style),
-                ]);
-                put(frame, line, written);
-                put(frame, line_end(line, &end), Line::styled(end, look.muted));
-                if is_chosen {
-                    choose(
-                        frame,
-                        place,
-                        app.column == Column::Sidebar,
-                        look.chosen_place,
-                        look,
-                    );
-                }
-                app.drew(place, Spot::Place(to.clone()));
-                if open.is_some() {
-                    let before = u16::try_from(depth * 2).unwrap_or(0).min(line.width);
-                    let mark = Rect {
-                        x: line.x + before,
-                        width: 2.min(line.width - before),
-                        ..line
-                    };
-                    app.drew(mark, Spot::Opens(to.clone()));
-                }
-            }
-        }
+        side_row(app, frame, place, listed, chosen == Some(at), look);
     }
     thumb(frame, area, app.side_top, rows.len(), look);
+    if let Some(trash) = trash {
+        let foot = row(column, usize::from(column.height) - 1);
+        side_row(app, frame, foot, &trash, app.place == Place::Trash, look);
+    }
+}
+
+fn side_row(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    place: Rect,
+    listed: &Side,
+    is_chosen: bool,
+    look: &Look,
+) {
+    let (to, name, depth, count, open) = match listed {
+        Side::Gap => return,
+        Side::Heading(name) => {
+            put(frame, inside(place), Line::styled(*name, look.label));
+            return;
+        }
+        Side::Place {
+            place,
+            name,
+            depth,
+            count,
+            open,
+        } => (place, name, *depth, *count, *open),
+    };
+    let style = if is_chosen { look.strong } else { Style::new() };
+    let line = inside(place);
+    let end = count.map(|count| count.to_string()).unwrap_or_default();
+    let before = "  ".repeat(depth);
+    let (mark, tint) = mark_of(app, to, open);
+    let used = before.width() + mark.width() + end.width() + 1;
+    let room = usize::from(line.width).saturating_sub(used);
+    let written = Line::from(vec![
+        Span::raw(before),
+        Span::styled(mark, tint),
+        Span::styled(cut_to(&clean(name), room), style),
+    ]);
+    put(frame, line, written);
+    put(frame, line_end(line, &end), Line::styled(end, look.muted));
+    if is_chosen {
+        let keyboard = app.column == Column::Sidebar;
+        choose(frame, place, keyboard, look.chosen_place, look);
+    }
+    app.drew(place, Spot::Place(to.clone()));
+    if open.is_some() {
+        let before = u16::try_from(depth * 2).unwrap_or(0).min(line.width);
+        let mark = Rect {
+            x: line.x + before,
+            width: 2.min(line.width - before),
+            ..line
+        };
+        app.drew(mark, Spot::Opens(to.clone()));
+    }
 }
 
 /// The two cells before a place in the sidebar, and their colour: for the fixed rows
@@ -826,6 +883,7 @@ fn mark_of(app: &App, place: &Place, open: Option<bool>) -> (&'static str, Style
         }
         Place::Search(_) => ("/ ", look.muted),
         Place::Tag(_) | Place::LinksTo(_) => (arrow.unwrap_or("  "), look.muted),
+        Place::Trash => ("⌫ ", look.muted),
     }
 }
 
@@ -880,6 +938,7 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     } else {
         let counted: lang::Counted = match app.place {
             Place::Links => lang::common::links,
+            Place::Trash => lang::terminal::items,
             _ => lang::common::notes,
         };
         let count = counted(app.matched);
@@ -891,7 +950,10 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     };
     let name = Line::styled(clean(&app.place_name()), look.strong);
     heading(frame, column, name, &count, look);
-    field(app, frame, row(column, 1), look);
+    // The Trash is not searched, as it is not in the app.
+    if app.place != Place::Trash {
+        field(app, frame, row(column, 1), look);
+    }
     if app.found.is_none() {
         say(
             frame,
@@ -1064,7 +1126,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
                 }
             }
         }
-        None => say(frame, page, not_here(app, &rel), look),
+        None => say(frame, page, &not_here(app, &rel), look),
     }
     about.draw(frame, column, titled, look);
     app.spots.extend(spots);
@@ -1116,6 +1178,12 @@ impl About {
 }
 
 fn about(app: &App, rel: &std::path::Path) -> About {
+    if let Some(binned) = app.binned(rel) {
+        return About {
+            place: app.deleted_from(binned),
+            ..About::default()
+        };
+    }
     let when = |when| dates::relative_label(when, app.today);
     let place = rel.parent().into_iter().flatten();
     let place: Vec<String> = place.map(|part| clean(&part.to_string_lossy())).collect();
@@ -1261,6 +1329,7 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
             (true, Place::Links) => lang::terminal::no_links_are_saved_yet(),
             (true, Place::All) if app.has_notes() => lang::terminal::no_notes_but_the_daily_ones(),
             (true, Place::All) => lang::terminal::there_are_no_notes_yet_press(),
+            (true, Place::Trash) => lang::trash::the_trash_is_empty(),
             (true, _) => lang::terminal::there_is_nothing_here_yet(),
         };
         say(frame, inside(area), none, look);
@@ -1302,7 +1371,10 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
             ""
         };
         let taken = if when.is_empty() { 0 } else { when.width() + 2 };
-        let heading = marked(&hit.title, &hit.title_ranges, look.strong, look);
+        let mut heading = marked(&hit.title, &hit.title_ranges, look.strong, look);
+        if hit.folder {
+            heading.insert(0, Span::styled("■ ", look.muted));
+        }
         put(frame, title, cut_spans(heading, wide.saturating_sub(taken)));
         put(frame, line_end(title, when), Line::styled(when, look.muted));
         let under = inside(row(area, title_at + 1));
@@ -1394,69 +1466,6 @@ fn boxed<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -
 /// What a box has on its border.
 type Dress<'a> = Box<dyn FnOnce(Block<'a>) -> Block<'a> + 'a>;
 
-/// The box that offers a few things: what is typed, over what fits it.
-fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
-    const WIDTH: u16 = 46;
-    const MOST: usize = 12;
-    let look = app.look.clone();
-    let Some(picker) = &mut app.picker else {
-        return;
-    };
-    let width = WIDTH.min(area.width);
-    let room = usize::from(area.height).saturating_sub(4).max(1);
-    // As tall as it is with nothing typed, or the box would jump about under the typing.
-    let fits = picker.all.clamp(1, MOST).min(room);
-    let height = u16::try_from(fits + 3)
-        .unwrap_or(area.height)
-        .min(area.height);
-    let over = Rect {
-        x: area.x + (area.width - width) / 2,
-        y: area.y + (area.height - height) / 2,
-        width,
-        height,
-    };
-    let title = format!(" {} ", cut_to(&picker.title, usize::from(width) - 6));
-    let title = Line::styled(title, look.strong);
-    let page = raise(frame, over, &look, Box::new(|block| block.title(title)));
-    let mut spots = vec![(over, Spot::Over)];
-    let field = inside(row(page, 0));
-    let mut spans = picker.input.draw(usize::from(field.width), &look);
-    if picker.input.is_empty() {
-        spans.push(Span::styled(format!(" {}", picker.hint()), look.muted));
-    }
-    put(frame, field, Line::from(spans));
-    let offers = Rect {
-        y: page.y + 1,
-        height: page.height.saturating_sub(1),
-        ..page
-    };
-    let fits = usize::from(offers.height);
-    picker.top = kept_in_view(picker.top, picker.at, fits, picker.offers.len());
-    if picker.offers.is_empty() {
-        say(frame, inside(offers), picker.none(), &look);
-    }
-    let listed = picker.offers.iter().enumerate();
-    for (nth, offer) in listed.skip(picker.top).take(fits) {
-        let place = row(offers, nth - picker.top);
-        let line = inside(place);
-        // The name has the room it needs, and what is said of it has what is left.
-        let name = cut_to(&clean(&offer.name), usize::from(line.width));
-        let room = usize::from(line.width).saturating_sub(name.width() + 2);
-        let about = cut_to(&clean(&offer.about), room);
-        put(frame, line, Line::raw(name));
-        put(
-            frame,
-            line_end(line, &about),
-            Line::styled(about, look.muted),
-        );
-        if nth == picker.at {
-            choose(frame, place, true, look.chosen, &look);
-        }
-        spots.push((place, Spot::Offer(nth)));
-    }
-    app.spots.extend(spots);
-}
-
 fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     const KEY: usize = 20;
     let look = &app.look.clone();
@@ -1477,7 +1486,7 @@ fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         lines
     };
     // Side by side where there is room for that, so that there is nothing to scroll.
-    let (first, second) = (part(&KEYS[..3]), part(&KEYS[3..]));
+    let (first, second) = (part(&KEYS[..2]), part(&KEYS[2..]));
     let wide = |lines: &[Line<'_>]| lines.iter().map(Line::width).max().unwrap_or(0);
     let left = wide(&first) + 4;
     let mut lines = if left + wide(&second) + 4 <= usize::from(area.width) {

@@ -1,0 +1,394 @@
+//! What moves, renames, copies, pins and deletes notes from a terminal, and what takes it
+//! back (the plan, section 3.30).
+//!
+//! The pieces are the app's, in `core::filing`. Here is what the app does with a window
+//! around them: what named a note follows it, on the disk. The app may be open on the same
+//! notes, so its files are changed as they are now (`core::shared`), and it takes that in.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use russmd_core::deleted::{Entry, PutBack, Trash};
+use russmd_core::filing::{Act, Change, Outcome, Step, Tools, Way, followed};
+use russmd_core::folders::Folders;
+use russmd_core::folds::Folds;
+use russmd_core::history::{self, By};
+use russmd_core::index::Index;
+use russmd_core::links::{self, Renames};
+use russmd_core::pins::Pins;
+use russmd_core::settings::Settings;
+use russmd_core::{Error, cloud, lang, library, shared, vault};
+
+use super::Notes;
+
+/// Something to be done to notes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Job {
+    Move {
+        notes: Vec<PathBuf>,
+        folder: PathBuf,
+    },
+    Rename {
+        note: PathBuf,
+        title: String,
+    },
+    Duplicate {
+        notes: Vec<PathBuf>,
+    },
+    Trash {
+        notes: Vec<PathBuf>,
+    },
+    /// Takes a step back, or does it again.
+    Turn {
+        way: Way,
+        step: Step,
+    },
+}
+
+impl Job {
+    /// What was at `from` is at `to` now.
+    pub fn follow(&mut self, from: &Path, to: &Path) {
+        let paths = match self {
+            Job::Move { notes, .. } | Job::Duplicate { notes } | Job::Trash { notes } => notes,
+            Job::Rename { note, .. } => std::slice::from_mut(note),
+            Job::Turn { .. } => &mut [],
+        };
+        for path in paths {
+            if let Some(now) = followed(path, from, to) {
+                *path = now;
+            }
+        }
+    }
+}
+
+/// What came of a job.
+pub struct Filed {
+    pub way: Way,
+    /// What was done, from which the way back is worked out.
+    pub step: Step,
+    /// What has another path now, from where it was.
+    pub moves: Vec<(PathBuf, PathBuf)>,
+    /// What was put back under another name.
+    pub renamed: Vec<(PathBuf, PathBuf)>,
+    /// What went to the Finder's Trash, by name.
+    pub to_finder: Vec<String>,
+    pub problems: Vec<String>,
+    /// The notes that still have the old name of what was moved in a link, and why.
+    pub unlinked: Vec<(PathBuf, String)>,
+    /// The app's pins and what its folders have been given, as they are after it.
+    pub pins: Pins,
+    pub folders: Folders,
+}
+
+/// Something in the Trash, with its text if it is a note.
+pub struct Binned {
+    pub entry: Entry,
+    pub text: Option<String>,
+}
+
+impl Notes {
+    /// Which notes are pinned. With none, or a file that cannot be read, none are.
+    pub fn pins(&self) -> Pins {
+        Pins::load(&self.data_dir).unwrap_or_default()
+    }
+
+    /// Pins notes or lets them go, and gives back what is pinned then.
+    pub fn pin(&self, notes: &[PathBuf], pinned: bool) -> Result<Pins, String> {
+        shared::change::<Pins>(&self.data_dir, |pins| {
+            let mut changed = false;
+            for note in notes {
+                changed |= pins.set(&self.root, note, pinned);
+            }
+            changed
+        })
+        .map_err(|problem| problem.to_string())
+    }
+
+    /// Does a job. `index` is of the notes as they were before it.
+    pub fn file(&self, index: &Arc<Index>, job: Job) -> Filed {
+        let move_note = |folder: PathBuf| {
+            move |note| Act::MoveNote {
+                note,
+                folder: folder.clone(),
+            }
+        };
+        let (name, way, acts): (_, _, Vec<Act>) = match job {
+            Job::Move { notes, folder } => (
+                lang::folders::move_it(),
+                Way::Forward,
+                notes.into_iter().map(move_note(folder)).collect(),
+            ),
+            Job::Rename { note, title } => (
+                lang::common::rename(),
+                Way::Forward,
+                vec![Act::Retitle { note, title }],
+            ),
+            Job::Duplicate { notes } => (
+                lang::common::duplicate(),
+                Way::Forward,
+                notes
+                    .into_iter()
+                    .map(|note| Act::Duplicate { note })
+                    .collect(),
+            ),
+            Job::Trash { notes } => (
+                lang::common::move_to_trash(),
+                Way::Forward,
+                notes
+                    .into_iter()
+                    .map(|note| self.discard(note, false))
+                    .collect(),
+            ),
+            // The last thing done is the first taken back.
+            Job::Turn { way, step } => {
+                let changes = step.changes.into_iter().rev();
+                let back = |change: Change| change.back(|rel, folder| self.discard(rel, folder));
+                (step.name, way, changes.map(back).collect())
+            }
+        };
+        let tools = Tools {
+            root: self.root.clone(),
+            bin: self.bin(),
+            index: index.clone(),
+            open_text: None,
+            now: self.moment(),
+            links: PathBuf::from(self.settings.links_folder()),
+            templates: self.settings.templates_folder().to_owned(),
+        };
+        let done = history::writing(&self.history, By::You, || tools.run(acts, None, None));
+        let (pins, folders, lost) = self.carry(&done);
+        let unlinked = self.relink(index, &done);
+        let moves = done.moves();
+        let failed = done.failed.into_iter().map(|(_, problem)| problem);
+        let problems = done.problems.into_iter().chain(failed).chain(lost);
+        Filed {
+            way,
+            step: Step {
+                name,
+                retag: None,
+                changes: done.changes,
+            },
+            moves,
+            renamed: done
+                .renamed
+                .into_iter()
+                .map(|(was, now, _)| (was, now))
+                .collect(),
+            to_finder: done.to_finder,
+            problems: problems.map(|problem| problem.to_string()).collect(),
+            unlinked,
+            pins,
+            folders,
+        }
+    }
+
+    fn discard(&self, rel: PathBuf, folder: bool) -> Act {
+        // One that a sync client has not downloaded is not read for its pictures: that would
+        // fetch it.
+        let here = vault::resolve(&self.root, &rel)
+            .ok()
+            .and_then(|path| std::fs::symlink_metadata(path).ok())
+            .is_some_and(|file| !cloud::is_dataless(&file));
+        Act::Discard {
+            read: here,
+            pins: self.pins().at(&self.root, &rel),
+            rel,
+            folder,
+        }
+    }
+
+    /// The time it is now, for the record of a deletion.
+    fn moment(&self) -> SystemTime {
+        let seconds = u64::try_from(self.clock.seconds()).unwrap_or_default();
+        UNIX_EPOCH + Duration::from_secs(seconds)
+    }
+
+    /// What the app keeps beside the notes goes with them: their pins, what is folded in
+    /// them, what a folder has been given, and the settings that name a note or a folder.
+    fn carry(&self, done: &Outcome) -> (Pins, Folders, Vec<Error>) {
+        let root = &self.root;
+        let mut problems = Vec::new();
+        let pins = shared::change::<Pins>(&self.data_dir, |pins| {
+            let mut changed = false;
+            for change in &done.changes {
+                changed |= match change {
+                    Change::Moved {
+                        from,
+                        to,
+                        folder: true,
+                    } => pins.folder_moved(root, from, to),
+                    Change::Moved { from, to, .. } | Change::Retitled { from, to, .. } => {
+                        pins.note_moved(root, from, to)
+                    }
+                    Change::Trashed {
+                        rel, folder: true, ..
+                    } => pins.folder_removed(root, rel),
+                    Change::Trashed { rel, .. } => pins.note_removed(root, rel),
+                    Change::Arrived { .. } | Change::Rewritten { .. } => false,
+                };
+            }
+            for note in &done.pins {
+                changed |= pins.set(root, note, true);
+            }
+            changed
+        });
+        let folds = shared::change::<Folds>(&self.data_dir, |folds| {
+            let mut changed = false;
+            for change in &done.changes {
+                changed |= match change {
+                    Change::Moved { from, to, .. } | Change::Retitled { from, to, .. } => {
+                        folds.moved(root, from, to)
+                    }
+                    Change::Trashed { rel, .. } => folds.removed(root, rel),
+                    Change::Arrived { .. } | Change::Rewritten { .. } => false,
+                };
+            }
+            changed
+        });
+        let folders = shared::change::<Folders>(&self.data_dir, |folders| {
+            let mut changed = false;
+            for change in &done.changes {
+                match change {
+                    Change::Moved { from, to, folder } => {
+                        changed |= *folder && folders.moved(root, from, to);
+                        changed |= folders.template_moved(root, from, to);
+                    }
+                    Change::Retitled { from, to, .. } => {
+                        changed |= folders.template_moved(root, from, to);
+                    }
+                    Change::Trashed {
+                        id,
+                        rel,
+                        folder: true,
+                        ..
+                    } => changed |= folders.trashed(root, rel, id),
+                    _ => {}
+                }
+            }
+            for folder in &done.lost {
+                changed |= folders.gone(root, folder);
+            }
+            for (id, folder) in &done.back {
+                changed |= folders.put_back(root, id, folder);
+            }
+            changed
+        });
+        let settings = shared::change::<Settings>(&self.data_dir, |settings| {
+            let mut changed = false;
+            for change in &done.changes {
+                let (Change::Moved { from, to, .. } | Change::Retitled { from, to, .. }) = change
+                else {
+                    continue;
+                };
+                if matches!(change, Change::Moved { folder: true, .. }) {
+                    changed |= settings.folder_moved(from, to);
+                }
+                // The template of the days. One that is no longer among the templates is not
+                // one any more.
+                if from != to
+                    && let Some(template) = settings.daily_template()
+                    && let Some(now) = followed(&template, from, to)
+                {
+                    let within = now.strip_prefix(settings.templates_folder()).ok();
+                    settings.daily_template = within.map(Path::to_path_buf);
+                    changed = true;
+                }
+            }
+            changed
+        });
+        problems.extend(folds.err());
+        problems.extend(settings.err());
+        let pins = pins.unwrap_or_else(|problem| {
+            problems.push(problem);
+            self.pins()
+        });
+        let folders = folders.unwrap_or_else(|problem| {
+            problems.push(problem);
+            self.folders()
+        });
+        (pins, folders, problems)
+    }
+
+    /// Links in the other notes follow what was moved. Gives back the notes whose links did
+    /// not, and why.
+    fn relink(&self, index: &Index, done: &Outcome) -> Vec<(PathBuf, String)> {
+        let mut renames = Vec::new();
+        let mut notes = Vec::new();
+        for change in &done.changes {
+            match change {
+                Change::Moved {
+                    from,
+                    to,
+                    folder: true,
+                } => renames.push(Renames::folder(index.names().clone(), from, to)),
+                Change::Moved { from, to, .. } | Change::Retitled { from, to, .. } => {
+                    notes.push((from.clone(), to.clone()));
+                }
+                _ => {}
+            }
+        }
+        renames.push(Renames::new(index.names().clone(), notes));
+        let mut failed = Vec::new();
+        for renames in renames.iter().filter(|renames| !renames.is_empty()) {
+            let done = history::writing(&self.history, By::Links, || {
+                links::rewrite_on_disk(&self.root, index.linking(renames), renames, None)
+            });
+            failed.extend(done.failed);
+        }
+        let said = |(note, problem): (PathBuf, Error)| (note, problem.to_string());
+        failed.into_iter().map(said).collect()
+    }
+
+    // ----- The Trash -------------------------------------------------------------------------
+
+    fn bin(&self) -> Trash {
+        Trash::new(&self.data_dir)
+    }
+
+    /// The folder that changes when something goes to the Trash or leaves it.
+    pub fn trash_folder(&self) -> PathBuf {
+        self.data_dir.join(russmd_core::deleted::FOLDER)
+    }
+
+    /// What is in the Trash from this notes folder, the latest first. What cannot be read of
+    /// it is left out, as it is in the app.
+    pub fn trash(&self) -> Vec<Binned> {
+        let (entries, _) = self.bin().list(&self.root);
+        let read = |entry: Entry| Binned {
+            text: (!entry.folder)
+                .then(|| library::read_note(&entry.path()).ok())
+                .flatten(),
+            entry,
+        };
+        entries.into_iter().map(read).collect()
+    }
+
+    /// Puts something back where it was, and says where that is.
+    pub fn put_back(&self, id: &str) -> Result<PutBack, String> {
+        let back = self.as_the_user(|| self.bin().put_back(&self.root, id))?;
+        self.change_folders(|folders| folders.put_back(&self.root, id, &back.rel))?;
+        Ok(back)
+    }
+
+    /// Deletes something in the Trash for good.
+    pub fn delete_now(&self, id: &str) -> Result<(), String> {
+        let gone = self.bin().delete(id);
+        gone.map_err(|problem| problem.to_string())?;
+        self.change_folders(|folders| folders.deleted(&self.root, id))
+    }
+
+    /// Deletes for good everything that is in the Trash from this notes folder.
+    pub fn empty_trash(&self) -> Result<(), String> {
+        if let Some(problem) = self.bin().empty(&self.root).first() {
+            return Err(problem.to_string());
+        }
+        self.change_folders(|folders| folders.trash_emptied(&self.root))
+    }
+
+    fn change_folders(&self, change: impl FnOnce(&mut Folders) -> bool) -> Result<(), String> {
+        shared::change::<Folders>(&self.data_dir, change)
+            .map(|_| ())
+            .map_err(|problem| problem.to_string())
+    }
+}

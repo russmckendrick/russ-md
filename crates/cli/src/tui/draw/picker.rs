@@ -1,0 +1,180 @@
+//! The box that offers a few things: a chooser in the middle of the page, with a line to type
+//! in, the menu of a thing beside it, and a question (the design document, section 7.24).
+
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
+
+use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, raise, row, say};
+use crate::notes::clean;
+use crate::tui::app::{App, Picker, Spot};
+
+/// How wide a chooser and a question are.
+const WIDTH: u16 = 46;
+/// The most that is offered at once under a line to type in.
+const MOST: usize = 12;
+/// What a row has at its sides: the border, and a cell or two inside it.
+const SIDES: usize = 5;
+
+pub(super) fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+    let look = app.look.clone();
+    let Some(picker) = &mut app.picker else {
+        return;
+    };
+    let has_field = picker.has_field();
+    let width = if has_field || !picker.detail.is_empty() {
+        WIDTH
+    } else {
+        width_of_menu(picker)
+    }
+    .min(area.width);
+    // A question is said whole, however long the name in it is.
+    let mut words = Vec::new();
+    if !picker.detail.is_empty() {
+        let room = usize::from(width).saturating_sub(SIDES);
+        let title = wrapped(&clean(&picker.title), room);
+        words.extend(title.into_iter().map(|line| (line, look.strong)));
+        let detail = wrapped(&picker.detail, room);
+        words.extend(detail.into_iter().map(|line| (line, look.secondary)));
+        words.push((String::new(), look.text));
+    }
+    let over_offers = words.len() + usize::from(has_field);
+    let room = usize::from(area.height)
+        .saturating_sub(over_offers + 3)
+        .max(1);
+    // As tall as it is with nothing typed, or the box would jump about under the typing.
+    let fits = if has_field {
+        picker.all.clamp(1, MOST).min(room)
+    } else {
+        picker.all.min(room)
+    };
+    let height = u16::try_from(fits + over_offers + 2)
+        .unwrap_or(area.height)
+        .min(area.height);
+    let middle = Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
+    };
+    let name = clean(&picker.title);
+    let titled = picker.detail.is_empty() && !name.is_empty();
+    let title = format!(" {} ", cut_to(&name, usize::from(width).saturating_sub(6)));
+    let title = Line::styled(title, look.strong);
+    let dress: super::Dress<'_> =
+        Box::new(move |block| if titled { block.title(title) } else { block });
+    let (over, page) = match picker.near {
+        // A menu leaves the page as it is, so that what it is of can be seen.
+        Some(near) => {
+            let over = beside(near, middle, area);
+            (over, boxed(frame, over, &look, dress))
+        }
+        None => (middle, raise(frame, middle, &look, dress)),
+    };
+    let mut spots = vec![(over, Spot::Over)];
+    let mut at = 0;
+    for (line, style) in words {
+        put(frame, inside(row(page, at)), Line::styled(line, style));
+        at += 1;
+    }
+    if has_field {
+        let field = inside(row(page, at));
+        let mut spans = picker.input.draw(usize::from(field.width), &look);
+        if picker.input.is_empty() {
+            spans.push(Span::styled(format!(" {}", picker.hint()), look.muted));
+        }
+        put(frame, field, Line::from(spans));
+        at += 1;
+    }
+    let used = u16::try_from(at).unwrap_or(page.height).min(page.height);
+    let offers = Rect {
+        y: page.y + used,
+        height: page.height - used,
+        ..page
+    };
+    let fits = usize::from(offers.height);
+    picker.top = kept_in_view(picker.top, picker.at, fits, picker.offers.len());
+    if picker.offers.is_empty() {
+        say(frame, inside(offers), picker.none(), &look);
+    }
+    let listed = picker.offers.iter().enumerate();
+    for (nth, offer) in listed.skip(picker.top).take(fits) {
+        let place = row(offers, nth - picker.top);
+        if offer.is_rule() {
+            super::rule(frame, place, &look);
+            continue;
+        }
+        let line = inside(place);
+        // The name has the room it needs, and what is said of it has what is left.
+        let name = cut_to(&clean(&offer.name), usize::from(line.width));
+        let room = usize::from(line.width).saturating_sub(name.width() + 2);
+        let about = cut_to(&clean(&offer.about), room);
+        let style = if offer.is_off { look.muted } else { look.text };
+        put(frame, line, Line::styled(name, style));
+        put(
+            frame,
+            line_end(line, &about),
+            Line::styled(about, look.muted),
+        );
+        if offer.is_off {
+            continue;
+        }
+        if nth == picker.at {
+            choose(frame, place, true, look.chosen, &look);
+        }
+        spots.push((place, Spot::Offer(nth)));
+    }
+    app.spots.extend(spots);
+}
+
+/// As wide as the longest name in a menu, with the key at its right.
+fn width_of_menu(picker: &Picker) -> u16 {
+    let wide = |name: &str, about: &str| {
+        let about = if about.is_empty() {
+            0
+        } else {
+            about.width() + 3
+        };
+        name.width() + about + SIDES
+    };
+    let offers = picker.offers.iter();
+    let widest = offers.map(|offer| wide(&offer.name, &offer.about)).max();
+    u16::try_from(widest.unwrap_or(0))
+        .unwrap_or(WIDTH)
+        .clamp(20, WIDTH)
+}
+
+/// Under what a menu is of, and over it where there is no room.
+fn beside(near: Rect, menu: Rect, area: Rect) -> Rect {
+    let (width, height) = (menu.width, menu.height);
+    let under = near.bottom();
+    let y = if under + height <= area.bottom() {
+        under
+    } else {
+        near.y.saturating_sub(height).max(area.y)
+    };
+    // A row is set in, so that the bar at its edge is not under the menu.
+    let set_in = if near.width > 1 { 2 } else { 0 };
+    Rect {
+        x: (near.x + set_in).min(area.right().saturating_sub(width)),
+        y: y.min(area.bottom().saturating_sub(height)),
+        width,
+        height,
+    }
+}
+
+/// `text` in lines of no more than `width` cells, broken between words.
+fn wrapped(text: &str, width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.width() + 1 + word.width() <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(cut_to(word, width)),
+        }
+    }
+    lines
+}

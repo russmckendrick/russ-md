@@ -181,7 +181,7 @@ pub fn followed(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
 }
 
 /// Which way a job goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
     Forward,
     Back,

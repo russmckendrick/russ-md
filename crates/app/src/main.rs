@@ -297,6 +297,7 @@ fn main() -> ExitCode {
         shared::init(folded, cx);
         shared::init(folder_details, cx);
         shared::watch(cx);
+        shared::watch_trash(cx);
         // Before any window, so that each one is drawn in the theme from its first frame.
         theme::refresh(cx);
         actions::register(cx);

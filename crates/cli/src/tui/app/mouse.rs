@@ -4,6 +4,7 @@
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
+use super::commands::Thing;
 use super::{App, Ask, Column, Place};
 use crate::render::Goes;
 
@@ -11,7 +12,7 @@ use crate::render::Goes;
 pub(super) const TURN: isize = 3;
 
 /// Something on the page that can be clicked.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Spot {
     /// A column, under what is in it.
     Column(Column),
@@ -34,7 +35,7 @@ pub enum Spot {
 pub fn matters(event: &MouseEvent) -> bool {
     matches!(
         event.kind,
-        MouseEventKind::Down(MouseButton::Left)
+        MouseEventKind::Down(MouseButton::Left | MouseButton::Right)
             | MouseEventKind::Drag(MouseButton::Left)
             | MouseEventKind::ScrollUp
             | MouseEventKind::ScrollDown
@@ -58,6 +59,10 @@ impl App {
         let at = Position::new(event.column, event.row);
         let ask = match event.kind {
             MouseEventKind::Down(MouseButton::Left) => self.click(at),
+            MouseEventKind::Down(MouseButton::Right) => {
+                self.menu_at(at);
+                None
+            }
             MouseEventKind::ScrollUp => {
                 self.wheel(at, -1);
                 None
@@ -70,6 +75,33 @@ impl App {
         };
         self.aim();
         ask
+    }
+
+    /// Opens the menu of what is under the pointer. It chooses nothing, but for a todo, whose
+    /// menu is of the one that is chosen.
+    fn menu_at(&mut self, at: Position) {
+        if self.help || self.typing.is_some() {
+            return;
+        }
+        if self.picker.take().is_some() {
+            return;
+        }
+        let thing = match self.spot(at).cloned() {
+            Some(Spot::Hit(hit)) => self.hits.get(hit).map(|hit| Thing::File(hit.rel.clone())),
+            Some(Spot::Row(row) | Spot::RowBox(row)) => {
+                (self.row, self.unchosen, self.column) = (row, false, Column::List);
+                Some(Thing::Todo)
+            }
+            Some(Spot::Place(place) | Spot::Opens(place)) => Some(Thing::Place(place)),
+            Some(Spot::Mark(..) | Spot::Column(Column::Note)) => {
+                let shown = self.shown.as_ref();
+                shown.map(|shown| Thing::File(shown.rel.clone()))
+            }
+            _ => None,
+        };
+        if let Some(thing) = thing {
+            self.show_menu(thing, Some(Rect::new(at.x, at.y, 1, 1)));
+        }
     }
 
     fn click(&mut self, at: Position) -> Option<Ask> {

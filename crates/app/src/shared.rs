@@ -4,13 +4,14 @@
 //!
 //! The app draws from a copy in memory. A change is made in the copy at once and written a
 //! moment later, off the main thread, by `core::shared`, which puts in the file only what
-//! was changed here. The files are watched, so that what the terminal version writes shows
-//! as it does when it is changed here.
+//! was changed here. The files are watched, and so is the Trash, so that what the terminal
+//! version does to them shows as it does when it is done here.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Global, Task};
+use russmd_core::deleted::Trash;
 use russmd_core::folders::Folders;
 use russmd_core::folds::Folds;
 use russmd_core::pins::Pins;
@@ -202,6 +203,36 @@ pub fn watch(cx: &mut App) {
                     break;
                 }
             }
+        }
+    })
+    .detach();
+}
+
+/// Has the Trash read again when another program deletes something, or puts it back.
+pub fn watch_trash(cx: &mut App) {
+    let trash = Trash::new(&Session::global(cx).data_dir);
+    cx.spawn(async move |cx| {
+        let (changed, changes) = async_channel::unbounded::<()>();
+        let watcher = cx
+            .background_spawn(async move {
+                // Nothing has been deleted yet on a first launch.
+                let _ = std::fs::create_dir_all(trash.dir());
+                watch::watch(trash.dir(), move || {
+                    let _ = changed.try_send(());
+                })
+            })
+            .await;
+        let _watcher = match watcher {
+            Ok(watcher) => watcher,
+            Err(error) => {
+                eprintln!("russmd: {error}");
+                return;
+            }
+        };
+        while changes.recv().await.is_ok() {
+            cx.background_executor().timer(SETTLE).await;
+            while changes.try_recv().is_ok() {}
+            cx.update(|cx| note_window::tell_main(cx, |main, _, cx| main.load_trash(cx)));
         }
     })
     .detach();

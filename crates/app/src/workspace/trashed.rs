@@ -171,7 +171,7 @@ impl Workspace {
     // ----- Reading the Trash -----------------------------------------------------------
 
     /// Reads what is in the Trash again, off the main thread.
-    pub(super) fn load_trash(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_trash(&mut self, cx: &mut Context<Self>) {
         let bin = self.trashed.bin();
         let root = self.root.clone();
         self.trashed.listing += 1;

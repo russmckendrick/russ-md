@@ -1,9 +1,9 @@
 //! What each command does.
 
 use russmd_core::lang;
+use std::ffi::OsStr;
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use russmd_core::address;
 use russmd_core::embed::{self, Embeds};
@@ -143,16 +143,24 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
 
 /// Has macOS give the app an address.
 pub fn open_in_app(address: &str) -> Result<(), String> {
+    open(&[address.as_ref()])
+}
+
+/// Shows a file of the notes folder in the Finder.
+pub fn show_in_finder(file: &Path) -> Result<(), String> {
+    open(&["-R".as_ref(), file.as_os_str()])
+}
+
+fn open(given: &[&OsStr]) -> Result<(), String> {
     let said = std::process::Command::new("/usr/bin/open")
-        .arg(address)
+        .args(given)
         .output()
         .map_err(|problem| lang::command_line::the_app_could_not_be_opened(&problem))?;
     if said.status.success() {
         Ok(())
     } else {
-        Err(lang::command_line::the_app_could_not_be_opened(clean(
-            String::from_utf8_lossy(&said.stderr).trim(),
-        )))
+        let why = clean(String::from_utf8_lossy(&said.stderr).trim());
+        Err(lang::command_line::the_app_could_not_be_opened(why))
     }
 }
 
@@ -161,7 +169,7 @@ pub fn open_in_app(address: &str) -> Result<(), String> {
 fn shown_note(rel: &Path, notes: &Notes, output: Output) -> Result<Ended, String> {
     let text = notes.read(rel)?;
     let embeds = if output.terminal && embed::may_show(&text) {
-        Embeds::new(Arc::new(notes.scan(&Index::default())?.index), rel)
+        Embeds::new(notes.scan(&Index::default())?.index, rel)
     } else {
         Embeds::default()
     };

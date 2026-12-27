@@ -33,7 +33,7 @@ impl Run {
     fn rest(&mut self) {
         let later = Instant::now() + Duration::from_secs(5);
         while let Some(ask) = self.app.due(later) {
-            self.app.told(perform(&self.notes, ask));
+            self.app.told(perform(&self.notes, &self.index(), ask));
             self.scan();
         }
     }
@@ -160,7 +160,8 @@ fn an_older_reading_of_the_folder_does_not_undo_what_is_being_saved() {
     run.app.told(Told::Scanned(Box::new(old)));
     assert_eq!(run.editor().lines()[0], "xOne");
     run.keys("y");
-    run.app.told(perform(&run.notes, save.unwrap()));
+    run.app
+        .told(perform(&run.notes, &run.index(), save.unwrap()));
     run.scan();
     assert_eq!(run.editor().lines()[0], "xyOne");
     run.rest();
@@ -209,9 +210,10 @@ fn what_is_unsaved_when_the_program_ends_is_written() {
     run.keys("y");
     // In the order the loop would send them.
     let last = run.app.last();
-    run.app.told(perform(&run.notes, first.unwrap()));
+    run.app
+        .told(perform(&run.notes, &run.index(), first.unwrap()));
     for ask in last {
-        run.app.told(perform(&run.notes, ask));
+        run.app.told(perform(&run.notes, &run.index(), ask));
     }
     assert_eq!(run.read(PLAN), "xyOne\n");
 }

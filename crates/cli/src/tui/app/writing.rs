@@ -3,10 +3,12 @@
 
 use russmd_core::lang;
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::layout::Position;
 use russmd_core::clip::{Clip, Link};
 use russmd_core::template;
@@ -43,6 +45,9 @@ impl App {
         // Today's note is made if it has to be. No other day's is.
         if self.has(&rel) || rel == self.today_rel() {
             return Some(rel);
+        }
+        if self.binned(&rel).is_some() {
+            self.say(lang::terminal::that_is_in_the_trash().to_owned(), false);
         }
         if self.saved(&rel).is_some() {
             self.say(
@@ -189,7 +194,7 @@ impl App {
         };
         let at = Position::new(event.column, event.row);
         match event.kind {
-            MouseEventKind::Down(_) => match editor.press(at, Instant::now()) {
+            MouseEventKind::Down(MouseButton::Left) => match editor.press(at, Instant::now()) {
                 ControlFlow::Break(wish) => self.grant(wish, false),
                 ControlFlow::Continue(()) => editor.point(at, false),
             },
@@ -208,6 +213,10 @@ impl App {
     /// is, once it is saved and has been read as it is now.
     pub fn due(&mut self, now: Instant) -> Option<Ask> {
         if let Some(ask) = self.asks.pop_front().or_else(|| self.place_card()) {
+            return Some(ask);
+        }
+        // Undo or a rename that was asked for while the last job was being done.
+        if let Some(ask) = self.next_job() {
             return Some(ask);
         }
         let editor = self.editor.as_mut()?;
@@ -269,18 +278,6 @@ impl App {
         self.placing = false;
         if let Some(editor) = &mut self.editor {
             editor.put_card(address, card, Instant::now());
-        }
-    }
-
-    /// A note that was named for an address is named for its card now.
-    pub(super) fn renamed(&mut self, from: &Path, to: &Path) {
-        if from == to {
-            return;
-        }
-        let shown = self.shown.iter_mut().map(|shown| &mut shown.rel);
-        let listed = self.hits.iter_mut().map(|hit| &mut hit.rel);
-        for rel in shown.chain(listed).filter(|rel| *rel == from) {
-            to.clone_into(rel);
         }
     }
 

@@ -6,6 +6,8 @@
 //! is chosen, and the note. The place and the row are the whole of the choice. The note is
 //! worked out from them, so it is never one that the list does not have.
 
+mod commands;
+mod filing;
 mod going;
 mod mouse;
 mod picking;
@@ -13,24 +15,28 @@ mod writing;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use russmd_core::clip::Link;
 use russmd_core::dates::{Clock, Date, LocalTime};
+use russmd_core::deleted::Entry;
 use russmd_core::embed::{self, Embeds};
 use russmd_core::file_text::{Kind, Texts};
+use russmd_core::filing::Steps;
 use russmd_core::folders::Folders;
 use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink, Scope};
 use russmd_core::links::{self, NewNote};
+use russmd_core::pins::Pins;
 use russmd_core::settings::KeptSearch;
 use russmd_core::theme::Accent;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::{address, daily, dates, lang, library, link, tags, todo};
 
+use self::commands::Command;
+use self::filing::{Doing, Wanted};
 use self::going::Before;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
@@ -41,7 +47,7 @@ use super::editor::{Editor, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
 use crate::look::Look;
-use crate::notes::Found;
+use crate::notes::{Binned, Filed, Found, Job};
 use crate::render::{self, Drawn, Gallery};
 
 /// How long what was said stays at the foot.
@@ -61,6 +67,7 @@ pub enum Place {
     Tag(String),
     /// The notes that link to this one. It is not in the sidebar.
     LinksTo(PathBuf),
+    Trash,
 }
 
 impl Place {
@@ -102,6 +109,8 @@ pub enum To {
     Template,
     /// The address of a web page, to be saved.
     Link,
+    /// Another name for a note.
+    Name,
 }
 
 impl To {
@@ -111,6 +120,7 @@ impl To {
             To::Todo => To::Note,
             To::Note => To::Link,
             To::Link | To::Template => To::Entry,
+            To::Name => To::Name,
         }
     }
 }
@@ -164,9 +174,38 @@ pub enum Ask {
     PutCard(Card),
     /// Give the note to the user's own editor.
     Edit(PathBuf),
+    /// Move, rename, copy or delete notes, or take that back.
+    File(Job),
+    Pin {
+        notes: Vec<PathBuf>,
+        pinned: bool,
+    },
+    ReadTrash,
+    /// Put back what this is in the Trash.
+    PutBack(Entry),
+    /// Delete something in the Trash for good, by its id.
+    DeleteNow(String),
+    EmptyTrash,
+    /// Show the file in the Finder.
+    Reveal(PathBuf),
     /// Give the app an address.
     Open(String),
     Quit,
+}
+
+impl Ask {
+    /// Whether the notes are as they were once it is done, and need not be read again.
+    pub fn leaves_notes(&self) -> bool {
+        matches!(
+            self,
+            Ask::ReadTrash
+                | Ask::Pin { .. }
+                | Ask::DeleteNow(_)
+                | Ask::EmptyTrash
+                | Ask::Reveal(_)
+                | Ask::Open(_)
+        )
+    }
 }
 
 /// What came of it.
@@ -178,6 +217,15 @@ pub enum Told {
     Picture(Box<Came>),
     /// It was done, and what to say of it, if anything.
     Did(Option<String>),
+    /// Notes were moved, renamed, copied or deleted. The notes as they are since come with
+    /// it, so that there is no moment at which what moved is known by a path that is not.
+    Filed {
+        filed: Box<Filed>,
+        found: Option<Box<Found>>,
+    },
+    Pinned(Pins),
+    /// What is in the Trash now.
+    Trash(Vec<Binned>),
     /// A note was made, to be gone to once the folder has been read.
     Made(PathBuf),
     /// The same with something in it, and the addresses there that can be cards.
@@ -259,6 +307,8 @@ pub struct Hit {
     pub when: String,
     /// The group that begins with it, in a list that is parted by date.
     pub group: Option<String>,
+    /// It is a folder, which only the Trash lists.
+    pub folder: bool,
 }
 
 /// A PDF or a picture that a note was found by, with the first line of it that matched.
@@ -283,6 +333,7 @@ impl Hit {
             under,
             when: String::new(),
             group: None,
+            folder: false,
         }
     }
 
@@ -311,6 +362,7 @@ impl Hit {
             under: String::new(),
             when: String::new(),
             group: None,
+            folder: false,
         }
     }
 
@@ -387,6 +439,8 @@ pub struct App {
     pub daily: String,
     /// The folder templates are in, whose boxes are not todos.
     pub templates: String,
+    /// The folder saved pages are in.
+    pub links: String,
     pub today: Date,
     pub place: Place,
     pub column: Column,
@@ -399,6 +453,18 @@ pub struct App {
     /// The notes folder, and what the app has been told of the folders in it.
     pub root: PathBuf,
     pub folders: Folders,
+    pub pins: Pins,
+    /// How many of the list, at its top, are pinned.
+    pinned: usize,
+    pub trash: Vec<Binned>,
+    /// What can be taken back, what is still to be done, and how far that has got.
+    steps: Steps,
+    waiting: VecDeque<Wanted>,
+    doing: Doing,
+    /// A note that a job brought, until it has been read.
+    reveal: Option<PathBuf>,
+    /// The note that is being given another name at the foot.
+    naming: Option<PathBuf>,
     /// The note that was chosen in each place when it was left.
     left: HashMap<Place, PathBuf>,
     pub side_top: usize,
@@ -490,6 +556,7 @@ impl App {
             look,
             daily,
             templates: russmd_core::template::TEMPLATES_FOLDER.to_owned(),
+            links: russmd_core::link::LINKS_FOLDER.to_owned(),
             today,
             place: Place::Today,
             column: Column::Note,
@@ -498,6 +565,14 @@ impl App {
             open: HashSet::new(),
             root: PathBuf::new(),
             folders: Folders::default(),
+            pins: Pins::default(),
+            pinned: 0,
+            trash: Vec::new(),
+            steps: Steps::default(),
+            waiting: VecDeque::new(),
+            doing: Doing::Nothing,
+            reveal: None,
+            naming: None,
             left: HashMap::new(),
             side_top: 0,
             found: None,
@@ -557,6 +632,11 @@ impl App {
             pictures.restyle(look.tokens.clone());
         }
         self.look = look;
+        self.kept = None;
+    }
+
+    /// The note is drawn afresh the next time.
+    fn forget_drawn(&mut self) {
         self.kept = None;
     }
 
@@ -731,6 +811,8 @@ impl App {
                 count: Some(tag.notes + tag.links),
             });
         }
+        rows.push(Side::Gap);
+        rows.push(row(Place::Trash, lang::common::trash(), self.trash.len()));
         rows
     }
 
@@ -774,6 +856,7 @@ impl App {
                 .find(|search| search.words == *words)
                 .map_or_else(|| words.clone(), |search| search.name.clone()),
             Place::Tag(key) => format!("#{key}"),
+            Place::Trash => lang::common::trash().to_owned(),
             Place::LinksTo(rel) => {
                 let title = self.found.as_ref().and_then(|found| found.index.title(rel));
                 lang::terminal::links_to(title.unwrap_or_default())
@@ -807,6 +890,9 @@ impl App {
             self.query.insert(&words.replace(['\n', '\r'], " "));
         }
         self.place = place;
+        if self.place == Place::Trash {
+            self.asks.push_back(Ask::ReadTrash);
+        }
         self.searched_anew();
         // Back to the note that was read there. Today always begins at today.
         if self.place != Place::Today
@@ -902,21 +988,33 @@ impl App {
             .is_some_and(|kept| kept.rel == rel && kept.width == width && kept.scan == self.scan);
         if !current {
             let index = &self.found.as_ref()?.index;
-            let text = index.text(rel)?;
+            let binned = binned_in(&self.trash, rel);
+            let text = match binned {
+                Some(binned) => binned.text.as_deref()?,
+                None => index.text(rel)?,
+            };
+            let in_trash = binned.is_some();
+            // Where it was is what the pictures in it are found from.
+            let at = binned.map_or(rel, |binned| &binned.entry.rel).to_owned();
             // The index is copied for them, so only for a note that may show another.
             let embeds = if embed::may_show(text) {
-                Embeds::new(Arc::new(index.clone()), rel)
+                Embeds::new(index.clone(), &at)
             } else {
                 Embeds::default()
             };
             let shown = self.pictures.as_mut().filter(|_| self.show_pictures);
-            let mut hung = shown.map(|pictures| pictures.hang(rel, self.scan));
+            let mut hung = shown.map(|pictures| pictures.hang(&at, self.scan));
             let pictures = hung.as_mut().map(|hung| hung as &mut dyn Gallery);
+            let mut lines = render::render_with(text, &embeds, width, &self.look, pictures);
+            // What is in the Trash is only read. Its links and boxes do nothing.
+            if in_trash {
+                lines.iter_mut().for_each(|line| line.marks.clear());
+            }
             self.kept = Some(Kept {
                 rel: rel.to_path_buf(),
                 width,
                 scan: self.scan,
-                lines: render::render_with(text, &embeds, width, &self.look, pictures),
+                lines,
             });
         }
         self.kept.as_ref().map(|kept| kept.lines.as_slice())
@@ -929,6 +1027,9 @@ impl App {
             Told::Scanned(found) => {
                 self.found = Some(found);
                 self.scan += 1;
+                if self.doing == Doing::Reading {
+                    self.doing = Doing::Nothing;
+                }
                 self.list_todos();
                 self.leave_what_has_gone();
                 self.search();
@@ -954,6 +1055,11 @@ impl App {
                 if let Some(made) = self.made.take_if(|made| found_at(&self.found, made)) {
                     self.visit(made, None);
                 }
+                self.show_what_came();
+                // Something was put back, or it changed in the app.
+                if self.place == Place::Trash {
+                    self.asks.push_back(Ask::ReadTrash);
+                }
             }
             Told::FileTexts(texts) => {
                 self.file_texts = texts;
@@ -970,6 +1076,14 @@ impl App {
             }
             Told::Did(Some(text)) => self.say(text, false),
             Told::Did(None) => {}
+            Told::Filed { filed, found } => {
+                self.filed(*filed);
+                if let Some(found) = found {
+                    self.told(Told::Scanned(found));
+                }
+            }
+            Told::Pinned(pins) => self.pins_are(pins),
+            Told::Trash(trash) => self.trash_read(trash),
             Told::Made(rel) => self.was_made(rel),
             Told::MadeWith { rel, links } => {
                 self.was_made(rel.clone());
@@ -985,13 +1099,18 @@ impl App {
                 self.preview(rel, links);
             }
             Told::Card { address, card } => self.card_made(&address, &card),
-            Told::Carded { from, to } => self.renamed(&from, &to),
+            // A note that was named for an address is named for its card now.
+            Told::Carded { from, to } => self.follow(&from, &to),
             Told::Stored(rel) => self.stored(rel),
             Told::NotStored(problem) => self.not_stored(&problem),
             Told::Failed(text) => {
                 // It may be what was to open a note, or to read the folder after a save.
                 self.opening = None;
                 (self.unread, self.placing) = (false, false);
+                // It may be about something else, while a job is still being done.
+                if self.doing == Doing::Reading {
+                    self.doing = Doing::Nothing;
+                }
                 self.say(text, true);
             }
         }
@@ -1160,7 +1279,7 @@ impl App {
         let typed = self.query.text();
         self.instead.clear();
         if typed.trim().is_empty() {
-            self.hits = self.in_place(found);
+            (self.hits, self.pinned) = self.pin_first(self.in_place(found));
             self.part();
             self.matched = self.hits.len();
         } else {
@@ -1191,11 +1310,39 @@ impl App {
             self.hits = hits.collect();
         }
         let at = |rel: &Path| self.hits.iter().position(|hit| hit.rel == rel);
-        // The daily notes begin at today, which one written ahead is above.
-        self.hit = chosen
-            .and_then(|rel| at(&rel))
-            .or_else(|| at(&self.today_rel()).filter(|_| self.place == Place::Today))
-            .unwrap_or(0);
+        self.hit = match chosen {
+            // With the one that was chosen gone, it is the one that has its place.
+            Some(rel) => {
+                let last = self.hits.len().saturating_sub(1);
+                at(&rel).unwrap_or(self.hit.min(last))
+            }
+            // The daily notes begin at today, which one written ahead is above.
+            None => at(&self.today_rel())
+                .filter(|_| self.place == Place::Today)
+                .unwrap_or(0),
+        };
+    }
+
+    /// Which notes are pinned now. The list is put in order again.
+    pub fn pins_are(&mut self, pins: Pins) {
+        if self.pins != pins {
+            self.pins = pins;
+            self.search();
+            if self.editor.is_none() {
+                self.aim();
+            }
+        }
+    }
+
+    /// Puts the pinned notes first, as the app does in a list of notes.
+    fn pin_first(&self, hits: Vec<Hit>) -> (Vec<Hit>, usize) {
+        match self.place {
+            Place::Today | Place::All | Place::Folder(_) | Place::Tag(_) => {
+                self.pins
+                    .pinned_first(&self.root, hits, |hit| hit.rel.as_path())
+            }
+            _ => (hits, 0),
+        }
     }
 
     /// Names the groups of the list, as the app does: the daily notes by month, and notes by
@@ -1205,6 +1352,7 @@ impl App {
         for at in 0..self.hits.len() {
             let rel = &self.hits[at].rel;
             let group = match self.place {
+                _ if at < self.pinned => Some(lang::terminal::pinned().to_owned()),
                 Place::Today => self.day_of(rel).map(dates::month_label),
                 Place::All | Place::Folder(_) | Place::Tag(_) => match self.listed(rel) {
                     Some(note) => dates::local(note.modified)
@@ -1346,6 +1494,7 @@ impl App {
                 .map(note)
                 .collect(),
             Place::Todo | Place::Search(_) => library.notes.iter().map(note).collect(),
+            Place::Trash => self.trash_hits(),
         }
     }
 
@@ -1442,78 +1591,23 @@ impl App {
             match key.code {
                 KeyCode::Char('d') => self.move_by(self.half()),
                 KeyCode::Char('u') => self.move_by(-self.half()),
+                KeyCode::Char('z') => return self.run(Command::Undo),
+                KeyCode::Char('y') => return self.run(Command::Redo),
                 _ => {}
             }
             return None;
         }
+        if let KeyCode::Char(letter) = key.code
+            && let Some(command) = Command::of_key(letter)
+        {
+            return self.run(command);
+        }
         match key.code {
-            KeyCode::Char('q') => return Some(Ask::Quit),
-            KeyCode::Char('?') => {
-                self.help = true;
-                self.help_top = 0;
-            }
-            KeyCode::Char('1') => self.go(Place::Today, Column::Note),
-            KeyCode::Char('2') => self.go(Place::Todo, Column::List),
-            KeyCode::Char('3') => self.go(Place::All, Column::List),
-            KeyCode::Char('4') => self.go(Place::Links, Column::List),
             // In a note they go through its links and boxes first, as in a browser.
             KeyCode::Tab if self.column == Column::Note && self.next_mark(true) => {}
             KeyCode::BackTab if self.column == Column::Note && self.next_mark(false) => {}
             KeyCode::Tab => self.turn(1),
             KeyCode::BackTab => self.turn(2),
-            KeyCode::Char('b') => {
-                self.sidebar = !self.sidebar;
-                self.leave_hidden();
-            }
-            KeyCode::Char('v') => {
-                self.list = !self.list;
-                self.leave_hidden();
-            }
-            KeyCode::Char('z') => {
-                let alone = !self.sidebar && !self.list;
-                (self.sidebar, self.list) = (alone, alone);
-                self.leave_hidden();
-            }
-            KeyCode::Char('a') => self.typing = Some((To::Entry, Input::default())),
-            KeyCode::Char('t') => self.typing = Some((To::Todo, Input::default())),
-            KeyCode::Char('n') => {
-                let to = if self.is_in_templates() {
-                    To::Template
-                } else {
-                    To::Note
-                };
-                self.typing = Some((to, Input::default()));
-            }
-            KeyCode::Char('u') => self.typing = Some((To::Link, Input::default())),
-            KeyCode::Char('N') => self.offer_templates(),
-            KeyCode::Char('d') => self.offer_days(),
-            KeyCode::Char('L') => self.list_links_here(),
-            KeyCode::Char('p') => {
-                if self.pictures.is_none() {
-                    self.say(
-                        lang::terminal::pictures_are_drawn_in_ghostty_and().to_owned(),
-                        false,
-                    );
-                }
-                self.show_pictures = !self.show_pictures;
-                self.kept = None;
-            }
-            KeyCode::Char('m') => {
-                self.mouse_on = !self.mouse_on;
-                let now = if self.mouse_on {
-                    lang::terminal::the_mouse_works_the_page_again()
-                } else {
-                    lang::terminal::the_mouse_selects_text_now_press()
-                };
-                self.say(now.to_owned(), false);
-            }
-            KeyCode::Char('/') => self.begin_search(),
-            KeyCode::Char('s') => self.next_kept_search(),
-            KeyCode::Char('[') => self.other_day(1),
-            KeyCode::Char(']') => self.other_day(-1),
-            KeyCode::Char('e') => return self.write(),
-            KeyCode::Char('E') => return self.editable().map(Ask::Edit),
-            KeyCode::Char('o') => return self.open_elsewhere(),
             KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
             KeyCode::PageUp => self.move_by(-self.whole()),
@@ -1558,6 +1652,12 @@ impl App {
                 self.leave_links_here();
             }
             (Column::List, Esc) => self.choose_nothing(),
+            (Column::List, Backspace) if !self.unchosen => match self.place {
+                // On the Todo page it is a todo that is chosen, and not its note.
+                Place::Todo => {}
+                Place::Trash => return self.run(Command::DeleteNow),
+                _ => return self.run(Command::MoveToTrash),
+            },
             (Column::List, Left | Char('h')) => self.column = Column::Sidebar,
 
             (Column::Note, Esc | Backspace) => {
@@ -1635,6 +1735,7 @@ impl App {
             To::Note => self.new_note_label(),
             To::Template => lang::terminal::new_template().to_owned(),
             To::Link => lang::terminal::save_a_page_in_links().to_owned(),
+            To::Name => lang::common::rename().to_owned(),
         }
     }
 
@@ -1650,6 +1751,7 @@ impl App {
                     return None;
                 }
                 return Some(match to {
+                    To::Name => return self.named(&text),
                     To::Note => Ask::AddNote {
                         folder: self.folder_for_new(),
                         text,
@@ -1749,16 +1851,25 @@ impl App {
         }
     }
 
-    /// The daily note `by` days further back, of those there are.
+    /// The daily note `by` days further back, of those there are. The pinned ones are above
+    /// the rest in the list, so it is gone by their days.
     fn other_day(&mut self, by: isize) {
         if self.place != Place::Today {
             self.go(Place::Today, Column::Note);
         }
         self.unchosen = false;
-        self.hit = self
-            .hit
-            .saturating_add_signed(by)
-            .min(self.hits.len().saturating_sub(1));
+        let mut days: Vec<(Date, usize)> = self
+            .hits
+            .iter()
+            .enumerate()
+            .filter_map(|(at, hit)| Some((self.day_of(&hit.rel)?, at)))
+            .collect();
+        days.sort_by_key(|(day, _)| std::cmp::Reverse(*day));
+        let now = days.iter().position(|(_, at)| *at == self.hit);
+        let to = now.map_or(0, |now| now.saturating_add_signed(by));
+        if let Some((_, at)) = days.get(to.min(days.len().saturating_sub(1))) {
+            self.hit = *at;
+        }
     }
 
     fn tick_chosen(&mut self) -> Option<Ask> {
@@ -1790,10 +1901,13 @@ impl App {
         })
     }
 
-    /// Opens the note in the app, or a saved page in the browser.
-    fn open_elsewhere(&mut self) -> Option<Ask> {
-        let rel = self.shown.as_ref()?.rel.clone();
-        if let Some(saved) = self.saved(&rel) {
+    /// Opens a note in the app, or a saved page in the browser.
+    fn open_elsewhere(&mut self, rel: &Path) -> Option<Ask> {
+        if self.binned(rel).is_some() {
+            self.say(lang::terminal::that_is_in_the_trash().to_owned(), false);
+            return None;
+        }
+        if let Some(saved) = self.saved(rel) {
             // It is read from a file, so it is looked at again: only the web is opened.
             return match link::address(&saved.page.address) {
                 Ok(address) => Some(Ask::Open(address)),
@@ -1803,12 +1917,19 @@ impl App {
                 }
             };
         }
-        Some(Ask::Open(if self.has(&rel) {
-            address::of_note(&rel)
+        Some(Ask::Open(if self.has(rel) {
+            address::of_note(rel)
         } else {
             format!("{}://today", address::SCHEME)
         }))
     }
+}
+
+/// What has this id in the Trash. The id is what stands for its path here.
+fn binned_in<'a>(trash: &'a [Binned], id: &Path) -> Option<&'a Binned> {
+    trash
+        .iter()
+        .find(|binned| Path::new(&binned.entry.id) == id)
 }
 
 fn found_at(found: &Option<Box<Found>>, rel: &Path) -> bool {

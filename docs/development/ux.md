@@ -265,19 +265,26 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | In the app | In a terminal |
 |------------|---------------|
 | Sidebar, note list, page | The same three. `b` and `v` show and hide the first two, `z` leaves the page alone |
-| Icons | `●` Today, `≡` All notes, `↓` Inbox, `✓` Todo, `↗` Links, `■` folder, `/` kept search, `▸` `▾` closed and open, `↻` repeats |
+| Icons | `●` Today, `≡` All notes, `↓` Inbox, `✓` Todo, `↗` Links, `⌫` Trash, `■` folder, `/` kept search, `▸` `▾` closed and open, `↻` repeats |
 | Selected, and the ring | The same tint, and `▌` at the edge while the keyboard is there |
-| Menu bar, palette | `?` lists every key |
-| Context menu, button | A key, which the foot shows while it does something |
+| Menu bar, palette | `:` lists every command by its name, with its key, and `?` lists every key |
+| Context menu | `.` or a right click. The same words in the same order, beside what it is about, with the page not dimmed. What cannot be used now is there and `muted` |
+| Button | A key, which the foot shows while it does something |
 | Sheet, chooser (`⌘K`, `⌥⌘N`) | A box in the middle over a dimmed page: a line to type in, and the choices under it. What can be done besides choosing is at its foot |
 | Bar over a selection, list at a `/` | The same two, by the text, with the page not dimmed |
 | Quick add, New Note | A line at the foot, where `tab` changes what it makes |
-| Callout, alert | A line at the foot for four seconds |
+| Callout, an alert that only tells | A line at the foot for four seconds |
+| An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
 | Double click, drag | Nothing. A second click on the chosen row goes to the note |
 
 - Letters are commands wherever nothing is being typed. A capital is the same idea done another way: `n` a note and `N` one from a template, `e` write here and `E` in your own editor.
 - `esc` is as in section 5: a box or a line, then the search, then from the note to the list. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
 - `↩` opens or follows, `space` ticks or reads on, `tab` goes to the next link or box and then the next column, and the arrows or `h j k l` move.
+- **What is done to a note** has the app's keys as near as a terminal has them: `r` Rename, `⌫` Move to Trash, `⌃Z` and `⌃Y` undo and redo. `⌫` deletes only from the list. In a note it goes back, as it did before, and there the menu deletes.
+- **A name is changed at the foot,** with the old one there to be changed. `↩` keeps it and `esc` does not.
+- **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight. The next note in the list is chosen.
+- **In a menu,** the arrows pass over the lines and what cannot be used, and a letter goes to the next thing that begins with it. `.` closes it again.
+- A new command goes in `Command` (`tui/app/commands.rs`), so that its key, the menu and the list behind `:` have the same one.
 - A click outside a box closes it. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
 - `esc` in the list chooses nothing, as in the app, and in the sidebar it does nothing.
 - A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `-` a todo. The bar over the selection has them, and so does the foot.
@@ -291,24 +298,24 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Choosing an image or a file for a note | There is no system panel. The foot says that it is done in Russ.MD |
 | The menu bar icon, the capture panel and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
 | Printing, sharing and dragging | They belong to macOS. `o` opens the note in the app |
+| Opening a note in a window of its own | There is one page. The menu has Open in Russ.MD in its place |
 | Pictures and drawn diagrams, outside Ghostty and kitty | The terminal does not draw them. They are named |
 
 ### What it does not have yet
 
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
-- Renaming, moving, duplicating, pinning and deleting a note, and the Trash. Adding and removing tags.
-- Making, renaming and customising a folder or a collection.
+- Adding and removing tags, in a note and by renaming one everywhere.
+- Making, renaming, moving, customising and deleting a folder or a collection, and the menu of one. A saved link's menu has only what can be done to its file.
 - The calendar of the daily notes and of Todo, and the Explore page.
 - The order chosen for a list, and choosing several notes.
-- The information panel: earlier versions, the outline and what a note links to. `L` has what links to it.
+- The information panel: earlier versions, comparing with the original, the outline and what a note links to. `L` has what links to it.
 - Changing a saved link, and highlighting in a saved page.
 - What is offered while `[[`, `#`, `:`, `> [!` and `due:` are typed. Find and replace in a note, and spelling. Image from Address… after a slash.
 - The commands for tables, and folding a heading.
-- The palette, and the menu of a thing.
 - Exporting a note as HTML or PDF.
 - Keeping a search. Those kept in the app are there.
-- Settings. They are read and not written (the plan, section 3.30).
+- Settings. They are read, and changed only where a note they name is moved or renamed (the plan, section 3.30).
 - Importing notes from Bear and links from a file, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet

@@ -1,25 +1,29 @@
-//! The box that offers a few things to choose from: the days a todo can be due, and the
-//! templates a note can begin from, with what can be done about templates. What is typed
-//! narrows them down.
+//! The box that offers a few things to choose from: the days a todo can be due, the
+//! templates a note can begin from, the folders it can go to, and every command there is.
+//! What is typed narrows them down. The menu of a thing and a question that has to be
+//! answered are the same box with nothing to type in.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::Rect;
 use russmd_core::dates::Date;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::template::{self, Template};
 use russmd_core::todo::{Item, Plan};
 use russmd_core::{dates, due, lang, rank};
 
+use super::commands::Command;
+use super::filing::{Into, Wanted};
 use super::{App, Ask, Column, Input, Place, Row, To};
-use crate::notes::shown;
+use crate::notes::{Job, shown};
 
 /// The most notes that are offered for a link.
 const NOTES: usize = 50;
 
 /// What is being chosen.
-enum For {
+pub(super) enum For {
     Due {
         rel: PathBuf,
         item: Item,
@@ -33,17 +37,41 @@ enum For {
         from: PathBuf,
         all: Vec<Named>,
     },
+    /// The folder that notes go to.
+    Into {
+        notes: Vec<PathBuf>,
+        all: Vec<Into>,
+    },
+    /// What to do, by its name. It is done to what is at `on`.
+    Commands {
+        all: Vec<Offer>,
+        on: Option<PathBuf>,
+    },
+    /// The same for one thing: its menu.
+    Menu {
+        all: Vec<Offer>,
+        on: Option<PathBuf>,
+    },
+    /// Whether to do something that cannot be taken back.
+    Sure {
+        all: Vec<Offer>,
+        ask: Ask,
+    },
 }
 
 #[derive(Clone)]
-enum Choice {
+pub(super) enum Choice {
     Due(Option<Date>),
     Begin(Begin),
     Link(PathBuf),
+    Into(PathBuf),
+    Do(Command),
+    Yes,
+    No,
 }
 
 /// A note, by the name of its file, with its title where that is another, or its folder.
-struct Named {
+pub(super) struct Named {
     rel: PathBuf,
     name: String,
     about: String,
@@ -51,7 +79,7 @@ struct Named {
 
 /// What a new note can begin from, and what there is to do about templates.
 #[derive(Clone)]
-enum Begin {
+pub(super) enum Begin {
     Empty,
     Yours(Template),
     /// One that is ready, by its name, and is not among the user's own.
@@ -77,23 +105,59 @@ impl Begin {
                 )
             }
         };
-        Offer {
-            name,
-            about,
-            choice: Choice::Begin(self.clone()),
-        }
+        Offer::new(name, &about, Choice::Begin(self.clone()))
     }
 }
 
 /// A row of the box: what it is, and something about it at the right.
+#[derive(Clone)]
 pub struct Offer {
     pub name: String,
     pub about: String,
-    choice: Choice,
+    /// It is there, and cannot be chosen now.
+    pub is_off: bool,
+    /// None for the line between two groups of a menu.
+    choice: Option<Choice>,
+}
+
+impl Offer {
+    pub(super) fn new(name: String, about: &str, choice: Choice) -> Offer {
+        Offer {
+            name,
+            about: about.to_owned(),
+            is_off: false,
+            choice: Some(choice),
+        }
+    }
+
+    /// The line between two groups.
+    pub(super) fn rule() -> Offer {
+        Offer {
+            name: String::new(),
+            about: String::new(),
+            is_off: true,
+            choice: None,
+        }
+    }
+
+    pub(super) fn usable(self, usable: bool) -> Offer {
+        Offer {
+            is_off: !usable,
+            ..self
+        }
+    }
+
+    pub fn is_rule(&self) -> bool {
+        self.choice.is_none()
+    }
 }
 
 pub struct Picker {
     pub title: String,
+    /// What is said under the title of a question.
+    pub detail: String,
+    /// What a menu is beside. Without it the box is in the middle.
+    pub near: Option<Rect>,
     pub input: Input,
     pub offers: Vec<Offer>,
     pub at: usize,
@@ -104,9 +168,11 @@ pub struct Picker {
 }
 
 impl Picker {
-    fn new(title: String, what: For, today: Date) -> Picker {
+    pub(super) fn new(title: String, what: For, today: Date) -> Picker {
         let mut picker = Picker {
             title,
+            detail: String::new(),
+            near: None,
             input: Input::default(),
             offers: Vec::new(),
             at: 0,
@@ -123,8 +189,13 @@ impl Picker {
     pub fn hint(&self) -> &'static str {
         match self.what {
             For::Due { .. } => lang::terminal::friday_or_2027_01_31(),
-            For::Template { .. } | For::Link { .. } => lang::terminal::its_name(),
+            _ => lang::terminal::its_name(),
         }
+    }
+
+    /// Whether what is offered can be narrowed down by typing.
+    pub fn has_field(&self) -> bool {
+        !matches!(self.what, For::Menu { .. } | For::Sure { .. })
     }
 
     pub fn none(&self) -> &'static str {
@@ -132,6 +203,10 @@ impl Picker {
             For::Due { .. } => lang::terminal::that_is_not_a_day(),
             For::Template { .. } => lang::terminal::no_template_is_called_that(),
             For::Link { .. } => lang::terminal::no_note_is_called_that(),
+            For::Into { .. } => lang::terminal::no_folder_is_called_that(),
+            For::Commands { .. } | For::Menu { .. } | For::Sure { .. } => {
+                lang::terminal::no_command_is_called_that()
+            }
         }
     }
 
@@ -151,38 +226,87 @@ impl Picker {
                     .flat_map(|note| [(note, note.name.as_str()), (note, note.about.as_str())]);
                 let mut offers: Vec<Offer> = Vec::new();
                 for (note, _) in rank::rank(&typed, named, 3 * NOTES) {
-                    let is_there = |offer: &Offer| matches!(&offer.choice, Choice::Link(rel) if *rel == note.rel);
+                    let is_there = |offer: &Offer| matches!(&offer.choice, Some(Choice::Link(rel)) if *rel == note.rel);
                     if offers.len() < NOTES && !offers.iter().any(is_there) {
-                        offers.push(Offer {
-                            name: note.name.clone(),
-                            about: note.about.clone(),
-                            choice: Choice::Link(note.rel.clone()),
-                        });
+                        let choice = Choice::Link(note.rel.clone());
+                        offers.push(Offer::new(note.name.clone(), &note.about, choice));
                     }
                 }
                 offers
             }
+            // Under one another as in the sidebar, until they are looked for by name.
+            For::Into { all, .. } if typed.is_empty() => all
+                .iter()
+                .map(|into| {
+                    let name = format!("{}{}", "  ".repeat(into.depth), into.name);
+                    Offer::new(name, "", Choice::Into(into.rel.clone()))
+                })
+                .collect(),
+            For::Into { all, .. } => {
+                let named = all.iter().map(|into| (into, into.name.as_str()));
+                let offer = |into: &Into| {
+                    let choice = Choice::Into(into.rel.clone());
+                    Offer::new(into.name.clone(), &into.above, choice)
+                };
+                rank::rank(&typed, named, NOTES)
+                    .into_iter()
+                    .map(|(into, _)| offer(into))
+                    .collect()
+            }
+            For::Commands { all, .. } => {
+                let named = all.iter().map(|offer| (offer, offer.name.as_str()));
+                rank::rank(&typed, named, all.len())
+                    .into_iter()
+                    .map(|(offer, _)| offer.clone())
+                    .collect()
+            }
+            For::Menu { all, .. } | For::Sure { all, .. } => all.clone(),
         };
-        self.at = 0;
+        self.at = self
+            .offers
+            .iter()
+            .position(|offer| !offer.is_off)
+            .unwrap_or(0);
         self.top = 0;
     }
 
+    /// Goes to another of what is offered, past the lines and what cannot be chosen.
     pub(super) fn move_by(&mut self, by: isize) {
+        let can = |at: usize| self.offers.get(at).is_some_and(|offer| !offer.is_off);
         let last = self.offers.len().saturating_sub(1);
-        self.at = self.at.saturating_add_signed(by).min(last);
+        let to = self.at.saturating_add_signed(by).min(last);
+        let on = (to..=last).find(|&at| can(at));
+        let back = (0..=to).rev().find(|&at| can(at));
+        let next = if by > 0 { on.or(back) } else { back.or(on) };
+        self.at = next.unwrap_or(self.at);
+    }
+
+    /// Goes to the next whose name begins with a letter, as in a menu of macOS. `false` if
+    /// none does.
+    fn go_to_letter(&mut self, letter: char) -> bool {
+        let begins = |offer: &Offer| {
+            let first = offer.name.chars().next();
+            !offer.is_off
+                && first.is_some_and(|first| first.to_lowercase().eq(letter.to_lowercase()))
+        };
+        let count = self.offers.len();
+        let next = (1..=count)
+            .map(|on| (self.at + on) % count)
+            .find(|&at| begins(&self.offers[at]));
+        self.at = next.unwrap_or(self.at);
+        next.is_some()
     }
 }
 
 /// The days that fit what is typed, and none if it has one now.
 fn days(typed: &str, now: Option<Date>, today: Date) -> Vec<Offer> {
-    let offer = |name: String, date: Date| Offer {
-        name,
-        about: if now == Some(date) {
+    let offer = |name: String, date: Date| {
+        let about = if now == Some(date) {
             "now".to_owned()
         } else {
             format!("{} {}", date.day(), dates::month_name(date))
-        },
-        choice: Choice::Due(Some(date)),
+        };
+        Offer::new(name, &about, Choice::Due(Some(date)))
     };
     let mut offers: Vec<Offer> = due::offer(typed, today)
         .into_iter()
@@ -191,16 +315,13 @@ fn days(typed: &str, now: Option<Date>, today: Date) -> Vec<Offer> {
     if let Some(date) = due::day(&typed.replace(' ', "-"), today)
         && !offers
             .iter()
-            .any(|offer| matches!(offer.choice, Choice::Due(Some(day)) if day == date))
+            .any(|offer| matches!(offer.choice, Some(Choice::Due(Some(day))) if day == date))
     {
         offers.insert(0, offer(due::label(date, today), date));
     }
     if now.is_some() && (lang::terminal::no_due_date().starts_with(typed) || typed == "none") {
-        offers.push(Offer {
-            name: lang::terminal::no_due_date_label().to_owned(),
-            about: String::new(),
-            choice: Choice::Due(None),
-        });
+        let name = lang::terminal::no_due_date_label().to_owned();
+        offers.push(Offer::new(name, "", Choice::Due(None)));
     }
     offers
 }
@@ -302,6 +423,19 @@ impl App {
             KeyCode::Up | KeyCode::BackTab => picker.move_by(-1),
             KeyCode::Char('n') if control => picker.move_by(1),
             KeyCode::Char('p') if control => picker.move_by(-1),
+            KeyCode::Char(letter) if !picker.has_field() => {
+                // The key that opened the menu puts it away again.
+                if letter == '.' {
+                    self.picker = None;
+                } else if !picker.go_to_letter(letter) {
+                    match letter {
+                        'j' => picker.move_by(1),
+                        'k' => picker.move_by(-1),
+                        _ => {}
+                    }
+                }
+            }
+            _ if !picker.has_field() => {}
             _ => {
                 if picker.input.key(key) {
                     picker.offer(today);
@@ -312,7 +446,7 @@ impl App {
     }
 
     pub(super) fn picker_paste(&mut self, text: &str) {
-        if let Some(picker) = &mut self.picker {
+        if let Some(picker) = self.picker.as_mut().filter(|picker| picker.has_field()) {
             picker.input.insert(&text.replace(['\n', '\r'], " "));
             picker.offer(self.today);
         }
@@ -321,7 +455,8 @@ impl App {
     /// Takes what is chosen in the box. With nothing to choose the box stays.
     pub(super) fn pick(&mut self) -> Option<Ask> {
         let picker = self.picker.as_ref()?;
-        let choice = picker.offers.get(picker.at)?.choice.clone();
+        let offer = picker.offers.get(picker.at).filter(|offer| !offer.is_off)?;
+        let choice = offer.choice.clone()?;
         let picker = self.picker.take()?;
         match (picker.what, choice) {
             (For::Due { rel, item }, Choice::Due(due)) => self.plan(rel, item, Plan::Due(due)),
@@ -350,6 +485,13 @@ impl App {
                 }
                 None
             }
+            (For::Into { notes, .. }, Choice::Into(folder)) => {
+                self.file(Wanted::Job(Job::Move { notes, folder }))
+            }
+            (For::Commands { on, .. } | For::Menu { on, .. }, Choice::Do(command)) => {
+                self.run_on(command, on)
+            }
+            (For::Sure { ask, .. }, Choice::Yes) => Some(ask),
             _ => None,
         }
     }

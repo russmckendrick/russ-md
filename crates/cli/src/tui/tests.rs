@@ -7,6 +7,7 @@ mod cards;
 mod drawing;
 mod dressing;
 mod files;
+mod filing;
 mod over;
 mod reaching;
 mod writing;
@@ -67,6 +68,11 @@ impl Run {
         self.app.told(Told::Scanned(Box::new(found)));
     }
 
+    fn index(&self) -> Arc<Index> {
+        let found = self.app.found.as_ref();
+        found.map(|found| found.index.clone()).unwrap_or_default()
+    }
+
     fn press(&mut self, code: KeyCode) -> Option<Ask> {
         self.screen();
         self.app.key(KeyEvent::new(code, KeyModifiers::NONE))
@@ -86,7 +92,7 @@ impl Run {
 
     /// Does what a key asked for, as the loop does, and reads the folder again.
     fn carry_out(&mut self, ask: Option<Ask>) {
-        let told = perform(&self.notes, ask.unwrap());
+        let told = perform(&self.notes, &self.index(), ask.unwrap());
         if let Told::Failed(problem) = &told {
             panic!("{problem}");
         }
@@ -256,7 +262,7 @@ fn a_todo_that_has_gone_is_not_ticked() {
     run.keys("2j");
     let ask = run.press(KeyCode::Char(' ')).unwrap();
     fs::write(run.notes.root.join("Work/Plan.md"), "# Plan\n\nAll new.\n").unwrap();
-    let told = perform(&run.notes, ask);
+    let told = perform(&run.notes, &run.index(), ask);
     assert!(matches!(told, Told::Failed(_)));
     assert_eq!(run.read("Work/Plan.md"), "# Plan\n\nAll new.\n");
     run.app.told(told);
@@ -529,7 +535,9 @@ fn a_folder_and_a_tag_open_in_the_sidebar_and_list_what_is_in_them() {
     run.press(KeyCode::Left);
     run.press(KeyCode::Left);
     run.keys("G");
-    // The last is the tag that holds another.
+    // The last is the Trash, and over it the tag that holds another.
+    assert_eq!(run.app.place, Place::Trash);
+    run.keys("k");
     assert_eq!(run.app.place, Place::Tag("work".to_owned()));
     assert!(!run.screen().contains("#clients"));
     run.press(KeyCode::Right);

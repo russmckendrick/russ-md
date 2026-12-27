@@ -408,7 +408,7 @@ fn a_page_is_saved_once_with_what_was_said_of_it() {
     run.keys("u");
     run.app.paste("https://example.com/a read this");
     let ask = run.press(KeyCode::Enter).unwrap();
-    let told = perform(&run.notes, ask.clone());
+    let told = perform(&run.notes, &run.index(), ask.clone());
     let Told::Saved { rel, address } = &told else {
         panic!("it was not saved");
     };
@@ -421,11 +421,15 @@ fn a_page_is_saved_once_with_what_was_said_of_it() {
     run.keys("4");
     assert_eq!(run.app.hits.len(), 1);
     assert!(matches!(
-        perform(&run.notes, ask),
+        perform(&run.notes, &run.index(), ask),
         Told::Did(Some(said)) if said.contains("saved already")
     ));
     assert!(matches!(
-        perform(&run.notes, Ask::Add(To::Link, "no address".to_owned())),
+        perform(
+            &run.notes,
+            &run.index(),
+            Ask::Add(To::Link, "no address".to_owned())
+        ),
         Told::Failed(_)
     ));
 }

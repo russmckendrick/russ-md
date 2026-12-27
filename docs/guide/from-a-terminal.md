@@ -82,6 +82,10 @@ Type `russmd` with nothing after it. It has the app's three columns:
 - **The list** has the notes by when they were changed, the days by month, the links or the todos. Click **Search** at the top, or press `/`, to search. On Todo, what is overdue, due today and coming up is listed first, and then the rest by note. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
 - **The note** beside it is the one chosen in the list. When you go to another place and come back, the note you were on is still chosen. Today always opens today's note.
 
+**Trash** is at the foot of the sidebar. See [the Trash](#the-trash).
+
+Notes you have pinned come first in the list, under **Pinned**, here and in the app.
+
 In a narrower window the list and the note take turns, and in a very narrow one so does the sidebar. `←` and `→` go from one column to the next.
 
 | Keys | What it does |
@@ -100,6 +104,11 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
 | `L` | List the notes that link to this one. `esc` goes back |
 | `[` and `]` | The daily note before and after |
+| `.` | Open the menu of the note or todo you are on. A right click opens the menu of what is under the pointer |
+| `:` | List every command. Type a few letters of its name and press `↩` |
+| `r` | [Rename the note](#renaming-moving-and-deleting) |
+| `⌫` | In the list, move the note to the Trash. In a note, go back |
+| `⌃Z`, `⌃Y` | Undo or redo the last move, rename, copy or deletion |
 | `e` | [Write in the note](#writing-in-a-note) |
 | `E` | Open the note in your own editor |
 | `o` | Open the note in the app, or a link in your browser |
@@ -115,6 +124,18 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 ### Following links
 
 Press `tab` in a note to go to its first link or box in view, and `↩` to follow it. A link to a note opens it in place, at the heading if the link names one, and `esc` goes back. A link to a web page opens in your browser. A link to a note that is not there yet says so, and `↩` again makes the note. Todos in a [note shown inside another](finding-and-linking.md#showing-a-note-inside-another) are ticked in their own note: follow its title to get there.
+
+### Renaming, moving and deleting
+
+Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Copy Link**, **Show in Finder** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
+
+- **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
+- **Move To** lists your folders. Type a few letters to find one.
+- **Move to Trash** does not ask, because `⌃Z` puts the note back. So does `⌃Z` after a move, a rename or a copy, and `⌃Y` does it again. It goes back through what you have done since you opened the terminal version.
+
+### The Trash
+
+Go to **Trash**, at the foot of the sidebar, to see what has been deleted here or in the app, with the last first. A note there can be read. Press `.` for **Put Back**, which puts it where it was, or **Delete Now…**, which deletes it for good. **Empty Trash…** is in the menu of the Trash's own row, and under `:`. These two ask first, because nothing brings a note back after them.
 
 ### Writing in a note
 
@@ -148,7 +169,7 @@ If the note is changed somewhere else while you have unsaved words in it, both a
 
 ### Using the mouse
 
-Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. The wheel scrolls the column it is over.
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Right-click a note or a todo for its menu. The wheel scrolls the column it is over.
 
 While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
 

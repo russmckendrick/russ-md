@@ -4,7 +4,10 @@
 //! It acts as the user. What it writes goes through the functions in `core` that the app's
 //! capture and todos use, and is kept in the history as the user's own change.
 
+mod filing;
+
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use russmd_core::clip::{self, Clip, Link};
 use russmd_core::dates::Clock;
@@ -19,6 +22,7 @@ use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
 use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 
+pub use self::filing::{Binned, Filed, Job};
 use crate::args::Places;
 
 pub struct Notes {
@@ -35,7 +39,7 @@ pub struct Notes {
 #[derive(Default)]
 pub struct Found {
     pub library: Library,
-    pub index: Index,
+    pub index: Arc<Index>,
 }
 
 /// A web page that is in Links.
@@ -65,7 +69,9 @@ fn usual_dirs() -> Result<(PathBuf, PathBuf), String> {
 
 impl Notes {
     pub fn open(places: Places) -> Result<Notes, String> {
-        let (data_dir, caches) = match places.data_dir {
+        // The files that the app shares name a folder by its whole path.
+        let whole = |path: PathBuf| std::path::absolute(&path).unwrap_or(path);
+        let (data_dir, caches) = match places.data_dir.map(whole) {
             Some(given) => {
                 let caches = settings::cache_dir_in(&given);
                 (given, caches)
@@ -75,6 +81,7 @@ impl Notes {
         let settings = Settings::load(&data_dir).map_err(|problem| problem.to_string())?;
         let root = places
             .notes
+            .map(whole)
             .or_else(|| settings.notes_folder.clone())
             .ok_or_else(|| lang::command_line::no_notes_folder_has_been_chosen(APP_NAME))?;
         // Looked at first, because a capture makes the folders it needs. A folder on a
@@ -108,16 +115,29 @@ impl Notes {
         Folders::load(&self.data_dir).unwrap_or_default()
     }
 
+    /// Where the daily notes are, and what a new one begins from. The template is as it is
+    /// now: it may have been moved since the program began, from here or in the app.
+    fn days(&self) -> daily::Days {
+        let template = Settings::load(&self.data_dir).map_or_else(
+            |_| self.settings.daily_template(),
+            |now| now.daily_template(),
+        );
+        daily::Days {
+            template,
+            ..self.settings.days()
+        }
+    }
+
     /// Adds an entry to today's note. `None` when there was nothing but white space, as
     /// with the next two.
     pub fn add_entry(&self, text: &str) -> Result<Option<PathBuf>, String> {
-        let days = self.settings.days();
+        let days = self.days();
         self.as_the_user(|| daily::capture(&self.root, days, self.clock.now(), text))
     }
 
     /// Adds each line as a todo to today's note.
     pub fn add_todo(&self, text: &str) -> Result<Option<PathBuf>, String> {
-        let days = self.settings.days();
+        let days = self.days();
         self.as_the_user(|| todo::add(&self.root, days, self.clock.today(), text))
     }
 
@@ -186,7 +206,7 @@ impl Notes {
 
     /// Makes the note a link asked for.
     pub fn make(&self, new: &NewNote) -> Result<PathBuf, String> {
-        self.as_the_user(|| links::create(&self.root, new, &self.settings.days()))
+        self.as_the_user(|| links::create(&self.root, new, &self.days()))
     }
 
     /// Makes a note in `folder` from a template.
@@ -274,7 +294,7 @@ impl Notes {
     pub fn scan(&self, before: &Index) -> Result<Found, String> {
         let library = library::scan(&self.root, self.settings.places())
             .map_err(|problem| problem.to_string())?;
-        let index = before.updated(&library);
+        let index = Arc::new(before.updated(&library));
         Ok(Found { library, index })
     }
 
@@ -299,9 +319,7 @@ impl Notes {
     /// The text of a note that is to be written in. Today's is made if it is not there.
     pub fn to_write_in(&self, rel: &Path) -> Result<String, String> {
         if rel == self.today() {
-            self.as_the_user(|| {
-                daily::ensure(&self.root, self.settings.days(), self.clock.today())
-            })?;
+            self.as_the_user(|| daily::ensure(&self.root, self.days(), self.clock.today()))?;
         }
         self.read(rel)
     }
@@ -350,7 +368,7 @@ impl Notes {
     pub fn while_edited<T>(&self, rel: &Path, job: impl FnOnce(&Path) -> T) -> Result<T, String> {
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
         if rel == self.today() {
-            daily::ensure(&self.root, self.settings.days(), self.clock.today())
+            daily::ensure(&self.root, self.days(), self.clock.today())
                 .map_err(|problem| problem.to_string())?;
         }
         let before = library::read_note(&path).map_err(|problem| problem.to_string())?;
@@ -443,5 +461,19 @@ mod tests {
         let item = Item::saying(1, false, "Call the **Plumber** back".to_owned());
         assert!(holds(&item, &words("plumber CALL")));
         assert!(!holds(&item, &words("plumber tomorrow")));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_folder_that_is_given_from_here_is_known_by_its_whole_path() {
+        let data = tempfile::tempdir().unwrap();
+        let places = Places {
+            notes: Some("src".into()),
+            data_dir: Some(data.path().to_path_buf()),
+            now: None,
+        };
+        // The app looks for the pins and the colours of a folder under this.
+        let notes = Notes::open(places).unwrap();
+        assert_eq!(notes.root, std::env::current_dir().unwrap().join("src"));
     }
 }

@@ -40,7 +40,7 @@ impl Run {
                     }
                 }
                 ask => {
-                    let told = perform(&self.notes, ask);
+                    let told = perform(&self.notes, &self.index(), ask);
                     if let Told::Failed(problem) | Told::NotStored(problem) = &told {
                         panic!("{problem}");
                     }
