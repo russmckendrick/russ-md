@@ -1,4 +1,5 @@
 import {Script} from 'node:vm';
+import {gzipSync} from 'node:zlib';
 import test from 'node:test';
 import {tools} from '../target/site-build/src/tools/tools.js';
 import assert from 'node:assert/strict';
@@ -90,9 +91,28 @@ test('the picture a link is shown with is the size the pages say', () => {
 
 test('only the diagram page may run WebAssembly, under a policy that is otherwise the same', () => {
   const policies = [...readFileSync('target/site/_headers', 'utf8').matchAll(/^(\/\S*)\n(?:  .*\n)*?  Content-Security-Policy: (.*)$/gm)];
-  assert.deepEqual(policies.map(([, path]) => path), ['/*', '/tools/diagrams']);
-  assert.ok(!policies[0][2].includes('wasm'));
-  assert.equal(policies[1][2].replace(" 'wasm-unsafe-eval'", ''), policies[0][2]);
+  assert.deepEqual(policies.map(([, path]) => path), ['/*', '/tools/diagrams', '/images/terminal-tour-*']);
+  const [every, diagrams, tour] = policies.map(([, , policy]) => policy);
+  assert.ok(!every.includes('wasm'));
+  assert.equal(diagrams.replace(" 'wasm-unsafe-eval'", ''), every);
+  // The recording may move and use its own letters. It may not run or fetch anything.
+  assert.match(tour, /^default-src 'none';/);
+  assert.doesNotMatch(tour, /script|connect|https?:/);
+});
+
+test('the tour of the terminal version is there in both appearances, with a still for each', () => {
+  const html = readFileSync('target/site/index.html', 'utf8');
+  const [, width, height] = html.match(/terminal-light\.png" width="(\d+)" height="(\d+)"/).map(Number);
+  for (const mode of ['light', 'dark']) {
+    const svg = readFileSync(`target/site/images/terminal-tour-${mode}.svg`, 'utf8');
+    assert.ok(svg.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"`), mode);
+    assert.match(svg, /@keyframes/);
+    assert.match(svg, /prefers-reduced-motion/);
+    assert.doesNotMatch(svg, /<script|\/Users\//);
+    assert.ok(gzipSync(svg).length < 400_000, mode);
+    const still = readFileSync(`target/site/images/terminal-${mode}.png`);
+    assert.ok(Math.abs(still.readUInt32BE(16) / still.readUInt32BE(20) - width / height) < .01, mode);
+  }
 });
 
 test('the notebook opens on Markdown and every shortcut has a page in reading order', () => {

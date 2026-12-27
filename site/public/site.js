@@ -290,18 +290,50 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)');
 function syncPreview() {
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || (theme === 'system' && systemDark.matches);
-  for (const source of document.querySelectorAll('.pier source, .shell source')) {
+  for (const source of document.querySelectorAll('.pier source')) {
     source.media = dark ? 'all' : 'not all';
   }
   for (const preview of document.querySelectorAll('.window')) {
     const source = preview.querySelector('source');
     source.media = dark ? 'all' : 'not all';
-    preview.href = dark ? source.srcset : preview.querySelector('img').src;
+    if (!preview.closest('.tour')) preview.href = dark ? source.srcset : preview.querySelector('img').src;
   }
+  showTour(dark);
+}
+
+// The tour of the terminal version. It is a still until the window is on screen, so that it
+// begins at the beginning, and again when it is stopped. With Reduce Motion it stays one.
+const tour = document.querySelector('.tour');
+const playTour = tour.querySelector('button');
+let touring = false;
+function showTour(dark) {
+  const mode = dark ? 'dark' : 'light';
+  tour.querySelector('a').href = `/images/terminal-tour-${mode}.svg`;
+  const picture = name => touring ? `/images/terminal-tour-${name}.svg` : `/images/terminal-${name}.png`;
+  tour.querySelector('source').srcset = picture('dark');
+  tour.querySelector('img').src = picture('light');
+  playTour.textContent = touring ? 'Stop the tour' : 'Play the tour';
+}
+function setTour(on) {
+  touring = on;
+  syncPreview();
 }
 new MutationObserver(syncPreview).observe(document.documentElement, {attributeFilter:['data-theme']});
 systemDark.addEventListener('change', syncPreview);
 syncPreview();
+const watchTour = new IntersectionObserver(entries => {
+  if (!entries.some(entry => entry.isIntersecting)) return;
+  watchTour.disconnect();
+  setTour(true);
+}, {threshold: .6});
+playTour.onclick = () => {
+  watchTour.disconnect();
+  setTour(!touring);
+};
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  playTour.hidden = false;
+  watchTour.observe(tour.querySelector('a'));
+}
 // Move the selection between buttons of different widths, including after resizing.
 function segments(group, select) {
   const buttons = [...group.querySelectorAll('button')];

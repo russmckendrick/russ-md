@@ -13,6 +13,12 @@
 /images/*
   Cache-Control: public, max-age=86400
 
+# A recording has its letters and its movement in the picture, which the policy above does not let
+# it use when it is opened by itself. It still may not run a script or fetch anything.
+/images/terminal-tour-*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'
+
 /icons/*
   Cache-Control: public, max-age=86400
 

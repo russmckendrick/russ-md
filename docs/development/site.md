@@ -132,7 +132,26 @@ cp target/screenshots/*.png docs/images/
 git add docs/images/
 ```
 
-`terminal-light.png` and `terminal-dark.png`, the terminal version, are not made by the script. They were last made on 27 December 2026 with [terminal-svg](https://github.com/russmckendrick/terminal-svg): `russmd` recorded at 130 by 36 on the notes of `writePlans`, with `terminal_theme` set to each Pro theme, the folder colours of `screenshot-notes.mjs` in `folders.json`, and a still of the last frame written with a theme file of the same background and text, `--title russmd --margin 0 --no-shadow --scale 1.4`. Make them again when that version looks different.
+### The tour of the terminal version
+
+The home page has a recording of the terminal version under **From the terminal**: a todo added from the command line, then `russmd` itself, with the todo ticked, a table put in, the map, the month and a search. It is made with [terminal-svg](https://github.com/russmckendrick/terminal-svg), which has to be installed (`brew install --cask russmckendrick/tap/terminal-svg`).
+
+```sh
+scripts/terminal-tour.py
+```
+
+It builds `russmd-cli`, types the same keys at the same pace in Pro Light and in Pro Dark, on the notes of `writePlans` under `target/`, and takes about a minute. It stops if today's note does not end up with what was typed. What is pressed, and for how long each screen stays, is the list `TOUR` at the top of the script. Look at what it writes to `target/terminal-tour/`, then copy it:
+
+```sh
+cp target/terminal-tour/terminal-*.svg target/terminal-tour/terminal-*.png docs/images/
+```
+
+| Files | What they are for |
+|---|---|
+| `terminal-tour-light.svg`, `terminal-tour-dark.svg` | The recording on the home page. About 2.8 MB each, and 260 KB as russ.md sends them. Most of that is the moving ground of the map, so keep its part short |
+| `terminal-light.png`, `terminal-dark.png` | Its last frame, which the guide and the README show, and the home page until the tour plays |
+
+Make them again when the terminal version looks different, and before a release. `site.js` starts the tour when its window is on screen, so that it is seen from the beginning, and the button under it stops it. With Reduce Motion or scripting off there is only the still, and no button. A recording has its style and its letters in the file, which the policy for the rest of the site refuses when one is opened by itself, so `_headers` gives those two files a policy of their own.
 
 ## Publishing
 
