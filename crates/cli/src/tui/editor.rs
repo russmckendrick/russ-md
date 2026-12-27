@@ -5,8 +5,10 @@
 //! uses, a caret never stops inside a letter that is made of several characters, and it is
 //! known what the file held, so that a save never goes over what something else wrote.
 
+mod over;
+
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::ops::Range;
+use std::ops::{ControlFlow, Range};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -17,12 +19,15 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
 use russmd_core::clip::{self, Link};
+use russmd_core::dates::{Clock, LocalTime};
 use russmd_core::markdown::{self, Scan};
 use russmd_core::text::{self, Format, LineEnding};
 use tui_textarea::{CursorMove, TextArea, WrapMode};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+use self::over::Over;
+pub use self::over::{Face, Part};
 use crate::look::Look;
 use crate::notes::is_direction;
 use crate::render::{self, Gallery, Preview};
@@ -47,6 +52,10 @@ pub enum Wish {
     Copy(String),
     /// Ask what is at this address, which has just been pasted.
     Ask(Link),
+    /// Choose the note that a link is to go to.
+    ChooseNote,
+    /// Say something at the foot.
+    Say(&'static str),
 }
 
 /// How the text stands to the file.
@@ -68,6 +77,11 @@ pub struct Save {
 
 pub struct Editor {
     pub rel: PathBuf,
+    /// For a day or a time that is put in, unless the note is a template.
+    pub clock: Clock,
+    pub template: bool,
+    /// What is up over the text.
+    pub over: Over,
     area: TextArea<'static>,
     format: Format,
     /// What the file held when it was last read or written.
@@ -118,6 +132,9 @@ impl Editor {
         let scan = markdown::scan(&text);
         let mut editor = Editor {
             rel,
+            clock: Clock::default(),
+            template: false,
+            over: Over::default(),
             area,
             format,
             disk: contents,
@@ -267,6 +284,7 @@ impl Editor {
         self.scan = markdown::scan(&text);
         self.text = text;
         self.stale = false;
+        self.over = Over::default();
     }
 
     // ----- Typing ----------------------------------------------------------------------------
@@ -312,6 +330,9 @@ impl Editor {
     }
 
     pub fn key(&mut self, key: KeyEvent, now: Instant) -> Option<Wish> {
+        if let ControlFlow::Break(wish) = self.over_key(key, now) {
+            return wish;
+        }
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let option = key.modifiers.contains(KeyModifiers::ALT);
         let plain = !control && !option;
@@ -327,6 +348,7 @@ impl Editor {
                 'x' if self.area.is_selecting() => {
                     self.area.cut();
                     self.touched(now);
+                    self.slash_typed();
                     return Some(Wish::Copy(self.area.yank_text()));
                 }
                 'z' => self.step(TextArea::undo),
@@ -362,6 +384,9 @@ impl Editor {
         self.settle();
         if changed {
             self.touched(now);
+            self.slash_typed();
+        } else {
+            self.slash_moved();
         }
         None
     }
@@ -423,27 +448,25 @@ impl Editor {
 
     /// Where the caret is in the text, in bytes.
     fn caret_at(&self) -> usize {
-        let (row, column) = self.area.cursor();
-        let lines = self.area.lines();
-        let before: usize = lines[..row].iter().map(|line| line.len() + 1).sum();
-        before + byte_at(&lines[row], column)
+        self.byte_of(self.area.cursor())
+    }
+
+    /// The moment a day or a time is written for: none in a template, which has words that are
+    /// filled in when a note is made from it.
+    pub fn when(&self) -> Option<LocalTime> {
+        (!self.template).then(|| self.clock.now())
     }
 
     /// The address in `text`, if a card can be made of it where the caret is.
     fn may_be_card(&mut self, text: &str) -> Option<Link> {
         let link = clip::pasted(text)?;
         self.read_marks();
-        let at = |(row, column): (usize, usize)| {
-            let lines = self.area.lines();
-            let before: usize = lines[..row].iter().map(|line| line.len() + 1).sum();
-            before + byte_at(&lines[row], column)
-        };
         let selection = self.area.selection_range().map_or_else(
             || {
                 let caret = self.caret_at();
                 caret..caret
             },
-            |(from, to)| at(from)..at(to),
+            |(from, to)| self.byte_of(from)..self.byte_of(to),
         );
         clip::has_own_line(&self.text, &selection, &self.scan.literal_lines()).then_some(link)
     }
@@ -496,6 +519,7 @@ impl Editor {
         let closing = self.closing;
         self.touched(now);
         self.closing = closing;
+        self.slash_moved();
     }
 
     /// The cards in view, but for one the caret is in or that is selected: its markdown is
@@ -559,6 +583,7 @@ impl Editor {
             self.touched(now);
         }
         self.settle();
+        self.slash_typed();
         link
     }
 
@@ -574,12 +599,14 @@ impl Editor {
         }
         self.go(row, column);
         self.settle();
+        self.slash_moved();
     }
 
     pub fn scroll(&mut self, by: isize) {
         let rows = i16::try_from(by).unwrap_or(0);
         self.area.scroll((rows, 0));
         self.settle();
+        self.slash_moved();
     }
 
     /// Where the caret is, as a place in the file.

@@ -13,11 +13,14 @@ What has changed on `main` since the last release. A change that a user of the a
 - Select some text in Source and a bar comes up over it with bold, italic, strikethrough, highlight, code, link and task, as it does in Inline. `esc` puts it away.
 - Type `/` on an empty line, in Source or Inline, for a list of what you can put there: a table, an image, a callout, a diagram, a task, today's date and more. Type a few letters to narrow it and press `↩`.
 - **Add Image or File…** in **Edit** lets you pick a file to put in the note.
+- The terminal version has these too. `esc` in its list chooses nothing. `N` has the ready-made templates, **New Template** and **Save as Template**. While you write, a bar comes up over selected text, where `*` makes it bold, `_` italic and `=` highlighted, and `/` on an empty line lists what you can put there.
 
 ## Changed
 
 - **Settings → Templates** is shorter. The ready-made templates are in the panel that `⌥⌘N` opens, where you can use them without adding them first, and the words that are filled in are under **Insert** on a template.
 - **Changes made by assistants**, in Settings → AI access, is a calendar with the number of changes on each day. Click a day to see what was changed. It has moved up to just under the switch, and the app keeps about the last 10,000 changes, where it kept 1,000.
+
+- In the terminal version `n` makes the note in the folder you are in, from the folder's template if it has one, and shows it. It always went to the Inbox before.
 
 ## Fixed
 

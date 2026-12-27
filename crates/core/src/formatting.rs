@@ -595,9 +595,47 @@ pub fn link(text: &str, selection: Range<usize>, code_blocks: &[Range<usize>]) -
     }
 }
 
+/// Whether there is something in `selection` to format: words, and not only code or front
+/// matter, which are left as they were written. `literal` has the lines that are those.
+pub fn has_words(text: &str, selection: &Range<usize>, literal: &[Range<usize>]) -> bool {
+    let Some(selected) = text.get(selection.clone()) else {
+        return false;
+    };
+    let words = selected.trim();
+    if words.is_empty() {
+        return false;
+    }
+    if literal.is_empty() {
+        return true;
+    }
+    let from = selection.start + (selected.len() - selected.trim_start().len());
+    let first = text[..from].matches('\n').count();
+    let last = first + words.matches('\n').count();
+    !literal
+        .iter()
+        .any(|lines| lines.start <= first && last < lines.end)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_words_that_can_be_formatted_have_the_bar() {
+        let text = "---\ntitle: x\n---\n\nSome words.\n\n```\nlet code = 1;\n```\n\nMore.\n";
+        let literal = crate::markdown::scan(text).literal_lines();
+        let words = |selected: &str| {
+            let start = text.find(selected).unwrap_or_default();
+            has_words(text, &(start..start + selected.len()), &literal)
+        };
+        assert!(words("words"));
+        assert!(words("words.\n\n```\nlet"));
+        assert!(words("More"));
+        assert!(!words("title"));
+        assert!(!words("code"));
+        assert!(!words("\n\n"));
+        assert!(!words(" "));
+    }
 
     /// Applies a change, and marks the selection it leaves with `‹` and `›`, or the
     /// caret with `|`.

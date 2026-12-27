@@ -1243,7 +1243,9 @@ Decision 52. `russmd` is a command that adds to the notes and reads them, and wi
 - **Links and boxes** (decision 69). In the note `tab` goes from one link or box to the next, beginning with those in view, and past the last to the next column. `render` says where on each line they were drawn, so the keys and the mouse act on the same thing. `↩` follows a link: a note is shown on top of the one the list has chosen, and `esc` goes back by each, until another row or place is chosen. A link to no note says so, and makes the note when it is followed again. Only an address of the web, an email address or the app's own is given to macOS; a file is not opened from here.
 - A box is ticked in the note as it is in the list. One in a note that is shown in another is ticked in its own, as in the app.
 - `L` lists the notes that link to the one that is read, each once, as a list that is not in the sidebar. `esc` puts back what was there before.
-- `d` and `N` open a small box that offers the days of `due::choices` or the templates, narrowed by what is typed. A new note goes in the folder that is chosen, or the Inbox.
+- `d` and `N` open a small box that offers the days of `due::choices` or what a note can begin from, narrowed by what is typed. A new note goes in the folder that is chosen, or the Inbox.
+- **Templates** (decision 85). The box behind `N` has what the app's panel has: an empty note, the user's templates, the ready-made ones they have none of the same name as, New Template, and Save as Template for the note that is shown. It begins on the folder's own template, or on the first that is more than an empty note. `n` makes a note from the folder's own template if it has one, with the title that was typed in its place (`template::create_titled`), and in the templates folder it makes a template. The page is shown when it is made, whichever key made it.
+- **Nothing chosen** (decision 84). `esc` in the list, or a click under its last row, lets go of the row. Its note goes from the third column, and `core::contours`' lines are there instead, in braille dots (`tui/backdrop.rs`). They move six times a second, and only while the terminal says it is in front, a key was pressed in the last two minutes and Reduce Motion is off, because each frame is sent to the terminal and may cross a network. Without colours of our own they are left out: they would be as strong as text.
 - A page that is saved is asked for its title, picture and text on a thread of its own, as `clip::pasted` allows and as Settings → Links says, and the answer is written by the thread that writes everything else. A quit waits up to three seconds for it. The link is there either way.
 - **Pictures** (decision 70). In Ghostty and kitty a note has its images and diagrams in it, as large as they are or as fits in the column and 24 lines, and `p` changes them for their names. They are read, painted and sent as section 6 says under "Pictures in the terminal, as built". `Gallery` in `render` is where a note's lines ask for one, so `russmd show`, which has none, names them.
 - **Cards and addresses when reading** (decision 77). `render::preview` knows a card by the app's rule: a line that is only a link with a title of its server or site, round a picture or, for a page, words. A web address that is only written out can be followed like any link, which the parser does not do by itself. `russmd show` prints cards as it did.
@@ -1256,7 +1258,8 @@ Decision 52. `russmd` is a command that adds to the notes and reads them, and wi
   - **Cards** (decision 77). `core::clip` decides which addresses are asked about, asks, and writes the markdown, as it does for the app. An address pasted on a line of its own goes into the note at once. The site is asked on a thread of its own, with "Asking the page…" at the end of the note's header, and the card takes the address's place if that is still there. Nothing is said of a site that does not answer. If the note is not being written in by then, the card goes into the file with `Clip::put_in_file`, as it does for an entry or a note added at the foot. Quitting waits up to three seconds, as for a saved page.
   - The widget's undo knows single changes, and a card is two: it goes in after the address, and then the address goes. The editor keeps a number for the text between the two and never stops there, so one undo brings the address back.
   - A card is drawn over the lines its markdown takes, so nothing else in the note moves. On the line with the caret, or in a selection, the markdown shows, as in Inline.
-  - The file's name does not follow a changed title, as with any other editor. There is no completion of links, spelling or images.
+  - **The bar and the slash** (decisions 86 and 87). `tui/editor/over.rs` has both and `core` works out what they write. With words selected a line of formats is over the selection. A terminal has few keys to give, and `⌃B` and `⌃I` are taken, so the key of each format is the mark that it writes: `*`, `_`, `~`, `=`, `` ` ``, `[` and `-`. That costs typing one of those seven over a selection, which `esc` first gives back. The list at a slash has what the app's has but Image from Address…. Image or File… is found by name, and says that it is done in the app. Link to Note… opens a box with the notes in it. What either writes is one step for undo, as a card is.
+  - The file's name does not follow a changed title, as with any other editor. There is no completion of links while `[[` is typed, spelling or images.
 - It watches the folder, so a change made in the app or by a sync client appears by itself.
 
 **AI access.** The command acts as the user, as `cat` and a text editor do, and so the access level and the private folders of section 3.10 do not apply to it. An assistant that can run commands on the Mac could use it, as it could already read the files. Settings → AI access and the guide say so. The limits hold for what they were made for: an assistant that reaches the notes through `russmd-mcp`.
@@ -1536,8 +1539,8 @@ Decision 87, built 27 December 2026. A `/` at the start of an empty line brings 
 - System titles in lists, search and Trash. The first three heading levels in Inline and Read use the system face.
 - A proportional font for prose (the system font by default) and a monospaced font for code. Font, size and line width are settings, built in milestone 8 (section 3.12); their defaults are the design's values.
 - The reading column starts at 640 points. The saved width and full-width mode are independent of Source.
-- Use motion for changes of state. The one thing that moves by itself is the ground of the Explore page (decision 81). Respect Reduce Motion.
-- No toolbar of formatting buttons. Formatting is by typing markdown or by shortcut.
+- Use motion for changes of state. Two things move by themselves: the ground of the Explore page (decision 81) and the lines behind an empty sheet (decision 84). Respect Reduce Motion.
+- No standing toolbar of formatting buttons. Formatting is by typing markdown, by shortcut, or on the bar that comes up over what is selected (decision 86).
 - Native conventions: standard menus, standard shortcuts, full-screen and split-view behaviour, a proper app icon.
 
 Performance targets, on this Mac, with 5,000 notes in the folder:
@@ -1762,7 +1765,10 @@ russ-md/
 │   │   ├── render         a note drawn as lines of styled text
 │   │   ├── tui            the terminal version: its loop and the thread that reads and writes
 │   │   │   ├── app        its state, and what each key does
-│   │   │   ├── draw       its pages
+│   │   │   ├── draw       its pages; `over` draws the bar and the list over a note's text
+│   │   │   ├── editor     writing in a note; `over` has the formats and the list at a slash
+│   │   │   ├── backdrop   the website's lines where nothing is chosen
+│   │   │   ├── pictures   images and diagrams, in Ghostty and kitty
 │   │   │   └── input      a line being typed
 │   │   └── tests/commands the built program run as a script runs it
 │   └── app/               GPUI

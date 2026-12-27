@@ -128,6 +128,31 @@ impl Notes {
         self.as_the_user(|| daily::capture_to_inbox_titled(&self.root, title, text))
     }
 
+    /// Makes a note in `folder`, from the template that its notes begin from if it has been
+    /// given one, as the app does.
+    pub fn add_note_in(
+        &self,
+        folder: &Path,
+        title: &str,
+        text: &str,
+    ) -> Result<Option<PathBuf>, String> {
+        let begins = self
+            .folders()
+            .get(&self.root, folder)
+            .and_then(|said| said.template.clone())
+            .filter(|template| {
+                template::is_template(self.settings.templates_folder(), template)
+                    && vault::resolve(&self.root, template).is_ok_and(|file| file.is_file())
+            });
+        let when = self.clock.now();
+        self.as_the_user(|| match &begins {
+            Some(template) => {
+                template::create_titled(&self.root, template, folder, (title, text), when).map(Some)
+            }
+            None => daily::capture_in(&self.root, folder, title, text),
+        })
+    }
+
     /// Ticks or clears an item as it was listed. An error if the note has changed so that
     /// the item is no longer there.
     pub fn tick(&self, rel: &Path, item: &Item, done: bool) -> Result<(), String> {
@@ -171,6 +196,26 @@ impl Notes {
         let when = self.clock.now();
         self.as_the_user(|| template::create(&self.root, template, folder, when))
             .map(|(rel, _)| rel)
+    }
+
+    /// The same from one of the ready-made ones, by its name.
+    pub fn note_from_starter(&self, name: &str, folder: &Path) -> Result<PathBuf, String> {
+        let when = self.clock.now();
+        self.as_the_user(|| template::create_from_starter(&self.root, name, folder, when))?
+            .map(|(rel, _)| rel)
+            .ok_or_else(|| format!("there is no template called {name}"))
+    }
+
+    /// Makes a template with this name, to be written.
+    pub fn add_template(&self, name: &str) -> Result<PathBuf, String> {
+        let folder = Path::new(self.settings.templates_folder());
+        self.as_the_user(|| template::create_template_called(&self.root, folder, name))
+    }
+
+    /// Makes a template of a note, which is not changed.
+    pub fn template_of(&self, note: &Path) -> Result<PathBuf, String> {
+        let folder = self.settings.templates_folder();
+        self.as_the_user(|| template::create_from_note(&self.root, folder, note))
     }
 
     /// Saves the web page whose address is in `typed`, with the rest of the words as the

@@ -91,11 +91,11 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
 | `tab` and `⇧tab` | In a note, go to the next link or box, or the one before. After the last, and in the other columns, go to the next column |
 | `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
-| `a`, `t`, `n` | Add an entry, a todo or a note in the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
-| `N` | Make a note [from a template](writing-notes.md#templates), in the folder you are in or the Inbox |
+| `a`, `t`, `n` | Add an entry, a todo or a note. The note goes in the folder you are in, or the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
+| `N` | Make a note [from a template](writing-notes.md#templates), yours or a ready-made one, in the folder you are in or the Inbox. **New Template** and **Save as Template**, for the note you are on, are at the foot of the box |
 | `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like |
 | `↩` | Go to the note. In the note, follow the link you have gone to |
-| `esc` | Go back: to the note you followed a link from, then to the list |
+| `esc` | Go back: to the note you followed a link from, then to the list. In the list, choose nothing: the note goes, and any key that moves brings it back |
 | `space` | Tick a todo, in the list or in a note. Otherwise read on in the note, or open a folder in the sidebar |
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
 | `L` | List the notes that link to this one. `esc` goes back |
@@ -129,6 +129,16 @@ Press `e` to write in the note you are reading. Its markdown is shown as it is t
 | `⌃C`, `⌃X`, `⌃V` | Copy, cut and paste. What you copy is on the clipboard too, if your terminal allows it, and `⌘V` pastes from it |
 | `tab`, `⇧tab` | Move an item of a list in or out |
 | `⌥←`, `⌥→` | Go back or on by a word, if your terminal sends `⌥` |
+
+**To format some text,** select it. A bar comes up over it, and the key for each format is the mark it writes. Press it again to take the format off. A click on the bar does the same, and `esc` puts the bar away.
+
+| Keys | What it does |
+|------|--------------|
+| `*`, `_`, `~` | Bold, italic, strikethrough |
+| `=`, `` ` `` | Highlight, code |
+| `[`, `-` | Make it a link, or its lines a task |
+
+**To put something in the note,** type `/` on an empty line. A list comes up with headings, lists, a table, callouts, diagrams, today's date and more. Type a few letters to narrow it, and press `↩`. **Link to Note…** lets you find the note. An image or a file is added in the app. `esc` puts the list away and leaves the slash.
 
 Paste the address of a web page or a video on a line of its own and it becomes a [card](writing-notes.md#links-as-cards) a moment later, as it does in the app. `⌃Z` brings the address back. Move onto a card to see and change its markdown. An address that is already in a note stays as it is: cut it and paste it again to make it a card.
 

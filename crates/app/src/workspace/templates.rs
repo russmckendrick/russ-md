@@ -100,7 +100,7 @@ fn sections(templates: &[Template], typed: &str) -> Vec<Section> {
     let typed = typed.trim();
     let mut yours = vec![Choice::Empty];
     yours.extend(templates.iter().cloned().map(Choice::Yours));
-    let ready = ready(templates).map(Choice::Ready).collect();
+    let ready = template::ready(templates).map(Choice::Ready).collect();
     [("Your templates", yours), ("Ready-made", ready)]
         .into_iter()
         .map(|(heading, choices)| Section {
@@ -117,14 +117,6 @@ fn sections(templates: &[Template], typed: &str) -> Vec<Section> {
         })
         .filter(|section| !section.choices.is_empty())
         .collect()
-}
-
-/// The ready-made ones that the user has none of the same name as.
-fn ready(templates: &[Template]) -> impl Iterator<Item = &'static str> + '_ {
-    template::STARTERS
-        .iter()
-        .map(|(name, _)| *name)
-        .filter(|name| !templates.iter().any(|had| had.name == *name))
 }
 
 /// The card `down` rows and `across` cards from the one at `at`. The rows of a section
@@ -945,7 +937,7 @@ impl Workspace {
             .filter(|template| Some(&template.rel) != daily.as_ref())
             .cloned()
             .map(Choice::Yours)
-            .chain(ready(&templates).map(Choice::Ready))
+            .chain(template::ready(&templates).map(Choice::Ready))
             .take(OFFERED)
             .collect();
         let cards = offered.iter().enumerate().map(|(nth, choice)| {

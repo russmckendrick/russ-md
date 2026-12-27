@@ -1,12 +1,14 @@
 //! Writing in a note, in its own column. The editor has the keyboard until it is closed, so
 //! that nothing typed in a note is taken for a key of the page.
 
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 use russmd_core::clip::{Clip, Link};
+use russmd_core::template;
 
 use super::{App, Ask, Column, Place};
 use crate::notes::shown;
@@ -87,7 +89,9 @@ impl App {
             );
             return;
         }
+        let template = template::is_template(&self.templates, &rel);
         let mut editor = Editor::new(rel, contents, opening.line);
+        (editor.clock, editor.template) = (self.clock, template);
         // A day is written on from where it ends.
         if self.place == Place::Today && opening.line.is_none() {
             editor.go_to_end();
@@ -148,8 +152,19 @@ impl App {
             return;
         };
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
-        match editor.key(key, Instant::now()) {
+        let wish = editor.key(key, Instant::now());
+        self.grant(wish, control);
+    }
+
+    /// Does what a key or a press in the editor asks for. `control` is whether `⌃` was down.
+    fn grant(&mut self, wish: Option<Wish>, control: bool) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        match wish {
             None => {}
+            Some(Wish::Say(text)) => self.say(text.to_owned(), false),
+            Some(Wish::ChooseNote) => self.offer_notes(),
             Some(Wish::Save) => editor.save_now(),
             // There has to be a way out of a note that cannot be saved. The foot says it.
             Some(Wish::Close) if control && editor.is_stuck() => {
@@ -173,8 +188,13 @@ impl App {
         };
         let at = Position::new(event.column, event.row);
         match event.kind {
-            MouseEventKind::Down(_) => editor.point(at, false),
+            MouseEventKind::Down(_) => match editor.press(at, Instant::now()) {
+                ControlFlow::Break(wish) => self.grant(wish, false),
+                ControlFlow::Continue(()) => editor.point(at, false),
+            },
             MouseEventKind::Drag(_) => editor.point(at, true),
+            MouseEventKind::ScrollUp if editor.turn_offers(at, -1) => {}
+            MouseEventKind::ScrollDown if editor.turn_offers(at, 1) => {}
             MouseEventKind::ScrollUp => editor.scroll(-super::mouse::TURN),
             MouseEventKind::ScrollDown => editor.scroll(super::mouse::TURN),
             _ => {}

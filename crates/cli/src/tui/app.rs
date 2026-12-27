@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use russmd_core::clip::Link;
-use russmd_core::dates::{Date, LocalTime};
+use russmd_core::dates::{Clock, Date, LocalTime};
 use russmd_core::embed::{self, Embeds};
 use russmd_core::file_text::{Kind, Texts};
 use russmd_core::folders::Folders;
@@ -36,6 +36,7 @@ pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
 pub use self::writing::Card;
 use self::writing::Opening;
+use super::backdrop::Backdrop;
 use super::editor::{Editor, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
@@ -95,27 +96,21 @@ pub enum Column {
 pub enum To {
     Entry,
     Todo,
-    Inbox,
+    /// A note, in the folder that is on show.
+    Note,
+    /// A template, by its name.
+    Template,
     /// The address of a web page, to be saved.
     Link,
 }
 
 impl To {
-    pub fn label(self) -> &'static str {
-        match self {
-            To::Entry => "Add to today",
-            To::Todo => "Todo for today",
-            To::Inbox => "New note in the Inbox",
-            To::Link => "Save a page in Links",
-        }
-    }
-
     fn next(self) -> To {
         match self {
             To::Entry => To::Todo,
-            To::Todo => To::Inbox,
-            To::Inbox => To::Link,
-            To::Link => To::Entry,
+            To::Todo => To::Note,
+            To::Note => To::Link,
+            To::Link | To::Template => To::Entry,
         }
     }
 }
@@ -142,6 +137,18 @@ pub enum Ask {
         template: PathBuf,
         folder: PathBuf,
     },
+    /// The same from one of the ready-made ones, by its name.
+    FromStarter {
+        name: &'static str,
+        folder: PathBuf,
+    },
+    /// Make a note in this folder, whose title is the first line of the text, and go to it.
+    AddNote {
+        folder: PathBuf,
+        text: String,
+    },
+    /// Make a template of the note, and go to that.
+    SaveAsTemplate(PathBuf),
     /// Read the note, to be written in here. Today's is made if it has to be.
     Write(PathBuf),
     /// Write it as it is now.
@@ -173,6 +180,11 @@ pub enum Told {
     Did(Option<String>),
     /// A note was made, to be gone to once the folder has been read.
     Made(PathBuf),
+    /// The same with something in it, and the addresses there that can be cards.
+    MadeWith {
+        rel: PathBuf,
+        links: Vec<Link>,
+    },
     /// A note was read, to be written in.
     Opened {
         rel: PathBuf,
@@ -399,6 +411,13 @@ pub struct App {
     pub pictures: Option<Pictures>,
     pub show_pictures: bool,
 
+    /// For a day or a time that is put in a note.
+    pub clock: Clock,
+    /// Nothing in the list is chosen, which `esc` in it does.
+    pub unchosen: bool,
+    /// What is where the note would be then.
+    pub backdrop: Backdrop,
+
     pub rows: Vec<Row>,
     pub row: usize,
     pub rows_top: usize,
@@ -485,6 +504,9 @@ impl App {
             kept: None,
             pictures: None,
             show_pictures: true,
+            clock: Clock::default(),
+            unchosen: false,
+            backdrop: Backdrop::new(),
             rows: Vec::new(),
             row: 0,
             rows_top: 0,
@@ -577,6 +599,9 @@ impl App {
 
     /// The note the third column is to show, what led to it and where in it to begin.
     fn wanted(&self) -> Option<Shown> {
+        if self.unchosen {
+            return None;
+        }
         let shown = |rel: &Path, by: String, from| Shown {
             rel: rel.to_path_buf(),
             by,
@@ -756,6 +781,7 @@ impl App {
     /// Goes to a place. The keyboard goes with `column`.
     fn go(&mut self, place: Place, column: Column) {
         self.column = column;
+        self.unchosen = false;
         self.home();
         self.befores.clear();
         if place == self.place && place != Place::Today && self.query.is_empty() {
@@ -937,10 +963,10 @@ impl App {
             }
             Told::Did(Some(text)) => self.say(text, false),
             Told::Did(None) => {}
-            Told::Made(rel) => {
-                let made = crate::notes::shown(&rel);
-                self.say(format!("Made {made}. Press e to write in it"), false);
-                self.made = Some(rel);
+            Told::Made(rel) => self.was_made(rel),
+            Told::MadeWith { rel, links } => {
+                self.was_made(rel.clone());
+                self.preview(rel, links);
             }
             Told::Saved { rel, .. } => {
                 let saved = crate::notes::shown(&rel);
@@ -965,6 +991,12 @@ impl App {
                 self.say(text, true);
             }
         }
+    }
+
+    fn was_made(&mut self, rel: PathBuf) {
+        let made = crate::notes::shown(&rel);
+        self.say(format!("Made {made}. Press e to write in it"), false);
+        self.made = Some(rel);
     }
 
     pub fn say(&mut self, text: String, trouble: bool) {
@@ -1316,7 +1348,7 @@ impl App {
     // ----- Keys ------------------------------------------------------------------------------
 
     pub fn paste(&mut self, text: &str) {
-        if self.writing_paste(text) {
+        if self.picker.is_none() && self.writing_paste(text) {
             return;
         }
         if self.picker.is_some() {
@@ -1340,6 +1372,7 @@ impl App {
 
     fn searched_anew(&mut self) {
         // The best match is the first, so the choice goes back to the top.
+        self.unchosen = false;
         self.hits.clear();
         self.hits_top = 0;
         self.search();
@@ -1353,7 +1386,8 @@ impl App {
     }
 
     fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
-        if self.writing_key(key) {
+        // A box that is up over a note that is written in is for that, and has the keys.
+        if self.picker.is_none() && self.writing_key(key) {
             return None;
         }
         (self.side_loose, self.list_loose) = (false, false);
@@ -1426,7 +1460,14 @@ impl App {
             }
             KeyCode::Char('a') => self.typing = Some((To::Entry, Input::default())),
             KeyCode::Char('t') => self.typing = Some((To::Todo, Input::default())),
-            KeyCode::Char('n') => self.typing = Some((To::Inbox, Input::default())),
+            KeyCode::Char('n') => {
+                let to = if self.is_in_templates() {
+                    To::Template
+                } else {
+                    To::Note
+                };
+                self.typing = Some((to, Input::default()));
+            }
             KeyCode::Char('u') => self.typing = Some((To::Link, Input::default())),
             KeyCode::Char('N') => self.offer_templates(),
             KeyCode::Char('d') => self.offer_days(),
@@ -1477,8 +1518,12 @@ impl App {
             }
             (Column::Sidebar, Char(' ')) => self.toggle_branch(),
             (Column::Sidebar, Left | Char('h')) => self.close_branch(),
-            (Column::Sidebar, Right | Char('l') | Enter | Esc) => self.column = Column::List,
+            (Column::Sidebar, Right | Char('l') | Enter) => self.column = Column::List,
 
+            // With nothing chosen, the first of these chooses what was.
+            (Column::List, Char(' ' | 'x' | 'l') | Right | Enter) if self.unchosen => {
+                self.unchosen = false;
+            }
             (Column::List, Char(' ' | 'x')) if self.place == Place::Todo => {
                 return self.tick_chosen();
             }
@@ -1502,6 +1547,7 @@ impl App {
             (Column::List, Esc) if matches!(self.place, Place::LinksTo(_)) => {
                 self.leave_links_here();
             }
+            (Column::List, Esc) => self.choose_nothing(),
             (Column::List, Left | Char('h')) => self.column = Column::Sidebar,
 
             (Column::Note, Esc | Backspace) => {
@@ -1522,6 +1568,13 @@ impl App {
             _ => {}
         }
         None
+    }
+
+    /// Lets go of what is chosen in the list. The note goes from the third column, and what
+    /// was chosen is where the next key begins.
+    pub(super) fn choose_nothing(&mut self) {
+        self.unchosen = true;
+        self.home();
     }
 
     /// Goes to the next search kept in the app, and after the last to every note.
@@ -1564,6 +1617,17 @@ impl App {
         }
     }
 
+    /// What the line typed at the foot makes.
+    pub fn typing_label(&self, to: To) -> String {
+        match to {
+            To::Entry => "Add to today".to_owned(),
+            To::Todo => "Todo for today".to_owned(),
+            To::Note => self.new_note_label(),
+            To::Template => "New template".to_owned(),
+            To::Link => "Save a page in Links".to_owned(),
+        }
+    }
+
     fn typing_key(&mut self, key: KeyEvent) -> Option<Ask> {
         let (to, input) = self.typing.as_mut()?;
         match key.code {
@@ -1572,9 +1636,16 @@ impl App {
             KeyCode::Enter => {
                 let (to, input) = self.typing.take()?;
                 let text = input.text();
-                if !text.trim().is_empty() {
-                    return Some(Ask::Add(to, text));
+                if text.trim().is_empty() {
+                    return None;
                 }
+                return Some(match to {
+                    To::Note => Ask::AddNote {
+                        folder: self.folder_for_new(),
+                        text,
+                    },
+                    to => Ask::Add(to, text),
+                });
             }
             _ => {
                 input.key(key);
@@ -1654,6 +1725,7 @@ impl App {
         match self.column {
             Column::Sidebar => self.move_side(by),
             Column::Note => self.scroll_note(by),
+            Column::List if self.unchosen => self.unchosen = false,
             Column::List if self.place == Place::Todo => {
                 self.row = self
                     .row
@@ -1675,6 +1747,7 @@ impl App {
         if self.place != Place::Today {
             self.go(Place::Today, Column::Note);
         }
+        self.unchosen = false;
         self.hit = self
             .hit
             .saturating_add_signed(by)

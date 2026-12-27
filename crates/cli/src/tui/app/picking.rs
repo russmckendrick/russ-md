@@ -1,28 +1,85 @@
 //! The box that offers a few things to choose from: the days a todo can be due, and the
-//! templates a note can begin from. What is typed narrows them down.
+//! templates a note can begin from, with what can be done about templates. What is typed
+//! narrows them down.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::dates::Date;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::template::{self, Template};
 use russmd_core::todo::{Item, Plan};
-use russmd_core::{dates, due};
+use russmd_core::{dates, due, rank};
 
-use super::{App, Ask, Column, Input, Place, Row};
+use super::{App, Ask, Column, Input, Place, Row, To};
 use crate::notes::shown;
+
+/// The most notes that are offered for a link.
+const NOTES: usize = 50;
 
 /// What is being chosen.
 enum For {
-    Due { rel: PathBuf, item: Item },
-    Template { folder: PathBuf, all: Vec<Template> },
+    Due {
+        rel: PathBuf,
+        item: Item,
+    },
+    Template {
+        folder: PathBuf,
+        all: Vec<Begin>,
+    },
+    /// The note that a link goes to, written in the note at `from`.
+    Link {
+        from: PathBuf,
+        all: Vec<Named>,
+    },
 }
 
 #[derive(Clone)]
 enum Choice {
     Due(Option<Date>),
-    Template(PathBuf),
+    Begin(Begin),
+    Link(PathBuf),
+}
+
+/// A note, by the name of its file, with its title where that is another, or its folder.
+struct Named {
+    rel: PathBuf,
+    name: String,
+    about: String,
+}
+
+/// What a new note can begin from, and what there is to do about templates.
+#[derive(Clone)]
+enum Begin {
+    Empty,
+    Yours(Template),
+    /// One that is ready, by its name, and is not among the user's own.
+    Ready(&'static str),
+    NewTemplate,
+    /// Make a template of the note that is shown.
+    Save(PathBuf),
+}
+
+impl Begin {
+    /// The name, as the app has it, and what is said of it.
+    fn offer(&self) -> Offer {
+        let (name, about) = match self {
+            Begin::Empty => ("Empty note".to_owned(), String::new()),
+            Begin::Yours(template) => (template.name.clone(), String::new()),
+            Begin::Ready(name) => ((*name).to_owned(), "ready-made".to_owned()),
+            Begin::NewTemplate => ("New Template".to_owned(), String::new()),
+            Begin::Save(note) => {
+                let name = note.file_stem().unwrap_or_default().to_string_lossy();
+                ("Save as Template".to_owned(), name.into_owned())
+            }
+        };
+        Offer {
+            name,
+            about,
+            choice: Choice::Begin(self.clone()),
+        }
+    }
 }
 
 /// A row of the box: what it is, and something about it at the right.
@@ -63,7 +120,7 @@ impl Picker {
     pub fn hint(&self) -> &'static str {
         match self.what {
             For::Due { .. } => "friday, or 2027-01-31",
-            For::Template { .. } => "its name",
+            For::Template { .. } | For::Link { .. } => "its name",
         }
     }
 
@@ -71,6 +128,7 @@ impl Picker {
         match self.what {
             For::Due { .. } => "That is not a day",
             For::Template { .. } => "No template is called that",
+            For::Link { .. } => "No note is called that",
         }
     }
 
@@ -81,13 +139,26 @@ impl Picker {
             For::Due { item, .. } => days(&typed, item.due, today),
             For::Template { all, .. } => all
                 .iter()
-                .filter(|template| template.name.to_lowercase().contains(&typed))
-                .map(|template| Offer {
-                    name: template.name.clone(),
-                    about: String::new(),
-                    choice: Choice::Template(template.rel.clone()),
-                })
+                .map(Begin::offer)
+                .filter(|offer| offer.name.to_lowercase().contains(&typed))
                 .collect(),
+            For::Link { all, .. } => {
+                let named = all
+                    .iter()
+                    .flat_map(|note| [(note, note.name.as_str()), (note, note.about.as_str())]);
+                let mut offers: Vec<Offer> = Vec::new();
+                for (note, _) in rank::rank(&typed, named, 3 * NOTES) {
+                    let is_there = |offer: &Offer| matches!(&offer.choice, Choice::Link(rel) if *rel == note.rel);
+                    if offers.len() < NOTES && !offers.iter().any(is_there) {
+                        offers.push(Offer {
+                            name: note.name.clone(),
+                            about: note.about.clone(),
+                            choice: Choice::Link(note.rel.clone()),
+                        });
+                    }
+                }
+                offers
+            }
         };
         self.at = 0;
         self.top = 0;
@@ -136,7 +207,9 @@ impl App {
     pub(super) fn offer_days(&mut self) {
         let chosen = match (self.column, self.rows.get(self.row)) {
             (Column::Note, _) => self.chosen_box(),
-            (Column::List, Some(Row::Item { rel, item })) if self.place == Place::Todo => {
+            (Column::List, Some(Row::Item { rel, item }))
+                if self.place == Place::Todo && !self.unchosen =>
+            {
                 Some((rel.clone(), item.clone()))
             }
             _ => None,
@@ -151,29 +224,61 @@ impl App {
         self.picker = Some(Picker::new("Due".to_owned(), what, self.today));
     }
 
-    /// Offers the templates, for a note in the folder that is chosen or in the Inbox.
+    /// Whether the folder on show is that of the templates, or one in it.
+    pub(super) fn is_in_templates(&self) -> bool {
+        matches!(&self.place, Place::Folder(folder)
+            if template::is_template(&self.templates, folder))
+    }
+
+    /// The folder a new note goes in: the one on show, or where unsorted notes go.
+    pub(super) fn folder_for_new(&self) -> PathBuf {
+        match &self.place {
+            Place::Folder(folder) if !self.is_in_templates() => folder.clone(),
+            _ => Path::new(INBOX_FOLDER).to_path_buf(),
+        }
+    }
+
+    pub(super) fn new_note_label(&self) -> String {
+        let folder = self.folder_for_new();
+        if folder == Path::new(INBOX_FOLDER) {
+            "New note in the Inbox".to_owned()
+        } else {
+            format!("New note in {}", shown(&folder))
+        }
+    }
+
+    /// Offers what a note can begin from: nothing, the user's templates and those that are
+    /// ready, as the app's panel does. Under them is what else there is to do.
     pub(super) fn offer_templates(&mut self) {
         let Some(found) = &self.found else {
             return;
         };
-        let all = template::list(&found.library, &self.templates);
-        if all.is_empty() {
-            self.say(
-                "There are no templates yet. Settings → Templates in Russ.MD has some to add"
-                    .to_owned(),
-                false,
-            );
-            return;
-        }
-        let folder = match &self.place {
-            Place::Folder(folder) if !template::is_template(&self.templates, folder) => {
-                folder.clone()
-            }
-            _ => Path::new(INBOX_FOLDER).to_path_buf(),
-        };
-        let title = format!("New note in {} from", shown(&folder));
-        let what = For::Template { folder, all };
-        self.picker = Some(Picker::new(title, what, self.today));
+        let yours = template::list(&found.library, &self.templates);
+        let ready: Vec<_> = template::ready(&yours).map(Begin::Ready).collect();
+        let mut all = vec![Begin::Empty];
+        all.extend(yours.into_iter().map(Begin::Yours));
+        all.extend(ready);
+        all.push(Begin::NewTemplate);
+        let note = self.shown.as_ref().map(|shown| shown.rel.clone());
+        all.extend(
+            note.filter(|note| self.has(note) && !template::is_template(&self.templates, note))
+                .map(Begin::Save),
+        );
+        // An empty note is what `n` makes, so `↩` begins from the template of the folder or
+        // the first there is.
+        let folder = self.folder_for_new();
+        let own = self
+            .folders
+            .get(&self.root, &folder)
+            .and_then(|said| said.template.clone());
+        let at = all
+            .iter()
+            .position(|begin| matches!(begin, Begin::Yours(one) if Some(&one.rel) == own.as_ref()))
+            .unwrap_or(1);
+        let title = self.new_note_label();
+        let mut picker = Picker::new(title, For::Template { folder, all }, self.today);
+        picker.at = at;
+        self.picker = Some(picker);
     }
 
     pub(super) fn picker_key(&mut self, key: KeyEvent) -> Option<Ask> {
@@ -210,11 +315,58 @@ impl App {
         let picker = self.picker.take()?;
         match (picker.what, choice) {
             (For::Due { rel, item }, Choice::Due(due)) => self.plan(rel, item, Plan::Due(due)),
-            (For::Template { folder, .. }, Choice::Template(template)) => {
-                Some(Ask::FromTemplate { template, folder })
+            (For::Template { folder, .. }, Choice::Begin(begin)) => {
+                let to = match begin {
+                    Begin::Yours(Template { rel, .. }) => {
+                        return Some(Ask::FromTemplate {
+                            template: rel,
+                            folder,
+                        });
+                    }
+                    Begin::Ready(name) => return Some(Ask::FromStarter { name, folder }),
+                    Begin::Save(note) => return Some(Ask::SaveAsTemplate(note)),
+                    Begin::Empty => To::Note,
+                    Begin::NewTemplate => To::Template,
+                };
+                // What it is called is typed at the foot, as after `n`.
+                self.typing = Some((to, Input::default()));
+                None
+            }
+            (For::Link { from, .. }, Choice::Link(rel)) => {
+                let found = self.found.as_ref()?;
+                let target = found.index.names().target_for(&from, &rel, false, false);
+                if let Some(editor) = &mut self.editor {
+                    editor.put_link(&target, Instant::now());
+                }
+                None
             }
             _ => None,
         }
+    }
+
+    /// Offers the notes for a link in the one that is written in.
+    pub(super) fn offer_notes(&mut self) {
+        let (Some(found), Some(editor)) = (&self.found, &self.editor) else {
+            return;
+        };
+        let named = |(rel, title): (&Path, &str)| {
+            let name = rel.file_stem().unwrap_or_default().to_string_lossy();
+            let folder = rel.parent().unwrap_or(Path::new("")).to_string_lossy();
+            Named {
+                rel: rel.to_path_buf(),
+                about: if title.eq_ignore_ascii_case(&name) {
+                    folder.into_owned()
+                } else {
+                    title.to_owned()
+                },
+                name: name.into_owned(),
+            }
+        };
+        let what = For::Link {
+            from: editor.rel.clone(),
+            all: found.index.titles().map(named).collect(),
+        };
+        self.picker = Some(Picker::new("Link to Note".to_owned(), what, self.today));
     }
 
     fn plan(&mut self, rel: PathBuf, item: Item, plan: Plan) -> Option<Ask> {

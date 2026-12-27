@@ -52,7 +52,7 @@ impl App {
     }
 
     pub fn mouse(&mut self, event: MouseEvent) -> Option<Ask> {
-        if self.writing_mouse(&event) {
+        if self.picker.is_none() && self.writing_mouse(&event) {
             return None;
         }
         let at = Position::new(event.column, event.row);
@@ -96,6 +96,11 @@ impl App {
         self.searching = false;
         (self.side_loose, self.list_loose) = (false, false);
         match spot? {
+            // Under the last row there is nothing to choose, as in the app.
+            Spot::Column(Column::List) if self.is_under_the_list(at) => {
+                self.column = Column::List;
+                self.choose_nothing();
+            }
             Spot::Column(column) => self.column = column,
             Spot::Place(place) if place == self.place => self.column = Column::List,
             Spot::Place(place) => self.go(place, Column::Sidebar),
@@ -109,17 +114,20 @@ impl App {
             // a window too narrow for both.
             Spot::Hit(hit) => {
                 self.home();
-                let again = self.hit == hit && self.column == Column::List;
+                let again = self.hit == hit && self.column == Column::List && !self.unchosen;
+                self.unchosen = false;
                 self.hit = hit;
                 self.column = if again { Column::Note } else { Column::List };
             }
             Spot::Row(row) => {
                 self.home();
-                let again = self.row == row && self.column == Column::List;
+                let again = self.row == row && self.column == Column::List && !self.unchosen;
+                self.unchosen = false;
                 self.row = row;
                 self.column = if again { Column::Note } else { Column::List };
             }
             Spot::RowBox(row) => {
+                self.unchosen = false;
                 self.row = row;
                 self.column = Column::List;
                 return self.tick_chosen();
@@ -134,6 +142,12 @@ impl App {
             Spot::Over | Spot::Offer(_) => {}
         }
         None
+    }
+
+    fn is_under_the_list(&self, at: Position) -> bool {
+        self.spots.iter().all(|(area, spot)| {
+            !matches!(spot, Spot::Hit(_) | Spot::Row(_) | Spot::Search) || area.bottom() <= at.y
+        })
     }
 
     /// Scrolls what the pointer is over. In the sidebar and the list the choice stays where

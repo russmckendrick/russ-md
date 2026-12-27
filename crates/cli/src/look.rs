@@ -67,6 +67,8 @@ pub struct Look {
     pub chosen_note: Style,
     /// The day of a todo that has passed.
     pub overdue: Style,
+    /// A bar over the text of a note.
+    pub raised: Style,
     /// Beside and under a box over the page.
     pub shadow: Style,
     /// What a search found.
@@ -76,6 +78,7 @@ pub struct Look {
     pub trouble: Style,
     /// The theme itself, for drawing diagrams in.
     pub tokens: Option<ThemeTokens>,
+    depth: Depth,
     callouts: [Style; 5],
     /// Behind a callout, if it is on a card.
     washes: Option<[Style; 5]>,
@@ -204,6 +207,11 @@ impl Look {
             chosen_place: Style::new().bg(laid_on(tokens.panel, derived.selection)),
             chosen_note: Style::new().bg(laid_on(list, derived.selected_note)),
             overdue: ink(Accent::Ochre.colour(tokens.appearance)),
+            raised: Style::new().bg(if tokens.panel == tokens.bg {
+                laid(derived.field)
+            } else {
+                tones[1]
+            }),
             shadow: Style::new().bg(laid(derived.panel_shadow)),
             found: Style::new().bg(laid(tokens.accent.alpha(0.35))),
             caret: Style::new()
@@ -211,6 +219,7 @@ impl Look {
                 .bg(depth.colour(tokens.accent)),
             trouble: ink(Callout::Caution.accent().colour(tokens.appearance)),
             tokens: Some(tokens.clone()),
+            depth,
             callouts: Callout::ALL.map(|callout| ink(callout.accent().colour(tokens.appearance))),
             washes: Some(Callout::ALL.map(|callout| {
                 let colour = callout.accent().colour(tokens.appearance);
@@ -288,16 +297,27 @@ impl Look {
             chosen_place: plain.add_modifier(Modifier::REVERSED),
             chosen_note: plain.add_modifier(Modifier::REVERSED),
             overdue: plain.add_modifier(Modifier::BOLD),
+            raised: plain,
             shadow: plain,
             found: plain.add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
             caret: plain.add_modifier(Modifier::REVERSED),
             trouble: plain.add_modifier(Modifier::BOLD),
             tokens: None,
+            depth: Depth::None,
             callouts: [plain.add_modifier(Modifier::BOLD); 5],
             washes: None,
             accents: [plain; 7],
             rows: [plain; 6],
         }
+    }
+
+    /// A colour that can be seen through, for something drawn on the sheet.
+    pub fn faint(&self, colour: Rgba) -> Style {
+        let Some(tokens) = &self.tokens else {
+            return self.muted;
+        };
+        let mixed = colour.rgb.mix(tokens.bg, colour.alpha);
+        Style::new().fg(self.depth.colour(mixed))
     }
 
     /// What a command prints in: the terminal's colours, or none if the user wants none.

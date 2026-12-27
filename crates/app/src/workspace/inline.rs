@@ -57,6 +57,7 @@ use gpui_kit::{
 };
 use lsp_types::CompletionItem;
 use russmd_core::embed::{self, Embeds};
+use russmd_core::formatting;
 use russmd_core::inline::{self, Alignment};
 use russmd_core::markdown::{self, Scan};
 use russmd_core::passage;
@@ -3012,10 +3013,10 @@ impl Render for InlineEditor {
             && !self.dragging
             && !self.dismissed_bar
             && composing.is_none()
-            && format_bar::has_words(
+            && formatting::has_words(
                 &self.editor.read(cx).value(),
                 &selection,
-                &self.linked.scan(),
+                &self.linked.scan().literal_lines(),
             )
         {
             floats.push((

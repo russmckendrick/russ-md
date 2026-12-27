@@ -7,6 +7,7 @@ mod cards;
 mod drawing;
 mod dressing;
 mod files;
+mod over;
 mod reaching;
 mod writing;
 
@@ -49,7 +50,8 @@ impl Run {
         })
         .unwrap();
         let look = Look::theme(&ThemeTokens::pro_light(Accent::default()), Depth::Full);
-        let app = App::new(look, "Daily".to_owned(), notes.clock.today(), false);
+        let mut app = App::new(look, "Daily".to_owned(), notes.clock.today(), false);
+        app.clock = notes.clock;
         let mut run = Run {
             _dir: dir,
             notes,

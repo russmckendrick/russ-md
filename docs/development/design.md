@@ -959,9 +959,12 @@ Brought up to the Pro window on 26 December 2026, at the user's request: "apply 
 - **A link or a box** that is chosen in a note is on the selection tint, a box together with its words, with the same `▌` at the column's edge.
 - **Writing in a note** (decision 76) is in the same column, at the same width, on the sheet. The markdown is as it is typed: marks and front matter in `muted`, headings bold, and links, tags, code and highlights as in a note that is read. The caret is the accent block of a line being typed, and a selection has the neutral tint. Over it the name of the note stays, with "Saved", "Edited" or "Not saved" at the right, or "Asking the page…" while a card is on its way.
 - **A box over the page**, which is the list of keys and the box that offers days or templates, has a rounded hairline border and a shadow one cell to the right and below. The page behind it is dimmed by the scrim of section 5.2. The list of keys is in two columns where there is room.
-- **The box** that offers days or templates is 46 cells wide, in the middle of the page, with its name in bold on its border. What is typed is its first line, and the row that is chosen is as in a list.
+- **The box** that offers days, templates or notes is 46 cells wide, in the middle of the page, with its name in bold on its border. What is typed is its first line, and the row that is chosen is as in a list.
+- **With nothing chosen** (decision 84 of the plan) the third column has nine of the lines from russ.md in braille dots, from edge to edge under the hairline, in the set of colours its place has in the app. They are at 42% of their colour at the edges and 20% in the middle, and at 52% and 30% on a dark theme.
+- **The bar over what is selected** is one line on the sidebar's tone, over the selection's first line, or under its last at the top of the page. It has the app's faces, each after its key in `muted`: `* B  _ I  ~ S  = H  ` <>  [ Link  - Task`. Bold, italic, struck through and underlined are set so.
+- **The list at a slash** is a box 42 cells wide and eight rows at most, under the slash, or over it where there is more room. It has a box's border and shadow, and the page behind it is not dimmed, since the writing goes on. What each thing is written with is at the right in `muted`.
 - **The commands** print on whatever background the terminal has, so they use the terminal's own named colours and not the theme's.
-- Nothing moves.
+- Nothing moves but the lines where nothing is chosen, slowly, and not with Reduce Motion on.
 
 ### 7.25 Links
 

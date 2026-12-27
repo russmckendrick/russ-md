@@ -10,7 +10,7 @@ use gpui_kit::{
     ParentElement, Pixels, Point, Role, StatefulInteractiveElement as _, Styled, anchored, canvas,
     component::input::EditorState, deferred, div, point, px,
 };
-use russmd_core::markdown::Scan;
+use russmd_core::formatting;
 
 use super::{Mode, SheetState, Workspace, icon, inline};
 use crate::actions::{
@@ -32,28 +32,6 @@ pub(super) struct FormatBar {
     pressed: bool,
     /// What was selected when `esc` put the bar away. It comes back for another selection.
     dismissed: Option<Range<usize>>,
-}
-
-/// Whether there is something in `selection` to format: words, and not only code or front
-/// matter, which are left as they were written.
-pub(super) fn has_words(text: &str, selection: &Range<usize>, scan: &Scan) -> bool {
-    let Some(selected) = text.get(selection.clone()) else {
-        return false;
-    };
-    let words = selected.trim();
-    if words.is_empty() {
-        return false;
-    }
-    let literal = scan.literal_lines();
-    if literal.is_empty() {
-        return true;
-    }
-    let from = selection.start + (selected.len() - selected.trim_start().len());
-    let first = text[..from].matches('\n').count();
-    let last = first + words.matches('\n').count();
-    !literal
-        .iter()
-        .any(|lines| lines.start <= first && last < lines.end)
 }
 
 /// The bar. Each button is the action of the same name in the Format menu, done on the
@@ -260,7 +238,8 @@ impl Workspace {
         {
             return None;
         }
-        has_words(&editor.value(), &selection, &self.linked.scan()).then_some(selection)
+        let literal = self.linked.scan().literal_lines();
+        formatting::has_words(&editor.value(), &selection, &literal).then_some(selection)
     }
 
     /// The mouse button has gone down in the source editor, or come up.
@@ -286,34 +265,5 @@ impl Workspace {
         self.format_bar.dismissed = Some(selection);
         cx.notify();
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use russmd_core::markdown;
-
-    fn words(text: &str, selected: &str) -> bool {
-        let Some(start) = text.find(selected) else {
-            panic!("{selected:?} is not in the text");
-        };
-        has_words(
-            text,
-            &(start..start + selected.len()),
-            &markdown::scan(text),
-        )
-    }
-
-    #[test]
-    fn only_words_that_can_be_formatted_have_the_bar() {
-        let text = "---\ntitle: x\n---\n\nSome words.\n\n```\nlet code = 1;\n```\n\nMore.\n";
-        assert!(words(text, "words"));
-        assert!(words(text, "words.\n\n```\nlet"));
-        assert!(words(text, "More"));
-        assert!(!words(text, "title"));
-        assert!(!words(text, "code"));
-        assert!(!words(text, "\n\n"));
-        assert!(!words(text, " "));
     }
 }

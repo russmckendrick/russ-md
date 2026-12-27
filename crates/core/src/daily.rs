@@ -300,13 +300,17 @@ pub fn inbox_text(title: &str, typed: &str) -> Option<String> {
 /// is the name its heading asks for (section 3.5), and after its first line when not.
 /// `None` when there is neither a title nor any text.
 pub fn capture_to_inbox_titled(root: &Path, title: &str, typed: &str) -> Result<Option<PathBuf>> {
+    capture_in(root, Path::new(INBOX_FOLDER), title, typed)
+}
+
+/// The same in another folder.
+pub fn capture_in(root: &Path, folder: &Path, title: &str, typed: &str) -> Result<Option<PathBuf>> {
     let Some(contents) = inbox_text(title, typed) else {
         return Ok(None);
     };
     let stem = note::title(&contents)
         .and_then(|title| note::file_stem(&title))
         .unwrap_or_else(|| vault::UNTITLED.to_owned());
-    let folder = Path::new(INBOX_FOLDER);
     let dir = vault::resolve(root, folder)?;
     fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
     let mut number = 1u32;

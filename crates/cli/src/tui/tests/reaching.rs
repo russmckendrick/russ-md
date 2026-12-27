@@ -2,6 +2,8 @@
 
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
+use russmd_core::folders::Details;
+
 use super::*;
 
 const HOST: &str = "# Host\n\nSee [[Plan#Costs|the plan]], [the web](https://example.com/a) and [[Nowhere]].\n\n- [ ] Ring Sam due:2026-12-24\n- [ ] Water it\n";
@@ -308,7 +310,7 @@ fn a_note_is_made_from_a_template_in_the_folder_that_is_chosen() {
     }
     run.keys("N");
     let screen = run.screen();
-    assert!(screen.contains("New note in Work from"), "{screen}");
+    assert!(screen.contains("New note in Work "), "{screen}");
     assert!(screen.contains("Meeting") && screen.contains("Trip"));
     run.keys("mee");
     let ask = run.press(KeyCode::Enter);
@@ -319,11 +321,85 @@ fn a_note_is_made_from_a_template_in_the_folder_that_is_chosen() {
     assert!(run.screen().contains("Press e to write in it"));
     // From anywhere else it goes in the Inbox.
     run.keys("1N");
-    assert!(run.screen().contains("New note in Inbox from"));
+    assert!(run.screen().contains("New note in the Inbox"));
+}
 
+#[test]
+fn a_ready_made_template_is_there_without_being_added() {
     let mut run = Run::new(140, 30, &linked());
-    run.keys("N");
-    assert!(run.screen().contains("There are no templates yet"));
+    run.keys("3N");
+    let screen = run.screen();
+    for name in ["Empty note", "Meeting", "Book notes", "New Template"] {
+        assert!(screen.contains(name), "{name}: {screen}");
+    }
+    // The first that is more than an empty note is chosen.
+    let ask = run.press(KeyCode::Enter);
+    run.carry_out(ask);
+    let made = run.reading();
+    assert!(made.starts_with("Inbox"), "{made:?}");
+    assert!(!run.notes.root.join("Templates").exists());
+
+    // An empty note is given its title at the foot.
+    run.keys("Nempty");
+    assert_eq!(run.press(KeyCode::Enter), None);
+    assert!(run.screen().contains("New note in the Inbox"));
+    run.keys("Budget");
+    let ask = run.press(KeyCode::Enter);
+    run.carry_out(ask);
+    assert_eq!(run.read("Inbox/Budget.md"), "# Budget\n");
+    assert_eq!(run.reading(), Path::new("Inbox/Budget.md"));
+}
+
+#[test]
+fn templates_are_made_from_the_box() {
+    let mut run = Run::new(140, 30, &linked());
+    run.keys("/costs");
+    run.press(KeyCode::Enter);
+    assert_eq!(run.reading(), Path::new("Work/Plan.md"));
+    run.keys("Nsave as");
+    assert!(run.screen().contains("Plan"));
+    let ask = run.press(KeyCode::Enter);
+    assert_eq!(ask, Some(Ask::SaveAsTemplate("Work/Plan.md".into())));
+    run.carry_out(ask);
+    assert!(run.read("Templates/Plan.md").starts_with("# {{title}}"));
+
+    run.keys("Nnew temp");
+    assert_eq!(run.press(KeyCode::Enter), None);
+    assert!(run.screen().contains("New template"));
+    run.keys("Trip");
+    let ask = run.press(KeyCode::Enter);
+    run.carry_out(ask);
+    assert_eq!(run.read("Templates/Trip.md"), "# {{title}}\n\n");
+}
+
+#[test]
+fn a_note_begins_as_its_folder_says() {
+    let mut files = linked();
+    files.push((
+        "Templates/Job.md",
+        "# {{title}}\n\nBegun {{date}}\n\n## Next\n",
+    ));
+    let mut run = Run::new(140, 30, &files);
+    let folder = Path::new("Work");
+    let details = Details::default().begun_from(Some("Templates/Job.md".into()));
+    let mut folders = Folders::default();
+    folders.set(&run.notes.root, folder, details);
+    folders.save(&run.notes.data_dir).unwrap();
+    run.app.folders = run.notes.folders();
+    run.app.root.clone_from(&run.notes.root);
+    run.keys("hh");
+    while run.app.place != Place::Folder("Work".into()) {
+        run.keys("j");
+    }
+    run.keys("n");
+    assert!(run.screen().contains("New note in Work"));
+    run.keys("Paint the shed");
+    let ask = run.press(KeyCode::Enter);
+    run.carry_out(ask);
+    assert_eq!(
+        run.read("Work/Paint the shed.md"),
+        "# Paint the shed\n\nBegun 2026-12-24\n\n## Next\n"
+    );
 }
 
 #[test]
@@ -463,4 +539,61 @@ fn everything_is_drawn_at_any_size_with_a_box_over_it() {
         }
         run.screen();
     }
+}
+
+#[test]
+fn escape_in_the_list_lets_go_of_the_note() {
+    let mut run = Run::new(120, 24, &sample());
+    run.keys("3");
+    let shown = run.app.shown.as_ref().map(|shown| shown.rel.clone());
+    assert!(shown.is_some());
+    assert_eq!(run.press(KeyCode::Esc), None);
+    assert!(run.app.shown.is_none());
+    let screen = run.screen();
+    let braille = |character: char| ('\u{2801}'..='\u{28ff}').contains(&character);
+    assert!(screen.contains(braille), "{screen}");
+    // Nothing acts on what is not chosen.
+    assert_eq!(run.press(KeyCode::Char('e')), None);
+    assert_eq!(run.press(KeyCode::Char('o')), None);
+    // The next key chooses what was, and the lines go.
+    assert_eq!(run.press(KeyCode::Down), None);
+    assert_eq!(run.app.shown.as_ref().map(|shown| shown.rel.clone()), shown);
+    assert!(!run.screen().contains(braille));
+}
+
+#[test]
+fn a_todo_that_is_not_chosen_is_not_ticked() {
+    let mut run = Run::new(120, 24, &sample());
+    run.keys("2");
+    assert_eq!(run.press(KeyCode::Esc), None);
+    assert_eq!(run.press(KeyCode::Char('d')), None);
+    assert!(run.app.picker.is_none());
+    assert_eq!(run.press(KeyCode::Char(' ')), None);
+    assert!(matches!(
+        run.press(KeyCode::Char(' ')),
+        Some(Ask::Tick { .. })
+    ));
+}
+
+#[test]
+fn the_lines_move_only_while_someone_may_be_looking() {
+    let mut run = Run::new(120, 24, &sample());
+    let start = Instant::now();
+    let later = |seconds| start + Duration::from_millis(seconds);
+    run.screen();
+    assert!(!run.app.backdrop.moves(later(1000)), "a note is shown");
+    run.keys("3");
+    run.press(KeyCode::Esc);
+    let first = run.screen();
+    run.app.backdrop.touched = start;
+    assert!(!run.app.backdrop.moves(later(1000)));
+    assert!(run.app.backdrop.moves(later(1400)));
+    for step in 0..40 {
+        run.app.backdrop.moves(later(2000 + 400 * step));
+    }
+    assert_ne!(run.screen(), first);
+    run.app.backdrop.away = true;
+    assert!(!run.app.backdrop.moves(later(60_000)));
+    run.app.backdrop.away = false;
+    assert!(!run.app.backdrop.moves(later(600_000)), "no key for long");
 }

@@ -26,7 +26,7 @@ use jiff::civil::Date;
 use crate::dates::{self, LocalTime};
 use crate::library::{self, Library};
 use crate::text::Format;
-use crate::{Error, Result, due, links, note, passage, text, todo, vault};
+use crate::{Error, Result, daily, due, links, note, passage, text, todo, vault};
 
 /// The folder templates are in unless Settings names another.
 pub const TEMPLATES_FOLDER: &str = "Templates";
@@ -247,6 +247,45 @@ pub fn create_from_starter(
         .transpose()
 }
 
+/// The names of the [`STARTERS`] that are not among `templates` already.
+pub fn ready(templates: &[Template]) -> impl Iterator<Item = &'static str> + '_ {
+    STARTERS
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !templates.iter().any(|had| had.name == *name))
+}
+
+/// Makes a note in `folder` as [`create`] does, where the title is known and something may
+/// have been written under it already. The title goes where the template has a place for it.
+/// In one that has a title of its own, what was typed goes at the end instead, so that
+/// nothing typed is lost.
+pub fn create_titled(
+    root: &Path,
+    template: &Path,
+    folder: &Path,
+    (title, typed): (&str, &str),
+    when: LocalTime,
+) -> Result<PathBuf> {
+    let (written, format) = text::decode(&library::read_note(&vault::resolve(root, template)?)?);
+    let written = links::carried(&written, template, &folder.join("note.md"));
+    let mut filled = note_text(&written, when);
+    let title = daily::typed_title(title).unwrap_or_default();
+    let mut under = typed.trim().to_owned();
+    match filled.caret {
+        Some(caret) => filled.text.insert_str(caret, &title),
+        None if under.is_empty() => under = title,
+        None => under = format!("{title}\n\n{under}"),
+    }
+    let under = under.trim();
+    if !under.is_empty() {
+        let written = filled.text.trim_end().len();
+        filled.text.truncate(written);
+        filled.text.push_str(&format!("\n\n{under}\n"));
+    }
+    let stem = stem_of(&filled.text);
+    make(root, folder, &stem, &text::encode(&filled.text, format))
+}
+
 /// The text of one of the [`STARTERS`].
 pub fn starter(name: &str) -> Option<&'static str> {
     let found = STARTERS.iter().find(|(starter, _)| *starter == name)?;
@@ -262,16 +301,27 @@ fn begin(
 ) -> Result<(PathBuf, usize)> {
     let filled = note_text(written, when);
     let caret = filled.caret.unwrap_or(filled.text.len());
-    let stem = note::title(&filled.text)
-        .and_then(|title| note::file_stem(&title))
-        .unwrap_or_else(|| vault::UNTITLED.to_owned());
+    let stem = stem_of(&filled.text);
     let rel = make(root, folder, &stem, &text::encode(&filled.text, format))?;
     Ok((rel, caret))
 }
 
+/// What the file of a note with this text is called, for its title.
+fn stem_of(text: &str) -> String {
+    note::title(text)
+        .and_then(|title| note::file_stem(&title))
+        .unwrap_or_else(|| vault::UNTITLED.to_owned())
+}
+
 /// Makes a new template to be written, and returns its path inside the notes folder.
 pub fn create_template(root: &Path, folder: &Path) -> Result<PathBuf> {
-    make(root, folder, NEW_TEMPLATE, "# {{title}}\n\n")
+    create_template_called(root, folder, NEW_TEMPLATE)
+}
+
+/// The same with a name for it, as far as a file can have that name.
+pub fn create_template_called(root: &Path, folder: &Path, name: &str) -> Result<PathBuf> {
+    let stem = note::file_stem(name).unwrap_or_else(|| NEW_TEMPLATE.to_owned());
+    make(root, folder, &stem, "# {{title}}\n\n")
 }
 
 /// Writes one of the [`STARTERS`] into the templates folder, and returns its path inside the

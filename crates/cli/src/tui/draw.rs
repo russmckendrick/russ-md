@@ -1,6 +1,8 @@
 //! Draws the state (the design document, section 7.24). It changes only how far things
 //! are scrolled, which can be settled only when the size of the page is known.
 
+mod over;
+
 use ratatui::Frame;
 use ratatui::layout::{Offset, Rect};
 use ratatui::style::Style;
@@ -38,6 +40,7 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             ("← →, h l", "Another column"),
             ("tab, ⇧ tab", "The same, by way of a note’s links"),
             ("↑ ↓, j k", "Move"),
+            ("esc", "Back to the list, then choose nothing"),
             ("g G, pg up, pg dn", "First, last, a page"),
             ("1 2 3 4", "Today, Todo, All notes, Links"),
             ("/", "Search"),
@@ -54,8 +57,8 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
         &[
             ("a", "An entry in today’s note"),
             ("t", "A todo for today"),
-            ("n", "A note in the Inbox"),
-            ("N", "A note from a template"),
+            ("n", "A note in this folder, or the Inbox"),
+            ("N", "A note from a template, or a template"),
             ("u", "A web page, saved in Links"),
             ("tab", "While typing, change which"),
         ],
@@ -68,6 +71,9 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             ("⌃Z ⌃Y", "Undo, redo"),
             ("⌃C ⌃X ⌃V", "Copy, cut, paste"),
             ("tab, ⇧ tab", "Move an item of a list in or out"),
+            ("/", "On an empty line, what can go there"),
+            ("* _ ~ = `", "Format what is selected"),
+            ("[ -", "Make it a link, or a task"),
         ],
     ),
     ("Sidebar", &[("space", "Open or close a folder or a tag")]),
@@ -158,6 +164,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let area = frame.area();
     frame.buffer_mut().set_style(area, app.look.text);
     app.spots.clear();
+    app.backdrop.begin();
     if area.height < 6 || area.width < 24 {
         frame.render_widget(Paragraph::new("Make this wider"), area);
         return;
@@ -346,7 +353,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
     };
     let look = &app.look;
     if let Some((to, input)) = &app.typing {
-        let label = format!("{}  ", to.label());
+        let label = format!("{}  ", cut_to(&app.typing_label(*to), 40));
         let hint = "   ↩ save  tab change  esc close";
         let width = usize::from(line.width);
         // The keys are said while there is room to type beside them.
@@ -413,10 +420,40 @@ fn hints(keys: &[(&'static str, &'static str)], look: &Look) -> Line<'static> {
 /// The keys that do something where the keyboard is, and those that do wherever it is, which
 /// are at the right.
 fn keys_of(app: &App) -> (Keys, Keys) {
+    if app.picker.is_some() {
+        return (&[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")], &[]);
+    }
     if let Some(editor) = &app.editor {
         return if editor.is_stuck() {
             (
                 &[("esc", "try to save again"), ("⌃C", "close without saving")],
+                &[],
+            )
+        } else if editor.over.offered.is_some() {
+            (&[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")], &[])
+        } else if editor.is_formatting() {
+            (
+                &[
+                    ("esc", "close the bar"),
+                    ("*", "bold"),
+                    ("_", "italic"),
+                    ("~", "strike"),
+                    ("=", "highlight"),
+                    ("`", "code"),
+                    ("[", "link"),
+                    ("-", "task"),
+                ],
+                &[],
+            )
+        } else if editor.is_on_empty_line() {
+            (
+                &[
+                    ("esc", "save and close"),
+                    ("/", "what can go here"),
+                    ("⌃S", "save"),
+                    ("⌃Z", "undo"),
+                    ("⌃Y", "redo"),
+                ],
                 &[],
             )
         } else {
@@ -438,9 +475,6 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             &[],
         );
     }
-    if app.picker.is_some() {
-        return (&[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")], &[]);
-    }
     let on = match app.column {
         Column::Note => app.chosen_mark().map(|mark| &mark.goes),
         Column::Sidebar | Column::List => None,
@@ -457,6 +491,12 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             ("tab", "next"),
             ("L", "links here"),
             ("esc", "back"),
+        ],
+        (Column::List, _) if app.unchosen => &[
+            ("↑ ↓", "choose"),
+            ("/", "search"),
+            ("n", "new"),
+            ("N", "from a template"),
         ],
         (Column::Sidebar, _) => &[
             ("→", "list"),
@@ -842,6 +882,7 @@ fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let pictures = hung.as_mut().map(|hung| hung as &mut dyn Gallery);
     let (lines, top) = editor.draw(frame, text, look, pictures);
     thumb(frame, page, top, lines, look);
+    over::over_text(editor, frame, text, look);
     about.end = match editor.state() {
         _ if app.asking > 0 => "Asking the page…",
         State::Saved => "Saved",
@@ -864,6 +905,13 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         return;
     }
     let Some(shown) = &app.shown else {
+        // From edge to edge, under the line that is over every column.
+        let sheet = Rect {
+            y: column.y + 2,
+            height: column.height.saturating_sub(2),
+            ..column
+        };
+        app.backdrop.draw(frame, sheet, &app.place, look);
         return;
     };
     let (rel, from, mut scroll) = (shown.rel.clone(), shown.from, shown.scroll);
@@ -1068,7 +1116,7 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
                 nth
             }
         };
-        if item_at == app.row {
+        if item_at == app.row && !app.unchosen {
             let keyboard = app.column == Column::List;
             choose(frame, place, keyboard, look.chosen_note, look);
         }
@@ -1147,7 +1195,7 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
         };
         for at in title_at..title_at + hit.lines() {
             let line = row(area, at);
-            if nth == app.hit {
+            if nth == app.hit && !app.unchosen {
                 let keyboard = app.column == Column::List;
                 choose(frame, line, keyboard, look.chosen_note, look);
             }
@@ -1231,6 +1279,11 @@ fn raise<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -
     for cell in &mut frame.buffer_mut().content {
         cell.bg = look.dimmed(cell.bg);
     }
+    boxed(frame, over, look, dress)
+}
+
+/// A box over the page as it is, and the area inside it.
+fn boxed<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -> Rect {
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(look.rule)
@@ -1295,12 +1348,15 @@ fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     for (nth, offer) in listed.skip(picker.top).take(fits) {
         let place = row(offers, nth - picker.top);
         let line = inside(place);
-        let room = usize::from(line.width).saturating_sub(offer.about.width() + 1);
-        put(frame, line, Line::raw(cut_to(&clean(&offer.name), room)));
+        // The name has the room it needs, and what is said of it has what is left.
+        let name = cut_to(&clean(&offer.name), usize::from(line.width));
+        let room = usize::from(line.width).saturating_sub(name.width() + 2);
+        let about = cut_to(&clean(&offer.about), room);
+        put(frame, line, Line::raw(name));
         put(
             frame,
-            line_end(line, &offer.about),
-            Line::styled(offer.about.clone(), look.muted),
+            line_end(line, &about),
+            Line::styled(about, look.muted),
         );
         if nth == picker.at {
             choose(frame, place, true, look.chosen, &look);

@@ -5,6 +5,7 @@
 //! after another, so that the page never waits for the disk and two writes never cross.
 
 mod app;
+mod backdrop;
 mod draw;
 mod editor;
 mod input;
@@ -20,8 +21,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyEventKind,
+    self, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
+    EnableFocusChange, EnableMouseCapture, Event, KeyEventKind,
 };
 use ratatui::crossterm::execute;
 use russmd_core::clip::{self, Clip, Link};
@@ -84,6 +85,8 @@ pub fn run(notes: Notes) -> Result<(), String> {
     app.all_notes = notes.settings.all_notes();
     app.root.clone_from(&notes.root);
     app.folders = notes.folders();
+    app.clock = notes.clock;
+    app.backdrop.still = backdrop::reduce_motion();
     app.sidebar = notes.settings.terminal_sidebar;
     app.list = notes.settings.terminal_list;
     let (jobs, todo) = mpsc::channel();
@@ -171,9 +174,10 @@ fn start(mouse: bool) -> io::Result<DefaultTerminal> {
     let usual = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         follow_mouse(false);
+        let _ = execute!(io::stdout(), DisableFocusChange);
         usual(panic);
     }));
-    let _ = execute!(io::stdout(), EnableBracketedPaste);
+    let _ = execute!(io::stdout(), EnableBracketedPaste, EnableFocusChange);
     follow_mouse(mouse);
     Ok(terminal)
 }
@@ -184,7 +188,7 @@ fn stop(app: &mut App) {
         write_codes(&pictures.let_go());
     }
     follow_mouse(false);
-    let _ = execute!(io::stdout(), DisableBracketedPaste);
+    let _ = execute!(io::stdout(), DisableBracketedPaste, DisableFocusChange);
     ratatui::restore();
 }
 
@@ -314,7 +318,13 @@ fn main_loop(
         while event::poll(wait)? {
             wait = Duration::ZERO;
             let mouse = app.mouse_on;
-            let ask = match event::read()? {
+            let event = event::read()?;
+            app.backdrop.touched = Instant::now();
+            let ask = match event {
+                Event::FocusLost | Event::FocusGained => {
+                    app.backdrop.away = event == Event::FocusLost;
+                    continue;
+                }
                 Event::Key(key) if key.kind != KeyEventKind::Release => app.key(key),
                 Event::Paste(text) => {
                     app.paste(&text);
@@ -377,6 +387,7 @@ fn main_loop(
         }
         stale |= writing != app.editor.is_some();
         stale |= app.tick(notes.clock.today());
+        stale |= app.backdrop.moves(Instant::now());
         if let Some(settings) = settings.changed() {
             app.restyle(Look::of_settings(&settings, &notes.data_dir));
             // What b and v did here stays, until it is this that is changed in Settings.
@@ -557,15 +568,13 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
             let (what, added) = match to {
                 To::Entry | To::Link => ("Added an entry to", notes.add_entry(&text)),
                 To::Todo => ("Added to", notes.add_todo(&text)),
-                To::Inbox => {
-                    // The first line is the title, as it is in the app.
-                    let (title, rest) = text.split_once('\n').unwrap_or((&text, ""));
-                    ("Made", notes.add_note(title, rest))
-                }
+                To::Template => return made(notes.add_template(&text)),
+                // This has a folder, and is asked for as `Ask::AddNote`.
+                To::Note => ("Made", notes.add_note(&text, "")),
             };
             let links = match to {
-                To::Entry | To::Inbox => clip::captured(&text),
-                To::Todo | To::Link => Vec::new(),
+                To::Entry | To::Note => clip::captured(&text),
+                To::Todo | To::Template | To::Link => Vec::new(),
             };
             match added {
                 Ok(Some(rel)) => {
@@ -580,6 +589,23 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
         Ask::Make(new) => return made(notes.make(&new)),
         Ask::FromTemplate { template, folder } => {
             return made(notes.note_from(&template, &folder));
+        }
+        Ask::FromStarter { name, folder } => {
+            return made(notes.note_from_starter(name, &folder));
+        }
+        Ask::SaveAsTemplate(note) => return made(notes.template_of(&note)),
+        Ask::AddNote { folder, text } => {
+            // The first line is the title, as it is in the app.
+            let (title, rest) = text.split_once('\n').unwrap_or((&text, ""));
+            match notes.add_note_in(&folder, title, rest) {
+                Ok(Some(rel)) => {
+                    return Told::MadeWith {
+                        rel,
+                        links: clip::captured(&text),
+                    };
+                }
+                other => other.map(|_| None),
+            }
         }
         Ask::Write(rel) => match notes.to_write_in(&rel) {
             Ok(contents) => return Told::Opened { rel, contents },
