@@ -422,14 +422,11 @@ fn days(typed: &str, now: Option<Date>, today: Date) -> Vec<Offer> {
 impl App {
     /// Offers the days for the todo that is chosen, in the list or in the note.
     pub(super) fn offer_days(&mut self) {
-        let chosen = match (self.column, self.rows.get(self.row)) {
-            (Column::Note, _) => self.chosen_box(),
-            (Column::List, Some(Row::Item { rel, item }))
-                if self.place == Place::Todo && !self.unchosen =>
-            {
-                Some((rel.clone(), item.clone()))
-            }
-            _ => None,
+        let chosen = match self.column {
+            _ if self.calendar_kind().is_some() => self.chosen_todo(),
+            Column::Note => self.chosen_box(),
+            Column::List => self.chosen_todo(),
+            Column::Sidebar => None,
         };
         let Some((rel, item)) = chosen.filter(|(rel, _)| self.has(rel)) else {
             if self.column == Column::Note {

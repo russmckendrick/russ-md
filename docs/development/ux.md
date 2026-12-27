@@ -298,10 +298,17 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | A comparison on the sheet | In the place of the note, with note info out of the way of it until it is closed |
 | Callout, an alert that only tells | A line at the foot for four seconds |
 | An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
-| Double click, drag | Nothing. A second click on the chosen row goes to the note |
+| The calendar of the daily notes, on the sheet with no day chosen | The same place, the third column, with the list of the days beside it. `D` opens it from anywhere, and `esc` from a day's note goes to it |
+| Todo as a calendar, and the two buttons for it | The page, in the place of the list and the note, and `D` on Todo for the one or the other. The todo that is gone to has the page until `esc` |
+| Month and Week, the arrows and Today over a calendar | The same words over it, for the mouse, and `w`, `[` and `]`, and `g` |
+| "2 more" on a day, which goes to the week | The menu of everything on that day |
+| `+` on a day | `↩` on the day. A line at the foot, with the day after what is typed |
+| The todos with no day, in rows of what fits | One to a line, with their notes |
+| Double click | Nothing. A second click on the chosen row goes to the note |
+| Drag | A todo to another day of the calendar, or to those with no day. Words, while they are written or highlighted, and the map of note info. Nothing else |
 
 - Letters are commands wherever nothing is being typed. A capital is the same idea done another way: `n` a note and `N` one from a template, `e` write here and `E` in your own editor. `s` goes through the kept searches and `S` sorts: it is the one pair that is not alike.
-- `esc` is as in section 5: a box or a line, then the search, then from the note to the list. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
+- `esc` is as in section 5: a box or a line, then the search, then from the note to the list, and from a day's note to the calendar first. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
 - `↩` opens or follows, `space` ticks or reads on, `tab` goes to the next link or box and then the next column, and the arrows or `h j k l` move.
 - **What is done to a note** has the app's keys as near as a terminal has them: `r` Rename, `⌫` Move to Trash, `⌃Z` and `⌃Y` undo and redo. `⌫` deletes only from the list. In a note it goes back, as it did before, and there the menu deletes.
 - **`#` is the tags of a note,** in a box that ticks those it has. Choosing one puts it on or takes it off and closes the box, as a menu does.
@@ -324,6 +331,8 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **A list by the text opens while something is typed,** and not when the caret goes past it or something is deleted. `esc` leaves what was typed, and typing more of it does not bring the list back.
 - **In a table `tab`, `⇧tab` and `↩` are the table's,** as in the app: the next cell, the one before and a new row. Anywhere else `tab` moves an item of a list in.
 - **In the find bar `↩` and `↓` go on and `↑` goes back.** `tab` goes to Replace with, where `↩` replaces one and `⌃R` replaces all, as one thing to undo. A note that is read is opened to be written in for that. `esc` closes the bar and leaves what it was on selected. `⌃Z`, `⌃Y` and `⌃S` work from the bar, and a click in the text puts it away.
+- **On a calendar** the arrows go by the day in a month, and `↓` under the last week goes on to what is under the days. In a week they go through everything there is. `tab` goes to the next thing on a day in both, and after the last to the next column. `↩` goes to what it is on, `esc` from something on a day goes to the day, and a todo has the keys it has in the list. What is cut short on a day is whole in the line over the days while the keys are on it.
+- **`[` and `]` are the one before and the one after** of what is on the page: a day while a day's note is there, whether or not it has one, and a week or a month on a calendar. A day with no note says so, and `↩` starts it. Looking at one makes nothing.
 - **In note info** the arrows are the app's: `←` and `→` another tab, `↑` and `↓` another section, link or change, `↩` opens it. `esc` puts the panel away and the keyboard goes back to where it was. A version has `r` Restore and `c` Copy, here and in the comparison, and the two sides of a conflict have `n` Keep This Note and `m` Use My Version. What can be pressed is written as a button too, for the mouse.
 - **A version that was put back is undone with `⌃Z`,** for as long as the note says just what it did then. In a note that is written in it is one of the editor's own steps.
 - **A file follows its title,** as in the app, once the note is closed. A daily note, a template and a conflict copy keep their names.
@@ -345,10 +354,10 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
-- The calendar of the daily notes and of Todo, and the Explore page, with the button in note info's Links that opens it.
+- The Explore page, with the button in note info's Links that opens it.
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
 - Exporting a note as HTML or PDF.
-- Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the highlight colour, the order of a list and the searches.
+- Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the highlight colour, the order of a list, the searches, and how Todo and the two calendars are shown.
 - Importing notes from Bear and links from a file, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet

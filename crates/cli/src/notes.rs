@@ -323,10 +323,14 @@ impl Notes {
         file_text::folder(&self.caches, &self.root)
     }
 
-    /// The text of a note that is to be written in. Today's is made if it is not there.
+    /// The text of a note that is to be written in. The note of a day is made if it is not
+    /// there.
     pub fn to_write_in(&self, rel: &Path) -> Result<String, String> {
-        if rel == self.today() {
-            self.as_the_user(|| daily::ensure(&self.root, self.days(), self.clock.today()))?;
+        let days = self.days();
+        if let Some(day) = library::daily_date(&days.folder, rel)
+            && rel == daily::rel(&days.folder, day)
+        {
+            self.as_the_user(|| daily::ensure(&self.root, days, day))?;
         }
         self.read(rel)
     }

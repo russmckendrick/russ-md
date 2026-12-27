@@ -11,6 +11,7 @@ use gpui_kit::{
     MouseButton, MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement,
     Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
+use russmd_core::calendar::{self, Span, UNDATED, fitting, name_of};
 use russmd_core::dates::{self, Date};
 use russmd_core::due;
 use russmd_core::emoji;
@@ -38,9 +39,8 @@ const LEAST: f32 = 76.;
 /// has two lines.
 const ROW: f32 = 19.;
 const WEEK_ROW: f32 = 38.;
-/// The todos with no day: how many are shown, how wide one is at most, and the height that a
-/// line of them and what is over it take from the days.
-const UNDATED: usize = 7;
+/// The todos with no day: how wide one is at most, and the height that a line of them and
+/// what is over it take from the days.
 const UNDATED_WIDTH: f32 = 200.;
 const UNDATED_HEIGHT: f32 = 34.;
 /// What another line of them takes, and how many are taken to fit on one.
@@ -86,17 +86,6 @@ impl DraggedTodo {
     }
 }
 
-/// How many of `count` todos are shown on a day with room for `room`, and how many are not.
-/// The line that says how many more there are takes the place of one.
-pub(in crate::workspace) fn fitting(count: usize, room: usize) -> (usize, usize) {
-    if count <= room {
-        (count, 0)
-    } else {
-        let shown = room.saturating_sub(1);
-        (shown, count - shown)
-    }
-}
-
 impl Workspace {
     pub(in crate::workspace) fn toggle_undated_todos(
         &mut self,
@@ -108,18 +97,17 @@ impl Workspace {
         cx.notify();
     }
 
-    fn shown_todo_day(&self) -> Date {
-        self.todos.shown.unwrap_or(self.today)
+    /// The month or the week on show.
+    fn shown_todo_days(&self, cx: &gpui_kit::App) -> Span {
+        Span {
+            day: self.todos.shown.unwrap_or(self.today),
+            by_week: Session::global(cx).settings.todos_by_week,
+        }
     }
 
     /// Goes `by` months on, or weeks when the calendar has a week.
     fn step_todo_calendar(&mut self, by: i32, cx: &mut Context<Self>) {
-        let day = self.shown_todo_day();
-        self.todos.shown = Some(if Session::global(cx).settings.todos_by_week {
-            dates::add_days(day, i64::from(by) * 7)
-        } else {
-            dates::add_months(day, by)
-        });
+        self.todos.shown = Some(self.shown_todo_days(cx).step(by));
         cx.notify();
     }
 
@@ -185,36 +173,13 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let by_week = Session::global(cx).settings.todos_by_week;
-        let month = self.shown_todo_day();
-        let weeks = if by_week {
-            vec![dates::week_of(month)]
-        } else {
-            dates::month_weeks(month)
-        };
-        let label = if by_week {
-            dates::week_label(month)
-        } else {
-            dates::month_label(month)
-        };
-        let range = match (
-            weeks.first().and_then(|week| week.first()),
-            weeks.last().and_then(|week| week.last()),
-        ) {
-            (Some(first), Some(last)) => (*first, *last),
-            _ => (month, month),
-        };
+        let span = self.shown_todo_days(cx);
+        let (month, by_week, weeks) = (span.day, span.by_week, span.weeks());
         let with_done = Self::with_done(cx);
-        let days = todo::by_day(&self.todos.groups, range, |group, item| {
+        let days = todo::by_day(&self.todos.groups, span.ends(), |group, item| {
             with_done || !item.done || self.todos.completion(group, item).is_some()
         });
-        let undated: Vec<(&Group, &Item)> = self
-            .todos
-            .groups
-            .iter()
-            .flat_map(|group| group.items.iter().map(move |item| (group, item)))
-            .filter(|(_, item)| !item.done && item.due.is_none())
-            .collect();
+        let undated: Vec<(&Group, &Item)> = calendar::undated(&self.todos.groups).collect();
 
         let under = match undated.len() {
             0 => 0.,
@@ -234,7 +199,7 @@ impl Workspace {
             week: by_week,
         };
 
-        let title = span_title(label, palette);
+        let title = span_title(span.name(), palette);
 
         // Keep every date in Week. In Month the grid already covers empty
         // days, so only repeat scheduled dates from the month underneath.
@@ -245,7 +210,7 @@ impl Workspace {
             .enumerate()
             .filter_map(|(at, day)| {
                 let items = days.get(&day).map(Vec::as_slice).unwrap_or_default();
-                if !by_week && (items.is_empty() || !dates::same_month(day, month)) {
+                if !by_week && (items.is_empty() || !span.is_of(day)) {
                     return None;
                 }
                 Some(self.render_todo_day(
@@ -615,7 +580,7 @@ impl Workspace {
                         note: group.rel.clone(),
                         line: item.line,
                     };
-                    (at, named(item))
+                    (at, name_of(item).to_owned())
                 })
                 .collect();
             let fg = palette.fg;
@@ -708,7 +673,7 @@ impl Workspace {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let name = named(item);
+        let name = name_of(item).to_owned();
         let late = !item.done && !again && item.due.is_some_and(|due| due < self.today);
         let colour = if item.done || again {
             palette.muted
@@ -809,14 +774,6 @@ impl Workspace {
                 }),
             )
             .into_any_element()
-    }
-}
-
-fn named(item: &Item) -> String {
-    if item.shown.is_empty() {
-        item.text.clone()
-    } else {
-        item.shown.clone()
     }
 }
 
@@ -991,17 +948,4 @@ fn step(id: &'static str, palette: &Palette) -> gpui_kit::Stateful<gpui_kit::Div
         .rounded(px(7.))
         .hover(move |style| style.bg(hover))
         .active(move |style| style.bg(pressed))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fitting;
-
-    #[test]
-    fn a_day_says_how_many_more_there_are() {
-        assert_eq!(fitting(0, 3), (0, 0));
-        assert_eq!(fitting(3, 3), (3, 0));
-        assert_eq!(fitting(4, 3), (2, 2));
-        assert_eq!(fitting(2, 1), (0, 2));
-    }
 }

@@ -43,8 +43,11 @@ impl App {
     /// The note that is shown, if it is one that can be written in.
     pub(super) fn editable(&mut self) -> Option<PathBuf> {
         let rel = self.shown.as_ref()?.rel.clone();
-        // Today's note is made if it has to be. No other day's is.
-        if self.has(&rel) || rel == self.today_rel() {
+        // The note of the day that is shown is made if it has to be.
+        let is_empty_day = self
+            .empty_day
+            .is_some_and(|day| rel == self.rel_of_day(day));
+        if self.has(&rel) || rel == self.today_rel() || is_empty_day {
             return Some(rel);
         }
         if self.binned(&rel).is_some() {

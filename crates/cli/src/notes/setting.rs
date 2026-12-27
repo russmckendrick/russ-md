@@ -23,6 +23,10 @@ pub enum Setting {
     SortLinks(link::SortBy),
     LinksReversed(bool),
     DaysInAllNotes(bool),
+    /// Whether the calendars have a week or a month, and Todo is one.
+    DaysByWeek(bool),
+    TodosByWeek(bool),
+    TodosAsCalendar(bool),
     /// Keep a search, or give one that is kept another name.
     KeepSearch {
         name: String,
@@ -44,6 +48,12 @@ impl Setting {
             Setting::SortLinks(by) => settings.set_links_sort(*by),
             Setting::LinksReversed(on) => settings.links_reversed = *on,
             Setting::DaysInAllNotes(on) => settings.days_in_all_notes = *on,
+            Setting::DaysByWeek(on) => settings.days_by_week = *on,
+            // Either of them is asked for from a list too, and shows the calendar.
+            Setting::TodosByWeek(on) => {
+                (settings.todos_by_week, settings.todos_as_calendar) = (*on, true);
+            }
+            Setting::TodosAsCalendar(on) => settings.todos_as_calendar = *on,
             Setting::KeepSearch { name, words } => settings.keep_search(name, words),
             Setting::DropSearch(words) => settings.drop_search(words),
         }

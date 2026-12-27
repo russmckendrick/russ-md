@@ -31,7 +31,7 @@ If the app is open at midnight, **Today**, the calendar and the shortcuts go by 
 
 ### The daily calendar
 
-The daily calendar shows what you wrote on each day of a month or a week. To open it, click the arrow at the end of **Today** in the sidebar, click the calendar button above a daily note, or choose **Go → Daily Calendar**. In a daily note, `esc` goes to it.
+The daily calendar shows what you wrote on each day of a month or a week. To open it, click the arrow at the end of **Today** in the sidebar, click the calendar button above a daily note, or choose **Go → Daily Calendar**. In a daily note, `esc` goes to it. The [terminal version](from-a-terminal.md#the-calendars) has it too, and the one of your todos.
 
 It opens on the week until you choose **Month**. The controls are together at the top left: the arrows go to the week or month before and after, and **Today** between them comes back to this one.
 

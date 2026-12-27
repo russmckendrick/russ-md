@@ -8,7 +8,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -16,11 +15,12 @@ use gpui_kit::{
     ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
     div, point, prelude::FluentBuilder, px,
 };
+use russmd_core::calendar::{self, Line, Span, Written, fitting, lines_each, opens_at};
 use russmd_core::dates::{self, Date};
-use russmd_core::{day, emoji, lang};
+use russmd_core::lang;
 
 use super::finding::Jump;
-use super::todos::month::{SpanSteps, day_letters, day_number, fitting, span_title};
+use super::todos::month::{SpanSteps, day_letters, day_number, span_title};
 use super::{Selection, SheetState, Workspace, icon};
 use crate::actions::{
     BackToDays, CloseFind, CloseNoteInfo, NextDays, NextTodoMonth, PreviousDays, PreviousTodoMonth,
@@ -47,8 +47,6 @@ const REST: f32 = 172.;
 /// the entry, which is what the month is read for.
 const WITH_TODAY: f32 = 700.;
 const WITH_TIMES: f32 = 1000.;
-/// The most lines that an entry of a month takes, where the day has room to spare.
-const TALLEST: usize = 3;
 
 /// The page's part of the window.
 #[derive(Default)]
@@ -68,34 +66,6 @@ impl Days {
     /// The notes have been read again.
     pub(super) fn are_stale(&self) {
         self.read.borrow_mut().clear();
-    }
-}
-
-/// What a day's note says.
-struct Written {
-    note: PathBuf,
-    lines: Vec<Line>,
-}
-
-/// One line on a day.
-struct Line {
-    /// Where it is in the note, counted from 1.
-    line: usize,
-    time: Option<SharedString>,
-    text: SharedString,
-    /// Whether it is done, if it is a todo.
-    todo: Option<bool>,
-}
-
-impl Line {
-    fn said(&self) -> String {
-        match (&self.time, self.todo) {
-            (Some(time), _) if self.text.is_empty() => time.to_string(),
-            (Some(time), _) => format!("{time} {}", self.text),
-            (None, Some(true)) => lang::calendar::done(&self.text),
-            (None, Some(false)) => lang::calendar::to_do(&self.text),
-            (None, None) => self.text.to_string(),
-        }
     }
 }
 
@@ -161,10 +131,9 @@ impl Workspace {
         }
         let by_week = Session::global(cx).settings.days_by_week;
         let opened = self.days.opened.take();
-        let as_left = day.filter(|day| opened == Some(*day)).is_some_and(|day| {
-            let (_, weeks, _) = self.weeks_of_days(cx);
-            weeks.iter().flatten().any(|shown| *shown == day)
-        });
+        let as_left = day
+            .filter(|day| opened == Some(*day))
+            .is_some_and(|day| self.days_on_show(cx).has(day));
         if !as_left {
             self.days.shown = opens_at(day, today, by_week);
             self.days.scroll.set_offset(point(px(0.), px(0.)));
@@ -203,12 +172,7 @@ impl Workspace {
 
     /// Goes `by` months on, or weeks when it is a week that is on show.
     fn step_days(&mut self, by: i32, cx: &mut Context<Self>) {
-        let day = self.days.shown.unwrap_or(self.today);
-        self.days.shown = Some(if Session::global(cx).settings.days_by_week {
-            dates::add_days(day, i64::from(by) * 7)
-        } else {
-            dates::add_months(day, by)
-        });
+        self.days.shown = Some(self.days_on_show(cx).step(by));
         cx.notify();
     }
 
@@ -249,85 +213,23 @@ impl Workspace {
     }
 
     fn read_day(&self, date: Date) -> Option<Written> {
-        let note = self.library.daily_note(date).filter(|note| !note.blank)?;
-        let plain = |text: &str| SharedString::from(emoji::shown(text).into_owned());
-        let mut lines: Vec<Line> = match self.index.text(&note.rel) {
-            Some(text) => day::entries(text)
-                .into_iter()
-                .map(|entry| Line {
-                    line: entry.line,
-                    time: entry.time.map(SharedString::from),
-                    text: plain(&entry.text),
-                    todo: None,
-                })
-                .collect(),
-            // Its text has not been read, or is still in the cloud: what the list has of it.
-            None => Vec::new(),
-        };
-        let group = self.todos.groups.iter().find(|group| group.rel == note.rel);
-        lines.extend(
-            group
-                .into_iter()
-                .flat_map(|group| &group.items)
-                .map(|item| {
-                    let said = if item.shown.is_empty() {
-                        &item.text
-                    } else {
-                        &item.shown
-                    };
-                    Line {
-                        line: item.line,
-                        time: None,
-                        text: plain(said),
-                        todo: Some(item.done),
-                    }
-                }),
-        );
-        if lines.is_empty() {
-            let said = if note.snippet.is_empty() {
-                &note.title
-            } else {
-                &note.snippet
-            };
-            lines.push(Line {
-                line: 1,
-                time: None,
-                text: plain(said),
-                todo: None,
-            });
-        }
-        Some(Written {
-            note: note.rel.clone(),
-            lines,
-        })
+        calendar::written_on(date, &self.library, &self.index, &self.todos.groups)
     }
 
-    /// The weeks on show, and whether it is one of them and not a month.
-    fn weeks_of_days(&self, cx: &gpui_kit::App) -> (Date, Vec<[Date; 7]>, bool) {
-        let by_week = Session::global(cx).settings.days_by_week;
-        let shown = self.days.shown.unwrap_or(self.today);
-        let weeks = if by_week {
-            vec![dates::week_of(shown)]
-        } else {
-            dates::month_weeks(shown)
-        };
-        (shown, weeks, by_week)
+    /// The month or the week on show.
+    fn days_on_show(&self, cx: &gpui_kit::App) -> Span {
+        Span {
+            day: self.days.shown.unwrap_or(self.today),
+            by_week: Session::global(cx).settings.days_by_week,
+        }
     }
 
     /// How many of the days on show have something written on them, for the header.
     pub(super) fn days_summary(&self, cx: &gpui_kit::App) -> String {
-        let (shown, weeks, by_week) = self.weeks_of_days(cx);
-        let written = weeks
-            .iter()
-            .flatten()
-            .filter(|day| by_week || dates::same_month(**day, shown))
-            .filter(|day| self.daily.contains(day))
-            .count();
-        match written {
-            0 => lang::calendar::nothing_written().to_owned(),
-            1 => lang::calendar::written_in_on_1_day().to_owned(),
-            days => lang::calendar::written_in_on_days(days),
-        }
+        let span = self.days_on_show(cx);
+        let days = span.weeks().into_iter().flatten();
+        let written = days.filter(|day| span.is_of(*day) && self.daily.contains(day));
+        calendar::written_in(written.count())
     }
 
     // ----- Drawing ---------------------------------------------------------------------
@@ -387,13 +289,9 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (shown, weeks, by_week) = self.weeks_of_days(cx);
-        let label = if by_week {
-            dates::week_label(shown)
-        } else {
-            dates::month_label(shown)
-        };
-        let title = span_title(label, palette);
+        let span = self.days_on_show(cx);
+        let weeks = span.weeks();
+        let title = span_title(span.name(), palette);
         let frame = self.frame(window, cx);
         let view = window.viewport_size();
         let wide = f32::from(view.width) - frame.sidebar_width() - frame.list_width();
@@ -408,7 +306,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(title);
-        if by_week {
+        if span.by_week {
             let days: Vec<AnyElement> = weeks
                 .into_iter()
                 .flatten()
@@ -449,7 +347,7 @@ impl Workspace {
                     })
                     .children(week.into_iter().enumerate().map(|(column, day)| {
                         let look = Look {
-                            outside: !dates::same_month(day, shown),
+                            outside: !span.is_of(day),
                             ..look
                         };
                         self.render_month_day(at * 7 + column, day, look, palette, cx)
@@ -666,11 +564,6 @@ impl Workspace {
     }
 }
 
-/// How many lines of text each of `count` entries may have on a day with room for `room`.
-fn lines_each(count: usize, room: usize) -> usize {
-    (room / count.max(1)).clamp(1, TALLEST)
-}
-
 /// One line on a day. A click goes to it in the note.
 fn render_line(
     id: usize,
@@ -694,12 +587,14 @@ fn render_line(
     };
     let hover = palette.selection;
     let time = line.time.clone().filter(|_| look.timed);
+    let time = time.map(SharedString::from);
     // An entry with its time and nothing else is its time, however little room there is.
     let text = if line.text.is_empty() && time.is_none() {
         line.time.clone().unwrap_or_default()
     } else {
         line.text.clone()
     };
+    let text = SharedString::from(text);
     div()
         .id(("day-line", id))
         .role(Role::Link)
@@ -786,89 +681,10 @@ fn render_more(at: usize, more: usize, written: &Rc<Written>, palette: &Palette)
                         note: written.note.clone(),
                         line: line.line,
                     };
-                    Entry::item(menu_name(line), entry)
+                    Entry::item(line.menu_name(), entry)
                 })
                 .collect();
             menus::show(entries, event.position(), window, cx);
         })
         .into_any_element()
-}
-
-/// The day that the page opens at from `day`, or `None` for the month or the week with today
-/// in it, which goes on to the next one when today does.
-fn opens_at(day: Option<Date>, today: Date, by_week: bool) -> Option<Date> {
-    day.filter(|day| {
-        if by_week {
-            !dates::week_of(today).contains(day)
-        } else {
-            !dates::same_month(*day, today)
-        }
-    })
-}
-
-/// What a line is called in a menu, which would be as wide as the longest of them.
-fn menu_name(line: &Line) -> String {
-    const LONGEST: usize = 60;
-    let said = match &line.time {
-        Some(time) => format!("{time} {}", line.text),
-        None => line.text.to_string(),
-    };
-    if said.chars().count() <= LONGEST {
-        return said;
-    }
-    let cut: String = said.chars().take(LONGEST).collect();
-    format!("{}…", cut.trim_end())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn line(time: Option<&'static str>, text: &str, todo: Option<bool>) -> Line {
-        Line {
-            line: 1,
-            time: time.map(SharedString::from),
-            text: text.to_owned().into(),
-            todo,
-        }
-    }
-
-    #[test]
-    fn a_line_is_said_with_its_time_or_whether_it_is_done() {
-        assert_eq!(line(Some("14:32"), "Call", None).said(), "14:32 Call");
-        assert_eq!(line(Some("14:32"), "", None).said(), "14:32");
-        assert_eq!(line(None, "A walk", None).said(), "A walk");
-        assert_eq!(line(None, "Post it", Some(true)).said(), "Post it, done");
-        assert_eq!(line(None, "Post it", Some(false)).said(), "Post it, to do");
-    }
-
-    #[test]
-    fn the_page_opens_at_the_week_or_the_month_of_the_day() {
-        let day = |month, day| Date::new(2026, month, day).ok();
-        let today = Date::constant(2026, 12, 26);
-        assert_eq!(opens_at(None, today, false), None);
-        assert_eq!(opens_at(day(12, 10), today, false), None);
-        assert_eq!(opens_at(day(11, 30), today, false), day(11, 30));
-        // A day of this month is in another week of it.
-        assert_eq!(opens_at(day(12, 10), today, true), day(12, 10));
-        assert_eq!(opens_at(day(12, 21), today, true), None);
-        assert_eq!(opens_at(None, today, true), None);
-    }
-
-    #[test]
-    fn a_quiet_day_has_room_for_more_of_each_entry() {
-        assert_eq!(lines_each(1, 5), 3);
-        assert_eq!(lines_each(2, 5), 2);
-        assert_eq!(lines_each(3, 5), 1);
-        assert_eq!(lines_each(9, 5), 1);
-        assert_eq!(lines_each(1, 1), 1);
-    }
-
-    #[test]
-    fn a_long_line_is_cut_short_in_a_menu() {
-        assert_eq!(menu_name(&line(Some("09:00"), "Up", None)), "09:00 Up");
-        let long = menu_name(&line(None, &"word ".repeat(40), None));
-        assert!(long.chars().count() <= 61);
-        assert!(long.ends_with("word…"), "{long}");
-    }
 }

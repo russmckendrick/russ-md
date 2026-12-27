@@ -5,7 +5,7 @@ use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEven
 use ratatui::layout::{Position, Rect};
 
 use super::commands::{Command, Thing};
-use super::{App, Ask, Column, Place};
+use super::{App, Ask, At, Column, Place};
 use crate::render::Goes;
 
 /// The lines a turn of the wheel goes.
@@ -35,6 +35,8 @@ pub enum Spot {
     Find {
         in_with: bool,
     },
+    /// A day of a calendar, something on it or a row under the days.
+    On(At),
     FindBar,
     /// A link, a box or a heading in the note, by its number.
     Mark(usize, Goes),
@@ -55,6 +57,7 @@ pub fn matters(event: &MouseEvent) -> bool {
         event.kind,
         MouseEventKind::Down(MouseButton::Left | MouseButton::Right)
             | MouseEventKind::Drag(MouseButton::Left)
+            | MouseEventKind::Up(MouseButton::Left)
             | MouseEventKind::ScrollUp
             | MouseEventKind::ScrollDown
     )
@@ -94,6 +97,10 @@ impl App {
         }
         if free && self.editor.is_none() && self.marking_mouse(event.kind, at) {
             return None;
+        }
+        if free && let Some(ask) = self.calendar_mouse(&event) {
+            self.aim();
+            return ask;
         }
         if !self.is_boxed() && self.writing_mouse(&event) {
             return self.wished.take();
@@ -259,7 +266,7 @@ impl App {
                 }
                 return self.act(&goes);
             }
-            Spot::Find { .. } | Spot::FindBar => {}
+            Spot::Find { .. } | Spot::FindBar | Spot::On(_) => {}
             Spot::Info | Spot::InfoRow(_) | Spot::Map | Spot::Do(_) => {}
             Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
         }
@@ -306,6 +313,9 @@ impl App {
                     self.hits_top = self.hits_top.saturating_add_signed(by);
                 }
                 self.list_loose = true;
+            }
+            Some(Column::Note) if self.calendar_kind().is_some() => {
+                self.scroll_calendar(by * TURN);
             }
             Some(Column::Note) if self.comparing() => self.scroll_comparison(by * TURN),
             Some(Column::Note) => self.scroll_note(by * TURN),

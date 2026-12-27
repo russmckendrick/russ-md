@@ -1,6 +1,7 @@
 //! Draws the state (the design document, section 7.24). It changes only how far things
 //! are scrolled, which can be settled only when the size of the page is known.
 
+mod calendar;
 mod compared;
 mod form;
 mod info;
@@ -23,7 +24,9 @@ use russmd_core::settings::SidebarRow;
 use russmd_core::todo::Item;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use super::app::{App, Column, Finding, Form, Hit, Holds, Place, Row, Side, Spot, To};
+use super::app::{
+    App, At, Column, Do, Finding, Form, Hit, Holds, Place, Row, Side, Spot, To, Which,
+};
 use super::editor::{Asked, State};
 use crate::look::Look;
 use crate::notes::clean;
@@ -119,10 +122,10 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("tab, ⇧ tab", lang::terminal::the_next_link_or_box_and()),
             ("↩", lang::terminal::follow_the_link()),
             ("space", lang::terminal::tick_the_box_or_read_on()),
-            ("d", lang::terminal::change_the_day_the_todo_is()),
             ("L", lang::terminal::what_links_to_it()),
             ("i", lang::terminal::what_is_in_it_and_its()),
             ("[ ]", lang::terminal::the_daily_note_before_and_after()),
+            ("D", lang::terminal::the_days_as_a_calendar_and()),
             ("r, #", lang::terminal::rename_it_and_its_tags()),
             ("⌫", lang::terminal::move_it_to_the_trash()),
             ("e, E", lang::terminal::write_in_it_here_or_in_your()),
@@ -161,6 +164,14 @@ impl Columns {
         let sidebar = has_sidebar.then(|| part(0, SIDEBAR));
         let from = if has_sidebar { SIDEBAR + 1 } else { 0 };
         let rest = area.width - from;
+        // Todo as a calendar has the page to itself, as it does in the app.
+        if app.is_todo_calendar() {
+            return Columns {
+                sidebar,
+                list: None,
+                note: Some(part(from, rest)),
+            };
+        }
         if rest < WIDE || !app.list {
             // With the keyboard in the sidebar it is what the place is for: a page to read
             // for today, and otherwise a list.
@@ -463,6 +474,80 @@ fn hints(keys: &[(&'static str, &'static str)], look: &Look) -> Line<'static> {
     Line::from(spans)
 }
 
+/// The keys of a calendar: at a day, or at something on one.
+fn keys_of_calendar(app: &App, kind: Which) -> Keys {
+    let by_week = match kind {
+        Which::Days => app.settings.days_by_week,
+        Which::Todos => app.settings.todos_by_week,
+    };
+    let at = app.calendar_at();
+    let is_todo = at.is_some_and(|at| !matches!(at, At::Day(_) | At::More(_)));
+    match (kind, is_todo, by_week) {
+        (Which::Todos, true, _) => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("space", lang::terminal::tick()),
+                    ("d", lang::terminal::day()),
+                    (".", lang::terminal::menu()),
+                    ("tab", lang::terminal::next()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Which::Todos, false, true) => {
+            const {
+                &[
+                    ("↩", lang::terminal::add()),
+                    ("tab", lang::terminal::next()),
+                    ("[ ]", lang::terminal::earlier_later()),
+                    ("g", lang::terminal::today_word()),
+                    ("w", lang::terminal::by_month()),
+                    ("c", lang::terminal::completed()),
+                    ("D", lang::terminal::as_a_list()),
+                ]
+            }
+        }
+        (Which::Todos, false, false) => {
+            const {
+                &[
+                    ("↩", lang::terminal::add()),
+                    ("tab", lang::terminal::next()),
+                    ("[ ]", lang::terminal::earlier_later()),
+                    ("g", lang::terminal::today_word()),
+                    ("w", lang::terminal::by_week()),
+                    ("c", lang::terminal::completed()),
+                    ("D", lang::terminal::as_a_list()),
+                ]
+            }
+        }
+        (Which::Days, _, true) => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("tab", lang::terminal::next()),
+                    ("[ ]", lang::terminal::earlier_later()),
+                    ("g", lang::terminal::today_word()),
+                    ("w", lang::terminal::by_month()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Which::Days, _, false) => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("tab", lang::terminal::next()),
+                    ("[ ]", lang::terminal::earlier_later()),
+                    ("g", lang::terminal::today_word()),
+                    ("w", lang::terminal::by_week()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+    }
+}
+
 /// The keys that do something where the keyboard is, and those that do wherever it is, which
 /// are at the right.
 fn keys_of(app: &App) -> (Keys, Keys) {
@@ -728,6 +813,10 @@ fn keys_of(app: &App) -> (Keys, Keys) {
         Column::Sidebar | Column::List => None,
     };
     let keys: Keys = match (app.column, &app.place) {
+        _ if app.calendar_has_keys().is_some() => {
+            let kind = app.calendar_has_keys();
+            kind.map_or(&[], |kind| keys_of_calendar(app, kind))
+        }
         (Column::Note, _) if matches!(on, Some(Goes::Box(_))) => {
             const {
                 &[
@@ -839,6 +928,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     ("t", lang::terminal::add()),
                     ("↩", lang::terminal::read()),
                     ("c", lang::terminal::completed()),
+                    ("D", lang::terminal::calendar()),
                     (".", lang::terminal::menu()),
                 ]
             }
@@ -892,6 +982,15 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
+        (Column::Note, _) if app.empty_day.is_some() => {
+            const {
+                &[
+                    ("↩", lang::terminal::start_this_days_note()),
+                    ("[ ]", lang::terminal::days()),
+                    ("esc", lang::terminal::calendar()),
+                ]
+            }
+        }
         (Column::Note, Place::Today) if !app.is_visiting() => {
             const {
                 &[
@@ -900,7 +999,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     ("[ ]", lang::terminal::days()),
                     ("tab", lang::terminal::links()),
                     ("e", lang::terminal::edit()),
-                    ("←", lang::terminal::back()),
+                    ("esc", lang::terminal::calendar()),
                 ]
             }
         }
@@ -1060,6 +1159,9 @@ fn with_marks(line: &Line<'static>, marked: &[Marked]) -> Line<'static> {
 fn not_here(app: &App, rel: &std::path::Path) -> String {
     if let Some(binned) = app.binned(rel).filter(|binned| binned.entry.folder) {
         return lang::trash::put_it_back_to_see_them(app.notes_in(binned));
+    }
+    if let Some(day) = app.empty_day {
+        return lang::calendar::no_note_for(dates::long_date(day));
     }
     let said = match app.listed(rel) {
         Some(note) if note.cloud => lang::terminal::this_note_has_not_been_downloaded(),
@@ -1488,6 +1590,9 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
     if let Some(at) = app.shown.as_ref().and_then(|shown| shown.from) {
         app.lift_folds(at);
     }
+    if app.calendar_kind().is_some() {
+        return calendar::calendar(app, frame, column, look);
+    }
     let Some(shown) = &app.shown else {
         // From edge to edge, under the line that is over every column.
         let sheet = Rect {
@@ -1540,6 +1645,7 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
         marked.extend(under);
         marked
     };
+    let is_empty_day = app.empty_day.is_some() && !app.is_visiting();
     match app.drawn(&rel, width_of(page)) {
         Some(lines) => {
             scroll = page_of(frame, page, lines, scroll, &marked, look);
@@ -1583,6 +1689,21 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
                     spots.push((place, Spot::Mark(mark.nth, mark.goes.clone())));
                 }
             }
+        }
+        None if is_empty_day => {
+            let what = Rect {
+                width: u16::try_from(3 + lang::calendar::start_this_days_note().width())
+                    .unwrap_or(page.width)
+                    .min(page.width),
+                ..row(page, 2)
+            };
+            let start = Line::from(vec![
+                Span::styled("↩ ", look.strong),
+                Span::raw(lang::calendar::start_this_days_note()),
+            ]);
+            say(frame, page, &not_here(app, &rel), look);
+            put(frame, what, start);
+            spots.push((what, Spot::Do(Do::Edit)));
         }
         None => say(frame, page, &not_here(app, &rel), look),
     }

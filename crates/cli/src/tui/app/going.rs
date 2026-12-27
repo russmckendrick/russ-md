@@ -51,6 +51,9 @@ impl App {
             || self.saved(rel).is_some()
             || self.binned(rel).is_some()
             || rel == self.today_rel()
+            || self
+                .empty_day
+                .is_some_and(|day| rel == self.rel_of_day(day))
     }
 
     /// Shows the note at `rel` on top of the one that is read, from the place `from` in it.

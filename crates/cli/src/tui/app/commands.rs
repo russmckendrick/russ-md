@@ -15,7 +15,7 @@ use russmd_core::{address, article, lang, link, template, vault};
 
 use super::filing::Wanted;
 use super::picking::{Choice, For, Offer, Picker};
-use super::{App, Ask, Column, Input, Place, Row, Spot, To, saved};
+use super::{App, Ask, Column, Input, Place, Spot, To, Which, saved};
 use crate::notes::{Job, Setting};
 use crate::tui::editor::Make;
 
@@ -30,6 +30,17 @@ pub enum Command {
     Go(Place),
     PreviousDay,
     NextDay,
+    /// See the daily notes as a calendar, or on the Todo page turn it into one and back.
+    Calendar,
+    ShowDays,
+    DaysByWeek(bool),
+    TodosAsCalendar(bool),
+    TodosByWeek(bool),
+    /// The week or the month before on a calendar, the one after, and the one with today.
+    StepCalendar(i32),
+    CalendarNow,
+    /// Go to a line of a note, counted from 1.
+    ShowLine(PathBuf, usize),
     ToggleSidebar,
     ToggleList,
     ToggleFocus,
@@ -174,6 +185,7 @@ impl Command {
             '4' => Command::Go(Place::Links),
             '[' => Command::PreviousDay,
             ']' => Command::NextDay,
+            'D' => Command::Calendar,
             'b' => Command::ToggleSidebar,
             'v' => Command::ToggleList,
             'z' => Command::ToggleFocus,
@@ -351,8 +363,18 @@ impl App {
                 };
                 self.go(place, column);
             }
-            Command::PreviousDay => self.other_day(1),
-            Command::NextDay => self.other_day(-1),
+            Command::PreviousDay => self.step_day(-1),
+            Command::NextDay => self.step_day(1),
+            Command::Calendar if self.place == Place::Todo => {
+                return self.show_todos_as(!self.settings.todos_as_calendar);
+            }
+            Command::Calendar | Command::ShowDays => self.show_days(),
+            Command::DaysByWeek(on) => return self.show_by_week(Which::Days, on),
+            Command::TodosAsCalendar(on) => return self.show_todos_as(on),
+            Command::TodosByWeek(on) => return self.show_by_week(Which::Todos, on),
+            Command::StepCalendar(by) => self.step_span(by),
+            Command::CalendarNow => self.show_now(),
+            Command::ShowLine(note, line) => self.show_line(note, line),
             Command::ToggleSidebar => {
                 self.sidebar = !self.sidebar;
                 self.leave_hidden();
@@ -593,6 +615,8 @@ impl App {
         let (comparing, conflict) = (self.comparing(), self.past.copy().is_some());
         let tag = self.shown_tag();
         let folder = self.place.folder().map(Path::to_path_buf);
+        let is_todo = self.place == Place::Todo;
+        let on_todo = |key, other| if is_todo { key } else { other };
         let customise = if matches!(self.place, Place::Collection(_)) {
             lang::links::customise_collection()
         } else {
@@ -642,6 +666,24 @@ impl App {
                 lang::commands::go_to_today(),
                 "1",
                 Do::Go(Place::Today),
+            ),
+            (
+                true,
+                lang::commands::show_daily_notes_as_a_calendar(),
+                on_todo("", "D"),
+                Do::ShowDays,
+            ),
+            (
+                true,
+                lang::commands::show_daily_notes_by_week(),
+                "",
+                Do::DaysByWeek(true),
+            ),
+            (
+                true,
+                lang::commands::show_daily_notes_by_month(),
+                "",
+                Do::DaysByWeek(false),
             ),
             (true, lang::common::previous_day(), "[", Do::PreviousDay),
             (true, lang::common::next_day(), "]", Do::NextDay),
@@ -841,6 +883,30 @@ impl App {
             ),
             (true, lang::common::quick_capture(), "a", Do::QuickCapture),
             (true, lang::commands::show_todo(), "2", Do::Go(Place::Todo)),
+            (
+                !self.settings.todos_as_calendar || !is_todo,
+                lang::commands::show_todos_as_a_calendar(),
+                on_todo("D", ""),
+                Do::TodosAsCalendar(true),
+            ),
+            (
+                true,
+                lang::commands::show_todos_by_week(),
+                "",
+                Do::TodosByWeek(true),
+            ),
+            (
+                true,
+                lang::commands::show_todos_by_month(),
+                "",
+                Do::TodosByWeek(false),
+            ),
+            (
+                self.settings.todos_as_calendar || !is_todo,
+                lang::commands::show_todos_as_a_list(),
+                on_todo("D", ""),
+                Do::TodosAsCalendar(false),
+            ),
             (true, lang::common::show_links(), "4", Do::Go(Place::Links)),
             (true, lang::common::add_a_link(), "u", Do::AddLink),
             (
@@ -1212,11 +1278,14 @@ impl App {
                 let place = self.place.clone();
                 (Some(Thing::Place(place.clone())), Spot::Place(place))
             }
+            Column::Note if self.calendar_kind().is_some() => match self.calendar_menu() {
+                Some((thing, spot)) => (Some(thing), spot),
+                None => (None, Spot::Search),
+            },
             Column::List if self.unchosen => (None, Spot::Search),
             Column::List if self.place == Place::Todo => {
-                let row = self.rows.get(self.row);
-                let is_item = matches!(row, Some(Row::Item { .. }));
-                (is_item.then_some(Thing::Todo), Spot::Row(self.row))
+                let todo = self.chosen_todo().map(|_| Thing::Todo);
+                (todo, Spot::Row(self.row))
             }
             Column::List => (self.on_show().map(Thing::File), Spot::Hit(self.hit)),
             Column::Note => (self.on_show().map(Thing::File), Spot::Column(Column::Note)),
@@ -1224,7 +1293,7 @@ impl App {
         let near = self.spot_of(&spot);
         // A menu of the note is under the line that names it, and not under the whole of it.
         let near = near.map(|area| Rect {
-            height: if self.column == Column::Note {
+            height: if spot == Spot::Column(Column::Note) {
                 1
             } else {
                 area.height
@@ -1240,7 +1309,7 @@ impl App {
     }
 
     /// Where something was last drawn.
-    fn spot_of(&self, spot: &Spot) -> Option<Rect> {
+    pub(super) fn spot_of(&self, spot: &Spot) -> Option<Rect> {
         let mut spots = self.spots.iter();
         spots
             .find(|(_, drawn)| drawn == spot)
@@ -1467,8 +1536,13 @@ impl App {
 
     /// The menu of the todo that is chosen on the Todo page.
     fn todo_menu(&self) -> Vec<Offer> {
-        let Some(Row::Item { item: todo, .. }) = self.rows.get(self.row) else {
+        let Some((rel, todo)) = self.chosen_todo() else {
             return Vec::new();
+        };
+        let open = if self.is_todo_calendar() {
+            Command::ShowLine(rel, todo.line)
+        } else {
+            Command::Turn(Column::Note)
         };
         let item = |name: &str, key, command| Offer::new(name.to_owned(), key, Choice::Do(command));
         let tick = if todo.done {
@@ -1478,7 +1552,7 @@ impl App {
         };
         let mut menu = vec![
             item(tick, "space", Command::Tick),
-            item(lang::common::open_note(), "↩", Command::Turn(Column::Note)),
+            item(lang::common::open_note(), "↩", open),
         ];
         if !todo.done {
             menu.push(Offer::rule());

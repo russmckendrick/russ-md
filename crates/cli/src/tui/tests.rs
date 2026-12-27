@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod calendar;
 mod cards;
 mod drawing;
 mod dressing;
@@ -152,12 +153,17 @@ fn it_opens_on_today_and_goes_through_the_days_there_are() {
     let screen = run.screen();
     assert!(screen.contains("Thursday 24 December 2026"), "{screen}");
     assert!(screen.contains("☐ Post the cards"), "{screen}");
+    // A day at a time, as in the app, whether or not it has a note.
     run.keys("[");
+    let screen = run.screen();
+    assert!(
+        screen.contains("No note for Wednesday 23 December 2026"),
+        "{screen}"
+    );
+    assert!(screen.contains("↩ start this day’s note"), "{screen}");
+    run.keys("[[[");
     assert!(run.screen().contains("Wrapped."));
-    // There is no day before it, and today is the last.
-    run.keys("[");
-    assert!(run.screen().contains("Wrapped."));
-    run.keys("]]");
+    run.keys("]]]]");
     assert!(run.screen().contains("Quiet morning."));
 }
 

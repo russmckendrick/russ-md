@@ -6,6 +6,7 @@
 //! is chosen, and the note. The place and the row are the whole of the choice. The note is
 //! worked out from them, so it is never one that the list does not have.
 
+mod calendar;
 mod commands;
 mod filing;
 mod finding;
@@ -55,8 +56,10 @@ use russmd_core::spelling::Checked;
 use russmd_core::theme::Accent;
 use russmd_core::timeline;
 use russmd_core::todo::{Group, Item, Plan};
-use russmd_core::{address, daily, dates, lang, library, link, tags, todo};
+use russmd_core::{address, daily, dates, due, lang, library, link, tags, todo};
 
+use self::calendar::Calendars;
+pub use self::calendar::{At, Entry as OnDay, Page, Under, Which};
 pub use self::commands::Command as Do;
 use self::commands::Command;
 use self::filing::{Doing, Wanted};
@@ -721,8 +724,11 @@ pub struct App {
     pub clock: Clock,
     /// Nothing in the list is chosen, which `esc` in it does.
     pub unchosen: bool,
+    /// The day that is shown as one with no note.
+    pub empty_day: Option<Date>,
     /// What is where the note would be then.
     pub backdrop: Backdrop,
+    pub calendars: Calendars,
 
     pub rows: Vec<Row>,
     pub row: usize,
@@ -859,7 +865,9 @@ impl App {
             show_pictures: true,
             clock: Clock::default(),
             unchosen: false,
+            empty_day: None,
             backdrop: Backdrop::new(),
+            calendars: Calendars::default(),
             rows: Vec::new(),
             row: 0,
             rows_top: 0,
@@ -982,7 +990,7 @@ impl App {
 
     /// The note the third column is to show, what led to it and where in it to begin.
     fn wanted(&self) -> Option<Shown> {
-        if self.unchosen || self.has_selected() {
+        if self.has_selected() || self.is_todo_calendar() {
             return None;
         }
         let shown = |rel: &Path, by: String, from| Shown {
@@ -995,6 +1003,12 @@ impl App {
             chosen: None,
             lifted: BTreeSet::new(),
         };
+        if let Some(day) = self.empty_day.filter(|_| self.place == Place::Today) {
+            return Some(shown(&self.rel_of_day(day), String::new(), None));
+        }
+        if self.unchosen {
+            return None;
+        }
         if self.place == Place::Todo {
             return match self.rows.get(self.row)? {
                 Row::Item { rel, item } => {
@@ -1024,6 +1038,10 @@ impl App {
     /// where it was scrolled to, and so do those its links were followed to.
     fn aim(&mut self) {
         self.aim_at_list();
+        // Todo as a calendar has no list beside it for the keyboard to be in.
+        if self.is_todo_calendar() && self.column == Column::List {
+            self.column = Column::Note;
+        }
         self.tidy_find();
         self.tidy_marking();
     }
@@ -1191,7 +1209,7 @@ impl App {
     fn go(&mut self, place: Place, column: Column) {
         self.let_go_of_info();
         self.column = column;
-        self.unchosen = false;
+        (self.unchosen, self.empty_day) = (false, None);
         self.searched_from = None;
         self.home();
         self.let_go_of_selected();
@@ -1374,6 +1392,7 @@ impl App {
                 self.leave_what_has_gone();
                 self.show_what_was_made();
                 self.search();
+                self.day_was_begun();
                 self.read_while_writing();
                 // Today's need not be there.
                 let gone = self
@@ -2065,6 +2084,9 @@ impl App {
             }
             return None;
         }
+        if let Some(done) = self.calendar_key(key) {
+            return done;
+        }
         if let KeyCode::Char(letter) = key.code
             && let Some(command) = Command::of_key(letter)
         {
@@ -2125,6 +2147,10 @@ impl App {
             (Column::Sidebar, Left | Char('h')) => self.close_branch(),
             (Column::Sidebar, Right | Char('l') | Enter) => self.column = Column::List,
 
+            // The calendar is beside the days while none of them is chosen.
+            (Column::List, Right | Char('l')) if self.calendar_kind().is_some() => {
+                self.column = Column::Note;
+            }
             // With nothing chosen, the first of these chooses what was.
             (Column::List, Char(' ' | 'x' | 'l') | Right | Enter) if self.unchosen => {
                 self.unchosen = false;
@@ -2132,11 +2158,7 @@ impl App {
             (Column::List, Char(' ' | 'x')) if self.place == Place::Todo => {
                 return self.tick_chosen();
             }
-            (Column::List, Char('c')) if self.place == Place::Todo => {
-                self.show_done = !self.show_done;
-                self.just_ticked.clear();
-                self.list_todos();
-            }
+            (Column::List, Char('c')) if self.place == Place::Todo => self.toggle_done(),
             // Reads on in the note beside the list.
             (Column::List, Char(' ')) => self.scroll_note(self.whole_note()),
             (Column::List, Right | Char('l') | Enter) if self.shown.is_some() => {
@@ -2160,7 +2182,7 @@ impl App {
             (Column::List, Left | Char('h')) => self.column = Column::Sidebar,
 
             (Column::Note, Esc | Backspace) => {
-                if !self.back() {
+                if !self.back() && !self.back_to_days() {
                     self.column = Column::List;
                 }
             }
@@ -2168,6 +2190,7 @@ impl App {
             (Column::Note, Right | Char('l')) if self.info_is_there() => {
                 self.show_info(None);
             }
+            (Column::Note, Enter) if self.empty_day.is_some() => return self.write(),
             (Column::Note, Enter) => {
                 let goes = self.chosen_mark()?.goes.clone();
                 return self.act(&goes);
@@ -2184,9 +2207,13 @@ impl App {
 
     /// Lets go of what is chosen in the list. The note goes from the third column, and what
     /// was chosen is where the next key begins.
+    /// Under Today the calendar of the days is there then.
     pub(super) fn choose_nothing(&mut self) {
-        self.unchosen = true;
         self.home();
+        if self.place == Place::Today && !self.unchosen {
+            self.lay_out_days();
+        }
+        (self.unchosen, self.empty_day) = (true, None);
     }
 
     /// Goes to the next search kept in the app, and after the last to every note.
@@ -2238,7 +2265,9 @@ impl App {
                 if let To::Search { words } = to {
                     return self.keep_search(text, words);
                 }
-                if text.trim().is_empty() {
+                // A todo that was begun on a day of the calendar has its day already.
+                let is_todo = to == To::Todo;
+                if text.trim().is_empty() || is_todo && due::without(&text).trim().is_empty() {
                     return None;
                 }
                 return Some(match to {
@@ -2322,7 +2351,11 @@ impl App {
 
     /// Goes round the columns.
     fn turn(&mut self, by: usize) {
-        let columns = [Column::Sidebar, Column::List, Column::Note];
+        let columns: &[Column] = if self.is_todo_calendar() {
+            &[Column::Sidebar, Column::Note]
+        } else {
+            &[Column::Sidebar, Column::List, Column::Note]
+        };
         let at = columns.iter().position(|&column| column == self.column);
         let by = if by == 1 { 1 } else { columns.len() - 1 };
         self.column = columns[(at.unwrap_or(0) + by) % columns.len()];
@@ -2339,7 +2372,7 @@ impl App {
         match self.column {
             Column::Sidebar => self.move_side(by),
             Column::Note => self.scroll_note(by),
-            Column::List if self.unchosen => self.unchosen = false,
+            Column::List if self.unchosen => (self.unchosen, self.empty_day) = (false, None),
             Column::List if self.place == Place::Todo => {
                 self.row = self
                     .row
@@ -2356,28 +2389,10 @@ impl App {
         }
     }
 
-    /// The daily note `by` days further back, of those there are. The pinned ones are above
-    /// the rest in the list, so it is gone by their days.
-    fn other_day(&mut self, by: isize) {
-        if self.place != Place::Today {
-            self.go(Place::Today, Column::Note);
-        }
-        self.unchosen = false;
-        let mut days: Vec<(Date, usize)> = self
-            .hits
-            .iter()
-            .enumerate()
-            .filter_map(|(at, hit)| Some((self.day_of(&hit.rel)?, at)))
-            .collect();
-        days.sort_by_key(|(day, _)| std::cmp::Reverse(*day));
-        let now = days.iter().position(|(_, at)| *at == self.hit);
-        let to = now.map_or(0, |now| now.saturating_add_signed(by));
-        if let Some((_, at)) = days.get(to.min(days.len().saturating_sub(1))) {
-            self.hit = *at;
-        }
-    }
-
     fn tick_chosen(&mut self) -> Option<Ask> {
+        if self.is_todo_calendar() {
+            return self.tick_on_calendar();
+        }
         let Some(Row::Item { rel, item }) = self.rows.get_mut(self.row) else {
             return None;
         };

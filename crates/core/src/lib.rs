@@ -48,6 +48,7 @@ pub mod assistant;
 pub mod attachment;
 pub mod bear;
 pub mod bookmarks;
+pub mod calendar;
 pub mod callout;
 mod carried;
 pub mod clients;
