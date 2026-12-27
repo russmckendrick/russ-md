@@ -12,8 +12,8 @@ use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     MouseButton, MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement,
     Styled, Subscription, Window,
-    base::TextSelection,
     base::text::{MarkdownExtensions, RangeHighlight, RenderedText, TextViewState},
+    base::{ElementExt as _, TextSelection},
     component::input::{InputEvent, InputState},
     div, px,
 };
@@ -762,6 +762,9 @@ impl Workspace {
                 };
                 past::button("highlight-passage", label, HighlightPassage, 26., palette)
                     .tooltip(tip::keyed(label, HighlightPassage))
+                    // A press anywhere else clears the selection, and the click would then
+                    // find nothing to mark.
+                    .keep_text_selection("keep")
             }))
             .child(
                 header_button("page-details", "Details", Icon::Info, palette)

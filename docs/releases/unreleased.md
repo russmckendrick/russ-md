@@ -12,4 +12,4 @@ Nothing yet.
 
 ## Fixed
 
-Nothing yet.
+- The Highlight button marks the words you have selected in a saved page. Pressing it used to clear the selection first, so nothing was marked; `⇧⌘H` and the right-click menu were not affected.
