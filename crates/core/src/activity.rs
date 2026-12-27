@@ -17,8 +17,10 @@ use crate::{Error, Result};
 
 const FILE_NAME: &str = "activity.jsonl";
 /// Past this size the oldest lines are dropped.
-const TRIM_AT: u64 = 2 * 1024 * 1024;
-/// How many lines are kept when they are: some months of a busy assistant.
+const TRIM_AT: u64 = 4 * 1024 * 1024;
+/// How many lines are kept when they are: some months of a busy assistant. Fewer are if
+/// these come to more than half of [`TRIM_AT`], or a list of long names would be written
+/// again at every change.
 const KEEP: usize = 10_000;
 
 /// What an assistant did to a note.
@@ -114,11 +116,14 @@ pub fn record(data_dir: &Path, entry: &Entry) -> Result<()> {
 /// Drops all but the latest lines.
 fn trim(path: &Path) -> Result<()> {
     let text = fs::read_to_string(path).map_err(|error| Error::io("read", path, error))?;
-    let lines: Vec<&str> = text.lines().collect();
-    let kept = &lines[lines.len().saturating_sub(KEEP)..];
-    let mut shorter = kept.join("\n");
-    shorter.push('\n');
-    crate::fs::write_atomic(path, shorter.as_bytes())
+    let mut from = text.len();
+    for line in text.split_inclusive('\n').rev().take(KEEP) {
+        if (text.len() - from + line.len()) as u64 > TRIM_AT / 2 {
+            break;
+        }
+        from -= line.len();
+    }
+    crate::fs::write_atomic(path, &text.as_bytes()[from..])
 }
 
 /// The latest changes, newest first, `most` at the most. No list yet is an empty one. A
@@ -315,31 +320,44 @@ mod tests {
         Ok(())
     }
 
+    /// Fills the list to just past the size at which it is trimmed, with lines about a note
+    /// called `name`, and adds one more. Gives how many there were.
+    fn overfilled(data_dir: &Path, name: &str) -> Result<usize> {
+        let path = file(data_dir);
+        let mut line = serde_json::to_string(&entry(0, name)).map_err(|error| Error::Format {
+            what: "a line",
+            path: path.clone(),
+            detail: error.to_string(),
+        })?;
+        line.push('\n');
+        let lines = TRIM_AT as usize / line.len() + 1;
+        fs::write(&path, line.repeat(lines)).map_err(|error| Error::io("write", &path, error))?;
+        record(data_dir, &entry(42, "Newest.md"))?;
+        Ok(lines)
+    }
+
     #[test]
     fn a_long_list_loses_its_oldest_lines() -> Result<()> {
         let dir = temporary()?;
-        let path = file(dir.path());
-        // Just under the size at which the list is trimmed, in lines like real ones.
-        let line = serde_json::to_string(&entry(0, &"long name ".repeat(20))).map_err(|error| {
-            Error::Format {
-                what: "a line",
-                path: path.clone(),
-                detail: error.to_string(),
-            }
-        })?;
-        let lines = (TRIM_AT as usize / (line.len() + 1)) + 1;
-        let mut text = String::new();
-        for _ in 0..lines {
-            text.push_str(&line);
-            text.push('\n');
-        }
-        fs::write(&path, text).map_err(|error| Error::io("write", &path, error))?;
-        assert!(lines > KEEP);
-
-        record(dir.path(), &entry(42, "Newest.md"))?;
+        assert!(overfilled(dir.path(), "Work/A plan.md")? > KEEP);
         let kept = recent(dir.path(), usize::MAX)?;
         assert_eq!(kept.len(), KEEP);
         assert_eq!(kept[0].at, 42);
+        Ok(())
+    }
+
+    #[test]
+    fn a_list_of_long_names_is_not_written_again_at_every_change() -> Result<()> {
+        let dir = temporary()?;
+        assert!(overfilled(dir.path(), &"long name ".repeat(60))? < KEEP);
+        let size = |dir: &Path| fs::metadata(file(dir)).map(|found| found.len());
+        let after = size(dir.path()).map_err(|error| Error::io("read", dir.path(), error))?;
+        assert!(after <= TRIM_AT / 2, "{after}");
+        let kept = recent(dir.path(), usize::MAX)?;
+        assert_eq!(kept[0].at, 42);
+        // Whole lines are kept: none is cut in two.
+        assert_eq!(kept.last().map(|entry| entry.at), Some(0));
+        assert!(kept.len() > 1000);
         Ok(())
     }
 
