@@ -187,15 +187,9 @@ fn a_daily_note_keeps_its_name_and_a_template_is_called_by_its_file() {
     run.keys("1r");
     assert!(run.app.typing.is_none());
     assert_eq!(run.said(), "A daily note is called by its date");
-    run.keys("3");
-    let at = |run: &Run| {
-        run.app
-            .hits
-            .iter()
-            .position(|hit| hit.rel.starts_with("Templates"))
-    };
-    run.app.hit = at(&run).unwrap();
-    run.press(KeyCode::Char('l'));
+    run.settings(Pane::Templates);
+    run.row("Meeting");
+    run.does(KeyCode::Enter);
     run.keys("r notes");
     run.does(KeyCode::Enter);
     assert_eq!(run.read("Templates/Meeting notes.md"), "# {{title}}\n");
@@ -209,13 +203,9 @@ fn what_the_app_keeps_beside_a_note_goes_with_it() {
         ..Settings::default()
     };
     settings.save(&run.notes.data_dir).unwrap();
-    run.app.hit = run
-        .app
-        .hits
-        .iter()
-        .position(|hit| hit.rel.starts_with("Templates"))
-        .unwrap();
-    run.press(KeyCode::Char('l'));
+    run.settings(Pane::Templates);
+    run.row("Meeting");
+    run.does(KeyCode::Enter);
     run.keys("r of the day");
     run.does(KeyCode::Enter);
     let now = Settings::load(&run.notes.data_dir).unwrap();

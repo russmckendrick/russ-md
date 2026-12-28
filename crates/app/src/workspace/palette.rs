@@ -245,19 +245,17 @@ impl Workspace {
                 action: action.boxed_clone(),
             };
 
+        // A template is chosen by its command, and is changed in Settings.
+        let listed = library.notes.iter().filter(|note| !note.template);
         let (notes, commands, notes_first) = if typed.is_empty() {
             // Nothing typed: the notes changed most recently, then every command.
             (
-                library.notes.iter().take(RECENT).map(note_row).collect(),
+                listed.take(RECENT).map(note_row).collect(),
                 palette.commands.iter().map(command_row).collect(),
                 true,
             )
         } else {
-            let notes = rank::rank(
-                typed,
-                library.notes.iter().map(|note| (note, note.title.as_str())),
-                NOTES,
-            );
+            let notes = rank::rank(typed, listed.map(|note| (note, note.title.as_str())), NOTES);
             let commands = rank::rank(
                 typed,
                 palette

@@ -948,12 +948,11 @@ impl Settings {
         self.quick_entry_destination = to.id().to_owned();
     }
 
-    /// The notes All notes lists: every one, or all but the daily ones.
+    /// The notes All notes lists: all but the templates, and but the daily ones too unless
+    /// they are asked for.
     pub fn all_notes(&self) -> Scope {
-        if self.days_in_all_notes {
-            Scope::All
-        } else {
-            Scope::Standalone
+        Scope::AllNotes {
+            days: self.days_in_all_notes,
         }
     }
 

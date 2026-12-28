@@ -277,6 +277,9 @@ fn search_finds_as_the_app_does_and_says_when_it_does_not() {
     let json: serde_json::Value = serde_json::from_str(&phrase).unwrap();
     assert_eq!(json["notes"], 1);
     assert_eq!(json["found"][0]["note"], "Plan.md");
+    // A template is in Settings and not among what is found.
+    place.write("Templates/Trip.md", "# {{title}}\n\nA rucksack\n");
+    assert_eq!(place.run(&["search", "rucksack"]).status.code(), Some(1));
     let none = place.run(&["search", "absent"]);
     assert_eq!(none.status.code(), Some(1));
     assert_eq!(out(&none), "0 notes\n");

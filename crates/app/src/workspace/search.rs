@@ -257,12 +257,13 @@ impl Workspace {
         let index = self.index.clone();
         let texts = FileText::standing(cx).map_or_else(Texts::default, |files| files.texts.clone());
         search.texts = texts.clone();
+        let templates = self.templates_folder.clone();
         let limits = Limits {
             today: Some(self.today),
             ..Limits::default()
         };
         let found = cx.background_spawn(async move {
-            let mut results = index.search_with(&typed, limits, &texts);
+            let mut results = index.search_notes(&templates, &typed, limits, &texts);
             // A tag is on saved web pages too, and those with it come after the notes. Any
             // other search is of notes: the Links page has its own.
             if typed

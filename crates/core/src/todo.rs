@@ -962,6 +962,7 @@ mod tests {
             created: None,
             cloud: false,
             daily,
+            template: false,
             blank: false,
         }
     }

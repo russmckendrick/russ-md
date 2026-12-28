@@ -51,7 +51,10 @@ pub(super) struct Into {
 
 impl Into {
     /// `top`, by the name a menu has for it, and every folder in it.
-    pub(super) fn all(top: (PathBuf, &str), folders: &[Folder]) -> Vec<Into> {
+    pub(super) fn all<'a>(
+        top: (PathBuf, &str),
+        folders: impl IntoIterator<Item = &'a Folder>,
+    ) -> Vec<Into> {
         let mut all = vec![Into {
             rel: top.0.clone(),
             name: top.1.to_owned(),
@@ -389,7 +392,8 @@ impl App {
             return;
         };
         let top = (PathBuf::new(), lang::folders::notes_folder());
-        let mut all = Into::all(top, &found.library.folders);
+        let folders = found.library.sidebar_folders(&self.templates);
+        let mut all = Into::all(top, folders);
         // The folder that they are all in is not somewhere to move them to.
         all.retain(|into| {
             notes

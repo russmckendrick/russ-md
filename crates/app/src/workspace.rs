@@ -1123,7 +1123,7 @@ impl Workspace {
             .notes
             .iter()
             .enumerate()
-            .filter(|(_, note)| scope.holds(&note.rel, note.daily.is_some()))
+            .filter(|(_, note)| scope.holds(&note.rel, note.kind()))
             .filter(|(_, note)| {
                 tagged
                     .as_ref()
@@ -1292,8 +1292,7 @@ impl Workspace {
     /// says so: the list is of the days instead. Any other list stays, as it does when a
     /// note that is not in it is shown.
     fn list_the_days(&mut self, cx: &mut Context<Self>) {
-        if self.selection == Selection::AllNotes
-            && Session::global(cx).settings.all_notes() == Scope::Standalone
+        if self.selection == Selection::AllNotes && !Session::global(cx).settings.days_in_all_notes
         {
             self.selection = Selection::Today;
             self.refresh_list(None, cx);
@@ -1303,11 +1302,12 @@ impl Workspace {
 
     /// The other way about: a note that is not a day's is to be on the sheet, and the list
     /// is of the days, as it is when the app opens. It is of all the notes instead, so that
-    /// the open note is in it.
+    /// the open note is in it. A template would be in neither, and the list stays.
     fn list_the_notes(&mut self, note: &Path, cx: &mut Context<Self>) {
         if self.selection == Selection::Today
             && self.library.note_at(note).is_some()
             && self.row_of(note).is_none()
+            && !self.is_template(note)
         {
             self.selection = Selection::AllNotes;
             self.refresh_list(None, cx);
@@ -1364,10 +1364,13 @@ impl Workspace {
         }
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
-                (Selection::AllNotes, true) if self.library.notes.is_empty() => {
-                    lang::notes::this_folder_has_no_notes_yet()
+                (Selection::AllNotes, true) => {
+                    if self.library.notes.iter().any(|note| note.daily.is_some()) {
+                        lang::notes::no_notes_but_the_daily_ones()
+                    } else {
+                        lang::notes::this_folder_has_no_notes_yet()
+                    }
                 }
-                (Selection::AllNotes, true) => lang::notes::no_notes_but_the_daily_ones(),
                 (Selection::Tag(_), true) if self.links_in_list.is_empty() => {
                     lang::notes::no_notes_have_this_tag()
                 }

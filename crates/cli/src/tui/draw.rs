@@ -2258,7 +2258,7 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
             (false, place) if place.links().is_some() => lang::terminal::no_link_holds_that(),
             (false, _) => lang::terminal::no_note_holds_that(),
             (true, Place::Links) => lang::terminal::no_links_are_saved_yet(),
-            (true, Place::All) if app.has_notes() => lang::terminal::no_notes_but_the_daily_ones(),
+            (true, Place::All) if app.has_days() => lang::terminal::no_notes_but_the_daily_ones(),
             (true, Place::All) => lang::terminal::there_are_no_notes_yet_press(),
             (true, Place::Trash) => lang::trash::the_trash_is_empty(),
             (true, _) => lang::terminal::there_is_nothing_here_yet(),

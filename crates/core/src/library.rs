@@ -43,6 +43,8 @@ pub struct Note {
     /// The day this note is the daily note for, if it is in the folder that was named
     /// for the days when the notes folder was read.
     pub daily: Option<Date>,
+    /// It is a template: it was in the folder that was named for them then.
+    pub template: bool,
     /// Nothing has been written in it: it is as a new note, or a new daily note, is made.
     pub blank: bool,
 }
@@ -71,12 +73,30 @@ impl Note {
         self.daily
     }
 
+    pub fn kind(&self) -> Kind {
+        match (self.daily, self.template) {
+            (Some(_), _) => Kind::Day,
+            (None, true) => Kind::Template,
+            (None, false) => Kind::Note,
+        }
+    }
+
     /// Whether it is the note of a day that nothing was written on, which the list of the
     /// daily notes leaves out unless [`crate::settings::Settings::show_empty_days`] is on
     /// (the plan, section 3.1). Today is always one of the days, whatever is in its note.
     pub fn is_empty_day(&self, today: Date) -> bool {
         self.blank && self.daily.is_some_and(|day| day != today)
     }
+}
+
+/// What a note is for, which says whether All notes has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Note,
+    /// The note of a day. The days have a list of their own.
+    Day,
+    /// Templates are in Settings (decision 94).
+    Template,
 }
 
 /// One folder in the sidebar tree.
@@ -91,8 +111,12 @@ pub struct Folder {
 impl Folder {
     /// Every one of `folders` and what is in them, in the order they are listed, each with
     /// how deep it is.
-    pub fn all(folders: &[Folder]) -> Vec<(&Folder, usize)> {
-        fn list<'a>(folders: &'a [Folder], depth: usize, into: &mut Vec<(&'a Folder, usize)>) {
+    pub fn all<'a>(folders: impl IntoIterator<Item = &'a Folder>) -> Vec<(&'a Folder, usize)> {
+        fn list<'a>(
+            folders: impl IntoIterator<Item = &'a Folder>,
+            depth: usize,
+            into: &mut Vec<(&'a Folder, usize)>,
+        ) {
             for folder in folders {
                 into.push((folder, depth));
                 list(&folder.children, depth + 1, into);
@@ -280,8 +304,8 @@ pub(crate) fn title_key(title: &str) -> Vec<Piece> {
 pub enum Scope {
     /// Every note in the notes folder.
     All,
-    /// Every note but the daily ones, which have a list of their own.
-    Standalone,
+    /// What All notes has: not the templates, and the daily notes only with `days`.
+    AllNotes { days: bool },
     /// The notes in one folder and in the folders inside it.
     Folder(PathBuf),
 }
@@ -292,11 +316,15 @@ impl Scope {
         Scope::Folder(PathBuf::from(INBOX_FOLDER))
     }
 
-    /// Whether the note at `rel` is in it. `daily` says that it is a daily note.
-    pub fn holds(&self, rel: &Path, daily: bool) -> bool {
+    /// Whether the note at `rel` is in it.
+    pub fn holds(&self, rel: &Path, kind: Kind) -> bool {
         match self {
             Scope::All => true,
-            Scope::Standalone => !daily,
+            Scope::AllNotes { days } => match kind {
+                Kind::Note => true,
+                Kind::Day => *days,
+                Kind::Template => false,
+            },
             Scope::Folder(folder) => rel.starts_with(folder),
         }
     }
@@ -311,6 +339,19 @@ pub struct Places<'a> {
     pub links: &'a str,
     /// The folder templates are in (the plan, section 3.32).
     pub templates: &'a str,
+}
+
+impl Places<'_> {
+    /// What the note at `rel` is for, or would be if there is none yet.
+    pub fn kind_of(&self, rel: &Path) -> Kind {
+        if daily_date(self.daily, rel).is_some() {
+            Kind::Day
+        } else if crate::template::is_template(self.templates, rel) {
+            Kind::Template
+        } else {
+            Kind::Note
+        }
+    }
 }
 
 impl Default for Places<'_> {
@@ -377,7 +418,7 @@ impl Library {
     pub fn notes_in<'a>(&'a self, scope: &'a Scope) -> impl Iterator<Item = &'a Note> + 'a {
         self.notes
             .iter()
-            .filter(move |note| scope.holds(&note.rel, note.daily.is_some()))
+            .filter(move |note| scope.holds(&note.rel, note.kind()))
     }
 
     /// How many notes are in `scope`.
@@ -409,8 +450,8 @@ impl Library {
         find(&self.collections, rel)
     }
 
-    /// The folders at the top that the sidebar lists: all but `templates`, the templates'
-    /// own, which Settings has (decision 94).
+    /// The folders at the top that the sidebar lists and something can be moved to: all but
+    /// `templates`, the templates' own, which Settings has (decision 94).
     pub fn sidebar_folders<'a>(&'a self, templates: &'a str) -> impl Iterator<Item = &'a Folder> {
         self.folders
             .iter()
@@ -514,6 +555,7 @@ pub fn of_file(root: &Path, rel: &Path) -> Result<Library> {
             created: read.created,
             cloud: false,
             daily: None,
+            template: false,
             blank: read.blank,
             path,
         }],
@@ -644,6 +686,7 @@ fn scan_folder(
                         snippet: String::new(),
                         path,
                         daily: daily_date(places.daily, &child_rel),
+                        template: crate::template::is_template(places.templates, &child_rel),
                         rel: child_rel,
                         modified,
                         created: metadata.created().ok(),
@@ -680,6 +723,7 @@ fn scan_folder(
                     modified,
                     created,
                     cloud: false,
+                    template: named,
                     blank: blank && !named,
                 }),
                 Err(error) => library.problems.push(error.to_string()),
@@ -1216,14 +1260,16 @@ mod tests {
         let day = |day| Date::constant(2026, 12, day);
         assert_eq!(empty(day(28)), ["Saturday 26 December 2026"]);
         assert!(empty(day(26)).is_empty());
-        // The daily notes have a list of their own.
+        // The daily notes have a list of their own, and the templates are in Settings.
         assert_eq!(library.count(&Scope::All), 5);
-        assert_eq!(library.count(&Scope::Standalone), 3);
-        assert!(
-            library
-                .notes_in(&Scope::Standalone)
-                .all(|note| note.daily.is_none())
-        );
+        let all = |days| library.count(&Scope::AllNotes { days });
+        assert_eq!((all(true), all(false)), (4, 2));
+        let listed = Scope::AllNotes { days: false };
+        let kinds = library.notes_in(&listed).map(Note::kind);
+        assert!(kinds.into_iter().all(|kind| kind == Kind::Note));
+        // A path says the same as the note that is there.
+        let of = |note: &Note| Places::default().kind_of(&note.rel);
+        assert!(library.notes.iter().all(|note| of(note) == note.kind()));
         Ok(())
     }
 

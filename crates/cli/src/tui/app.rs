@@ -1162,14 +1162,15 @@ impl App {
         self.found.as_ref()?.library.link_at(rel)
     }
 
-    pub fn has_notes(&self) -> bool {
-        let found = self.found.as_ref();
-        found.is_some_and(|found| !found.library.notes.is_empty())
+    /// Whether there are daily notes, which All notes can leave out.
+    pub fn has_days(&self) -> bool {
+        let mut notes = self.found.iter().flat_map(|found| &found.library.notes);
+        notes.any(|note| note.daily.is_some())
     }
 
     fn in_all_notes(&self, note: &Note) -> bool {
         let scope = self.settings.all_notes();
-        scope.holds(&note.rel, note.daily.is_some())
+        scope.holds(&note.rel, note.kind())
     }
 
     /// The day the note at `rel` is for, if it is a daily note.
@@ -1944,7 +1945,10 @@ impl App {
             let mut results = if of.is_some() {
                 found.index.search_links(&typed, limits)
             } else {
-                found.index.search_with(&typed, limits, &self.file_texts)
+                let files = &self.file_texts;
+                found
+                    .index
+                    .search_notes(&self.templates, &typed, limits, files)
             };
             if let Some(of) = of.filter(|of| *of != link::Place::All) {
                 results.found.retain(|result| {

@@ -47,7 +47,7 @@ A bar at the top of a template has what you need while you write it:
 
 A ready-made template is part of the app until you first change or rename it. It then becomes a file of yours, and the app never writes over it. **Remove** takes a ready-made one off the list. One that you remove or delete does not come back by itself. Click **Put Back** under the templates to list the missing ones again.
 
-Your own templates are files in the `Templates` folder in your notes folder. That folder is not in the sidebar. You can change which folder it is under **Where templates are kept**.
+Your own templates are files in the `Templates` folder in your notes folder. That folder is not in the sidebar or in **Move To**, and your templates are not in **All notes** or in search. You can change which folder it is under **Where templates are kept**.
 
 ### Words that are filled in
 
@@ -61,7 +61,7 @@ Your own templates are files in the `Templates` folder in your notes folder. Tha
 | `{{time}}` | The time, such as 14:32 |
 | `{{yesterday}}` and `{{tomorrow}}` | Those dates. `[[{{yesterday}}]]` links to the daily note before |
 
-A template of your own is an ordinary note otherwise, so it is in **All notes** and in search. Its todos are left out of **Todo**, and renaming it changes its file and not its heading.
+Todos in a template are left out of **Todo**. Renaming a template changes its file and not its heading.
 
 ### A layout for daily notes
 

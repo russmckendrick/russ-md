@@ -18,6 +18,13 @@ fn notes() -> Run {
 }
 
 impl Run {
+    /// The notes in the list, by their paths.
+    fn paths(&self) -> Vec<String> {
+        let hits = self.app.hits.iter();
+        hits.map(|hit| hit.rel.to_string_lossy().into_owned())
+            .collect()
+    }
+
     /// The names in the Templates pane, with what is said of each.
     fn templates(&self) -> Vec<String> {
         let rows = self.app.rows_of_pane();
@@ -219,20 +226,61 @@ fn the_folder_of_the_templates_is_not_in_the_sidebar_whatever_it_is_called() {
     assert_eq!(folders(&run), ["Inbox", "Daily", "Work"]);
     // Another folder is that of the templates. It goes from the sidebar, and from the page.
     run.go_to(&Place::Folder("Work".into()));
-    run.app.settings_are(Settings {
+    let settings = Settings {
         templates_folder: "Work".into(),
         ..Settings::default()
-    });
+    };
+    settings.save(&run.notes.data_dir).unwrap();
+    run.notes.settings_are(settings.clone());
+    run.app.settings_are(settings);
     run.catch_up();
     assert_eq!(run.app.place, Place::All);
     assert_eq!(folders(&run), ["Inbox", "Daily", "Templates"]);
-    // What is in it is still among all the notes.
-    assert!(
-        run.app
-            .hits
-            .iter()
-            .any(|hit| hit.rel == Path::new("Work/Plan.md"))
-    );
+    // What is in it is no longer among the notes, and what was in the other is.
+    assert_eq!(run.paths(), ["Templates/Trip.md"]);
+}
+
+#[test]
+fn a_template_is_not_among_the_notes_nor_found_nor_a_place_to_move_to() {
+    let mut run = notes();
+    run.go_to(&Place::All);
+    let mut listed = run.paths();
+    listed.sort();
+    assert_eq!(listed, ["Work/Pay/Wages.md", "Work/Plan.md"]);
+    let side = run.app.side();
+    let count = side.iter().find_map(|row| match row {
+        Side::Place {
+            place: Place::All,
+            count,
+            ..
+        } => *count,
+        _ => None,
+    });
+    assert_eq!(count, Some(2));
+    // With the days among them too it is still not there.
+    run.app.settings_are(Settings {
+        days_in_all_notes: true,
+        ..Settings::default()
+    });
+    assert_eq!(run.paths().len(), 3);
+    // Neither its name nor its words find it.
+    for words in ["Trip", "Where"] {
+        run.keys("/");
+        run.keys(words);
+        assert!(run.paths().is_empty(), "{words}");
+        run.press(KeyCode::Esc);
+    }
+    run.choose("Plan");
+    run.take_from_menu("Move To");
+    assert_eq!(run.offered(), ["Notes Folder", "Daily", "  Pay"]);
+    run.press(KeyCode::Esc);
+    // It opens from Settings, and the list stays as it is.
+    run.settings(Pane::Templates);
+    run.row("Trip");
+    run.does(KeyCode::Enter);
+    assert_eq!(run.reading(), Path::new("Templates/Trip.md"));
+    assert_eq!(run.app.place, Place::All);
+    assert_eq!(run.paths().len(), 3);
 }
 
 #[test]

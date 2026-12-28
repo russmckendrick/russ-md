@@ -91,7 +91,7 @@ The window opens with three columns. The sidebar has the strongest tint, the not
 The sliders beside the window controls open [Settings](themes-and-settings.md). You can also press `⌘,`.
 
 - **Today** shows today's note, with the daily notes in the list. The arrow at the end of the row opens the [daily calendar](daily-notes-and-capture.md#the-daily-calendar). See [Daily notes and capture](daily-notes-and-capture.md).
-- **All notes** lists every note except the daily ones, which are under **Today**. It shows how many there are. To list the daily notes there too, click the eye beside the **New note** button, and click it again to leave them out. **Show Daily Notes** in the menu under the list's name does the same.
+- **All notes** lists every note except the daily ones, which are under **Today**, and your [templates](writing-notes.md#managing-your-templates), which are in Settings. It shows how many there are. To list the daily notes there too, click the eye beside the **New note** button, and click it again to leave them out. **Show Daily Notes** in the menu under the list's name does the same.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
 - **Todo** gathers todos from all your notes. See them in a [list or calendar](daily-notes-and-capture.md#todos).
 - **Links** holds [saved web pages](saving-links.md) and their highlights.

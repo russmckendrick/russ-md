@@ -206,7 +206,7 @@ impl Workspace {
     /// list of one tag's notes is not.
     fn would_list(&self, note: &Path, cx: &App) -> bool {
         !matches!(self.selection, Selection::Tag(_))
-            && self.scope(cx).holds(note, self.daily_date(note).is_some())
+            && self.scope(cx).holds(note, self.places().kind_of(note))
     }
 
     /// Shows a note saved from the menu bar's quick entry box, ready to edit: its folder
@@ -571,24 +571,17 @@ impl Workspace {
                 move_to(Path::new("")),
             ));
         }
-        fn list(
-            folders: &[Folder],
-            depth: usize,
-            here: Option<&Path>,
-            move_to: &impl Fn(&Path) -> MoveNotes,
-            into: &mut Vec<Entry>,
-        ) {
-            for folder in folders {
-                if Some(folder.rel.as_path()) != here {
-                    into.push(Entry::item(
+        let all = Folder::all(self.library.sidebar_folders(&self.templates_folder));
+        folders.extend(
+            all.into_iter()
+                .filter(|(folder, _)| Some(folder.rel.as_path()) != here)
+                .map(|(folder, depth)| {
+                    Entry::item(
                         format!("{}{}", "    ".repeat(depth), folder.name),
                         move_to(&folder.rel),
-                    ));
-                }
-                list(&folder.children, depth + 1, here, move_to, into);
-            }
-        }
-        list(&self.library.folders, 0, here, &move_to, &mut folders);
+                    )
+                }),
+        );
         let one = match notes {
             [note] => Some(note),
             _ => None,
@@ -699,7 +692,7 @@ impl Workspace {
         let move_to = move_to(
             folder,
             (lang::folders::notes_folder(), Path::new("")),
-            &self.library.folders,
+            self.library.sidebar_folders(&self.templates_folder),
         );
         let mut entries = vec![
             Entry::item(
@@ -765,25 +758,11 @@ impl Workspace {
 
 /// Everywhere a folder or a collection could go: all of them but itself, those inside it and
 /// the one it is in. `top` is what holds them all, by the name a menu has for it.
-pub(super) fn move_to(moving: &Path, top: (&'static str, &Path), folders: &[Folder]) -> Vec<Entry> {
-    fn list(folders: &[Folder], depth: usize, moving: &Path, into: &mut Vec<Entry>) {
-        for folder in folders {
-            // Nothing inside the folder being moved can take it.
-            if folder.rel == moving {
-                continue;
-            }
-            if can_move_folder(moving, &folder.rel) {
-                into.push(Entry::item(
-                    format!("{}{}", "    ".repeat(depth), folder.name),
-                    MoveFolder {
-                        folder: moving.to_path_buf(),
-                        into: folder.rel.clone(),
-                    },
-                ));
-            }
-            list(&folder.children, depth + 1, moving, into);
-        }
-    }
+pub(super) fn move_to<'a>(
+    moving: &Path,
+    top: (&'static str, &Path),
+    folders: impl IntoIterator<Item = &'a Folder>,
+) -> Vec<Entry> {
     let mut places = Vec::new();
     if can_move_folder(moving, top.1) {
         places.push(Entry::item(
@@ -794,7 +773,20 @@ pub(super) fn move_to(moving: &Path, top: (&'static str, &Path), folders: &[Fold
             },
         ));
     }
-    list(folders, 0, moving, &mut places);
+    let folders = Folder::all(folders).into_iter();
+    places.extend(
+        folders
+            .filter(|(folder, _)| can_move_folder(moving, &folder.rel))
+            .map(|(folder, depth)| {
+                Entry::item(
+                    format!("{}{}", "    ".repeat(depth), folder.name),
+                    MoveFolder {
+                        folder: moving.to_path_buf(),
+                        into: folder.rel.clone(),
+                    },
+                )
+            }),
+    );
     if places.is_empty() {
         Vec::new()
     } else {

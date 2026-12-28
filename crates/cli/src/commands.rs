@@ -97,9 +97,11 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
                 let scanned = notes.scan(&Index::default());
                 (scanned, files.join().unwrap_or_default())
             });
+            let settings = notes.settings();
+            let templates = settings.templates_folder();
             let results = scanned?
                 .index
-                .search_with(&searched(&words), limits, &files);
+                .search_notes(templates, &searched(&words), limits, &files);
             Ok(Ended {
                 found: results.notes > 0,
                 said: if json {

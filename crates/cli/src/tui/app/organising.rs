@@ -209,14 +209,13 @@ impl App {
         let Some(library) = self.library() else {
             return;
         };
-        let (top, all) = if self.is_collection(&folder) {
+        let mut all = if self.is_collection(&folder) {
             let top = (PathBuf::from(&self.links), lang::common::links_label());
-            (top, &library.collections)
+            Into::all(top, &library.collections)
         } else {
             let top = (PathBuf::new(), lang::folders::notes_folder());
-            (top, &library.folders)
+            Into::all(top, library.sidebar_folders(&self.templates))
         };
-        let mut all = Into::all(top, all);
         all.retain(|into| can_move_folder(&folder, &into.rel));
         if all.is_empty() {
             self.say(lang::terminal::there_is_nowhere_to_move().to_owned(), false);

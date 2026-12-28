@@ -219,11 +219,8 @@ fn a_folder_is_moved_to_where_it_can_go_and_a_link_to_it_follows() {
     let mut run = notes();
     run.go_to(&folder("Work/Clients"));
     run.take_from_menu("Move To");
-    // Not itself, nor the one it is in.
-    assert_eq!(
-        run.offered(),
-        ["Notes Folder", "Daily", "Home", "Inbox", "Templates"]
-    );
+    // Not itself, nor the one it is in, nor the templates' own.
+    assert_eq!(run.offered(), ["Notes Folder", "Daily", "Home", "Inbox"]);
     run.pick_named("Home");
     assert!(run.has("Home/Clients/Sam.md"));
     assert_eq!(run.app.place, folder("Home/Clients"));

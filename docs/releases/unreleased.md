@@ -12,7 +12,7 @@ What has changed on `main` since the last release. A change that a user of the a
 ## Changed
 
 - The four ready-made templates, Meeting, Project, Weekly review and Book notes, are listed with your own from the start, and one can be used for daily notes or a folder as it is. The first change you make to one saves it as a file of yours. If you delete or remove one it does not come back, unless you click **Put Back** in **Settings → Templates**. Templates you already have are left as they are.
-- The templates' folder is no longer in the sidebar. Templates are managed in **Settings → Templates**. They are still files in your notes folder.
+- The templates' folder is no longer in the sidebar or in **Move To**, and your templates are no longer in **All notes**, in search or among the notes in `⌘K`. They are managed in **Settings → Templates**. They are still files in your notes folder.
 - Daily notes with nothing written in them are left out of the list of daily notes. Today is always there, and so is one that is open or pinned. Nothing is deleted.
 
 ## Fixed
