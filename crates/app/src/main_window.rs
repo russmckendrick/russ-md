@@ -86,6 +86,21 @@ pub fn show_and(
     show_then(cx, Some(Box::new(then)));
 }
 
+/// Does something in its workspace and leaves the windows as they are, for what is done in
+/// Settings. A main window that is closed is shown, since nothing can be done without it.
+pub fn and_stay(
+    cx: &mut App,
+    then: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+) {
+    cx.defer(move |cx| {
+        if open_window(cx).is_some() {
+            in_workspace(cx, Box::new(then));
+        } else {
+            show_then(cx, Some(Box::new(then)));
+        }
+    });
+}
+
 fn show_then(cx: &mut App, then: Option<Then>) {
     // The request may come from the window itself, which cannot be reached while it is
     // handling an event.

@@ -268,7 +268,7 @@ impl Workspace {
         let caret = caret || self.going_to == Some((date, true));
         self.going_to = Some((date, caret));
         let begin = begin || date == self.today;
-        let days = Session::global(cx).settings.days();
+        let days = Session::global(cx).settings.days(&self.root);
         let rel = daily::rel(&days.folder, date);
         let root = self.root.clone();
         let looked = cx.background_spawn({

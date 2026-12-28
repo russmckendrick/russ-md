@@ -9,7 +9,7 @@ use russmd_core::folders::Details;
 use russmd_core::link::Page;
 use russmd_core::sketch::Part;
 use russmd_core::theme::{Accent, Highlight};
-use russmd_core::{folder_icons, lang, template};
+use russmd_core::{folder_icons, lang};
 
 use super::picking::{For, Picker};
 use super::{App, Ask, Input};
@@ -273,21 +273,18 @@ impl App {
                 },
             },
         ];
-        // Those of a collection and of the templates' own folder are made in another way.
-        let begins = !is_collection && !template::is_template(&self.templates, &folder);
+        // The links of a collection are made in another way.
         let library = self.found.as_ref().map(|found| &found.library);
-        let yours = library.filter(|_| begins);
-        let yours = yours.map_or(Vec::new(), |library| {
-            template::list(library, &self.templates)
-        });
+        let there = library.filter(|_| !is_collection);
+        let there = there.map_or(Vec::new(), |library| self.settings.templates(library));
         let mut templates = vec![None];
-        if !yours.is_empty() {
+        if !there.is_empty() {
             let named = |name: &str| Named {
                 name: name.to_owned(),
                 tint: None,
             };
             let mut all = vec![named(lang::folders::an_empty_note())];
-            for template in yours {
+            for template in there {
                 all.push(named(&template.name));
                 templates.push(Some(template.rel));
             }

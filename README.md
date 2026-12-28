@@ -31,7 +31,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - An image or any other file pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note. A PDF is shown as a card with its first page.
 - In the Inline view, flowcharts, sequence, state, class and entity relationship diagrams and mind maps are edited where they are drawn, and kept in the note as Mermaid text.
 - Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`. A formula goes between dollar signs, in LaTeX's notation, and is drawn.
-- A note in the `Templates` folder is the start of others, and can be the layout of each new daily note.
+- Start a note from a template: four are ready-made, and you can change them and make your own in Settings. One can be the layout of each new daily note.
 - In [Source](docs/guide/writing-notes.md#folding-headings), the arrows beside the line numbers fold headings, front matter and code blocks. [Compare the open and folded editor](docs/development/mockups/pro.html#source).
 - **File → Import from Bear…** brings in a backup or an export from Bear.
 

@@ -16,6 +16,7 @@ use russmd_core::activity;
 use russmd_core::clients::{SERVER_PROGRAM, State};
 use russmd_core::connecting::{Client, Pending};
 use russmd_core::dates::{self, Date};
+use russmd_core::filing::stem_of;
 use russmd_core::importing::Kind;
 use russmd_core::library::Folder;
 use russmd_core::preferences::{self, note_name, note_path, sentence};
@@ -31,11 +32,12 @@ use russmd_core::update::{Install, UPGRADE_COMMAND};
 use russmd_core::{APP_NAME, address, assistant, daily, due, lang, locations, template, vault};
 
 use super::commands::Command;
+use super::filing::Wanted;
 use super::form::{Named, Tint};
 use super::mouse::{Spot, TURN};
 use super::picking::{Choice, For, Offer, Picker};
 use super::{App, Ask, Column, Input};
-use crate::notes::{Facts, Setting, file_typed};
+use crate::notes::{Facts, Job, Setting, file_typed};
 
 /// How many changes of a day are listed until the rest are asked for.
 const LISTED: usize = 12;
@@ -97,6 +99,8 @@ pub enum Words {
     Links,
     Templates,
     Assistant,
+    /// The name of the template whose row is chosen.
+    Template,
     Shortcut(Hotkey),
     /// The path of a notes folder.
     Folder,
@@ -118,6 +122,20 @@ pub enum Act {
     /// Import the bookmarks that one exports.
     ImportLinks,
     NewTemplate,
+    /// Offer what the new notes of can begin from this template, and have one of the folders
+    /// do so, or not any more.
+    UseFor(PathBuf),
+    BeginFrom {
+        folder: PathBuf,
+        template: Option<PathBuf>,
+    },
+    /// Type another name for the template at this path, in its row.
+    Rename(PathBuf),
+    Duplicate(PathBuf),
+    Trash(PathBuf),
+    /// Offer a ready-made template no more, and offer all of them again.
+    RemoveReady(PathBuf),
+    PutBackReady,
     /// Make a template of the app's own daily note, for the daily notes.
     DailyTemplate,
     /// Read a note, which leaves Settings.
@@ -213,6 +231,8 @@ pub struct Panes {
     pub typing: Option<(Words, Input)>,
     /// Why what was typed cannot be.
     refused: Option<String>,
+    /// The template whose row is to be chosen once the notes have been read again.
+    template: Option<PathBuf>,
     pub facts: Option<Facts>,
     /// A change to an assistant's app that is on show and has not been made.
     pending: Option<Pending>,
@@ -401,7 +421,7 @@ impl App {
         }
     }
 
-    fn rows_of_pane(&self) -> Vec<Row> {
+    pub fn rows_of_pane(&self) -> Vec<Row> {
         let lines = self.lines_of_pane().into_iter();
         lines
             .filter_map(|line| match line {
@@ -921,19 +941,16 @@ impl App {
         let settings = &self.settings;
         let folder = settings.templates_folder().to_owned();
         let library = self.found.as_ref().map(|found| &found.library);
-        let templates = library.map_or(Vec::new(), |library| template::list(library, &folder));
+        let templates = library.map_or(Vec::new(), |library| settings.templates(library));
+        let missing = library.map_or(Vec::new(), |library| settings.ready_made_missing(library));
         let daily = settings.daily_template();
         let mut lines = vec![
-            group(lang::common::your_templates()),
+            group(lang::settings::templates()),
             said(lang::terminal::one_is_opened_to_be_changed()),
         ];
         lines.extend(templates.iter().map(|had| {
-            let is_daily = daily.as_ref() == Some(&had.rel);
-            let about = if is_daily {
-                lang::common::for_daily_notes()
-            } else {
-                ""
-            };
+            let ready = had.ready.then(|| lang::templates::ready_made().to_owned());
+            let about = self.used_for(&had.rel).or(ready).unwrap_or_default();
             let open = Act::Open(had.rel.clone());
             button(&had.name, about, lang::common::edit_template(), open)
         }));
@@ -943,6 +960,14 @@ impl App {
             lang::settings::create(),
             Act::NewTemplate,
         ));
+        lines.extend((!missing.is_empty()).then(|| {
+            button(
+                lang::templates::ready_made_templates(),
+                preferences::templates_not_listed(&missing),
+                lang::common::put_back(),
+                Act::PutBackReady,
+            )
+        }));
 
         let own = lang::settings::the_apps_own(APP_NAME);
         let mut names = vec![called(own.clone())];
@@ -1650,6 +1675,7 @@ impl App {
                     Words::Links => self.settings.links_folder().to_owned(),
                     Words::Templates => self.settings.templates_folder().to_owned(),
                     Words::Assistant => self.settings.ai_folder().to_owned(),
+                    Words::Template => stem_of(&self.template_chosen()?),
                     Words::Shortcut(hotkey) => {
                         let keys = self.settings.hotkey(hotkey);
                         keys.map(|keys| keys.to_string()).unwrap_or_default()
@@ -1697,18 +1723,52 @@ impl App {
                 self.panes = None;
                 return self.run(Command::NewTemplate);
             }
+            Act::UseFor(note) => self.offer_uses(&note),
+            Act::BeginFrom { folder, template } => {
+                let had = self.folders.get(&self.root, &folder);
+                let details = had.cloned().unwrap_or_default().begun_from(template);
+                return Some(Ask::Customise { folder, details });
+            }
+            Act::Rename(note) => {
+                // The row that is chosen is the one that it is typed in.
+                if self.template_chosen().as_ref() == Some(&note) {
+                    return self.settle(Act::Type(Words::Template));
+                }
+            }
+            Act::Duplicate(note) => {
+                let notes = vec![note];
+                return self.file(Wanted::Job(Job::Duplicate { notes }));
+            }
+            Act::Trash(note) => {
+                let notes = vec![note];
+                return self.file(Wanted::Job(Job::Trash { notes }));
+            }
+            Act::RemoveReady(note) => {
+                let root = self.root.clone();
+                return self.change(|settings| settings.remove_ready_made(&root, &note));
+            }
+            Act::PutBackReady => {
+                let library = &self.found.as_ref()?.library;
+                let back = |settings: &mut Settings| settings.put_back_ready_made(library);
+                let setting = Setting::changed(&self.settings, back);
+                return self.set(setting);
+            }
             Act::DailyTemplate => {
                 self.panes = None;
                 return Some(Ask::DailyTemplate);
             }
             Act::Open(note) => {
-                if !self.has(&note) {
+                if !self.is_there(&note) {
                     let gone = lang::terminal::that_note_is_no_longer_there();
                     self.say(gone.to_owned(), true);
                     return None;
                 }
                 self.panes = None;
                 self.column = Column::Note;
+                if self.ready_made(&note).is_some() {
+                    let said = lang::templates::ready_made_until_changed();
+                    self.say(said.to_owned(), false);
+                }
                 self.visit(note, None);
             }
             Act::Instructions => {
@@ -1771,6 +1831,9 @@ impl App {
 
     /// Takes what was typed in a row, or says why it cannot be.
     fn take_words(&mut self, words: Words, typed: &str) -> Option<Ask> {
+        if words == Words::Template {
+            return self.name_template(typed);
+        }
         let mut now = self.settings.clone();
         let typed = typed.trim();
         let taken = match words {
@@ -1783,6 +1846,8 @@ impl App {
             Words::Assistant => vault::folder_name(typed)
                 .map(|name| now.ai_folder = name.to_owned())
                 .map_err(sentence),
+            // It is the name of a file, and no setting.
+            Words::Template => return None,
             Words::Shortcut(hotkey) if typed.is_empty() => {
                 now.set_hotkey(hotkey, None);
                 Ok(())
@@ -1823,38 +1888,167 @@ impl App {
         }
     }
 
-    /// The menu of a template, which is the one of the rows that has more than one use.
-    fn menu_of_row(&mut self) {
-        let Some(Row {
-            does: Does::Act(Act::Open(note)),
-            name,
-            ..
-        }) = self.chosen_row()
-        else {
+    // ----- Templates --------------------------------------------------------------------------
+
+    /// The template whose row is chosen.
+    pub fn template_chosen(&self) -> Option<PathBuf> {
+        self.panes
+            .as_ref()
+            .filter(|panes| panes.pane == Pane::Templates)?;
+        self.chosen_row().and_then(|row| self.template_of(&row))
+    }
+
+    fn template_of(&self, row: &Row) -> Option<PathBuf> {
+        match &row.does {
+            Does::Act(Act::Open(note)) if template::is_template(&self.templates, note) => {
+                Some(note.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// Chooses the row of this template once the notes have been read again.
+    pub(super) fn choose_template(&mut self, template: &Path) {
+        if let Some(panes) = &mut self.panes {
+            panes.template = Some(template.to_path_buf());
+        }
+    }
+
+    /// The notes have been read again. The row that is chosen is still that of `on`, or of
+    /// what it has become, wherever that is among the others now.
+    pub(super) fn stay_on_template(&mut self, on: Option<PathBuf>) {
+        let Some(panes) = &mut self.panes else {
             return;
         };
-        if !template::is_template(&self.templates, &note) {
+        let Some(on) = panes.template.take().or(on) else {
+            return self.stay_in_rows();
+        };
+        let rows = self.rows_of_pane();
+        let at = rows
+            .iter()
+            .position(|row| self.template_of(row).as_ref() == Some(&on));
+        let Some(panes) = &mut self.panes else {
             return;
+        };
+        match at {
+            Some(at) => panes.at = at,
+            // It has gone, and so has the name that was being typed for it.
+            None => {
+                (panes.typing, panes.refused) = (None, None);
+                self.stay_in_rows();
+            }
         }
-        let is_daily = self.settings.daily_template().as_ref() == Some(&note);
+    }
+
+    /// The menu of a template, in the order of the app's. A template is the one of the rows
+    /// that has more than one use.
+    fn menu_of_row(&mut self) {
+        let Some(row) = self.chosen_row() else {
+            return;
+        };
+        let Some(note) = self.template_of(&row) else {
+            return;
+        };
+        let act = |name: &str, act| {
+            let command = Command::Settle(act);
+            Offer::new(name.to_owned(), "", Choice::Do(command))
+        };
+        let begin = Command::FromTemplate(note.clone());
+        let mut offers = vec![
+            Offer::new(lang::common::new_note().to_owned(), "", Choice::Do(begin)),
+            act(lang::common::edit_template(), Act::Open(note.clone())),
+            Offer::rule(),
+            Offer::new(
+                lang::templates::use_for().to_owned(),
+                "▸",
+                Choice::Do(Command::Settle(Act::UseFor(note.clone()))),
+            ),
+            Offer::rule(),
+            act(lang::common::rename(), Act::Rename(note.clone())),
+            act(lang::common::duplicate(), Act::Duplicate(note.clone())),
+        ];
+        if self.has(&note) {
+            let file = self.root.join(&note);
+            offers.extend([
+                act(lang::common::show_in_finder(), Act::Show(file)),
+                Offer::rule(),
+                act(lang::common::move_to_trash(), Act::Trash(note)),
+            ]);
+        } else {
+            // It has no file to show, or to put in the Trash.
+            offers.extend([
+                Offer::rule(),
+                act(lang::common::remove(), Act::RemoveReady(note)),
+            ]);
+        }
+        self.offer_beside(row.name, offers, None);
+    }
+
+    /// The daily notes and every folder, ticked where new notes begin from this template.
+    fn offer_uses(&mut self, note: &Path) {
+        let is_daily = self.settings.daily_template().as_deref() == Some(note);
         let within = note.strip_prefix(&self.templates).ok();
         let within = within.filter(|_| !is_daily).map(Path::to_path_buf);
         let daily = Command::Set(Setting::changed(&self.settings, |settings| {
             settings.daily_template = within;
         }));
-        let item = |name: &str, command| Offer::new(name.to_owned(), "", Choice::Do(command));
-        let offers = vec![
-            item(
-                lang::common::new_note(),
-                Command::FromTemplate(note.clone()),
-            ),
-            item(
-                lang::common::edit_template(),
-                Command::Settle(Act::Open(note)),
-            ),
-            Offer::rule(),
-            item(lang::settings::use_for_daily_notes(), daily).ticked(is_daily),
-        ];
-        self.offer_beside(name, offers, None);
+        let name = lang::templates::daily_notes().to_owned();
+        let mut offers = vec![Offer::new(name, "", Choice::Do(daily)).ticked(is_daily)];
+        let folders = self.folders_that_begin();
+        if !folders.is_empty() {
+            offers.push(Offer::rule());
+        }
+        offers.extend(folders.into_iter().map(|(folder, depth)| {
+            let on = self.template_of_folder(&folder.rel).as_deref() == Some(note);
+            let begins = Act::BeginFrom {
+                folder: folder.rel.clone(),
+                template: (!on).then(|| note.to_path_buf()),
+            };
+            let name = format!("{}{}", "  ".repeat(depth), folder.name);
+            Offer::new(name, "", Choice::Do(Command::Settle(begins))).ticked(on)
+        }));
+        self.offer_beside(lang::templates::use_for().to_owned(), offers, None);
+    }
+
+    /// The folders whose new notes can begin from a template, with how far in each is. Those
+    /// of the daily notes, the links and the templates have notes of a kind of their own.
+    fn folders_that_begin(&self) -> Vec<(&Folder, usize)> {
+        let library = self.found.as_ref().map(|found| &found.library);
+        let folders = library.map_or(&[][..], |library| &library.folders);
+        let mut all = Folder::all(folders);
+        all.retain(|(folder, _)| {
+            folder.rel != Path::new(&self.daily)
+                && !folder.rel.starts_with(&self.links)
+                && !template::is_template(&self.templates, &folder.rel)
+        });
+        all
+    }
+
+    /// The template that the new notes of a folder begin from, if it is there.
+    fn template_of_folder(&self, folder: &Path) -> Option<PathBuf> {
+        let template = self.folders.get(&self.root, folder)?.template.clone()?;
+        let there = self.has(&template) || self.ready_made(&template).is_some();
+        (there && template::is_template(&self.templates, &template)).then_some(template)
+    }
+
+    /// What a template is used for, if it is.
+    fn used_for(&self, note: &Path) -> Option<String> {
+        let is_daily = self.settings.daily_template().as_deref() == Some(note);
+        let folders = self.folders_that_begin().into_iter();
+        let folders: Vec<PathBuf> = folders
+            .filter(|(folder, _)| self.template_of_folder(&folder.rel).as_deref() == Some(note))
+            .map(|(folder, _)| folder.rel.clone())
+            .collect();
+        preferences::template_used_for(is_daily, &folders)
+    }
+
+    /// Gives the template whose row is chosen the name that was typed there.
+    fn name_template(&mut self, typed: &str) -> Option<Ask> {
+        let note = self.template_chosen();
+        let panes = self.panes.as_mut()?;
+        (panes.typing, panes.refused) = (None, None);
+        let title = typed.split_whitespace().collect::<Vec<_>>().join(" ");
+        let note = note.filter(|note| !title.is_empty() && title != stem_of(note))?;
+        self.file(Wanted::Job(Job::Rename { note, title }))
     }
 }

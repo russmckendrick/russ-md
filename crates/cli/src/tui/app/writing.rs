@@ -56,11 +56,13 @@ impl App {
     /// The note that is shown, if it is one that can be written in.
     pub(super) fn editable(&mut self) -> Option<PathBuf> {
         let rel = self.shown.as_ref()?.rel.clone();
-        // The note of the day that is shown is made if it has to be.
+        // The note of the day that is shown is made if it has to be, and a ready-made template
+        // has a file once something in it is changed.
         let is_empty_day = self
             .empty_day
             .is_some_and(|day| rel == self.rel_of_day(day));
-        if self.has(&rel) || rel == self.today_rel() || is_empty_day {
+        let is_ready = self.ready_made(&rel).is_some();
+        if self.has(&rel) || rel == self.today_rel() || is_empty_day || is_ready {
             return Some(rel);
         }
         if self.binned(&rel).is_some() {
@@ -530,6 +532,11 @@ impl App {
         editor.index = found.index.clone();
         match found.index.text(&editor.rel) {
             Some(text) => editor.read_again(text),
+            // A ready-made template that has not been changed yet has no file.
+            None if self
+                .settings
+                .ready_made_at(&self.root, &editor.rel)
+                .is_some() => {}
             // Gone, or moved. Unsaved text is still written, where it was.
             None if editor.state() == State::Saved
                 && !editor.is_saving()

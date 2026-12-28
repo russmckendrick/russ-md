@@ -18,7 +18,7 @@ use super::commands::Command;
 use super::filing::{Going, Into, Wanted};
 use super::form::{Named as Listed, Tint, icon_name};
 use super::tagging::{self, Known};
-use super::{App, Ask, Column, Input, Place, Row, To};
+use super::{App, Ask, Column, Input, Pane, Place, Row, To};
 use crate::notes::{Job, shown};
 
 /// The most notes that are offered for a link.
@@ -102,12 +102,12 @@ pub(super) struct Named {
 #[derive(Clone)]
 pub(super) enum Begin {
     Empty,
-    Yours(Template),
-    /// One that is ready, by its name, and is not among the user's own.
-    Ready(&'static str),
+    From(Template),
     NewTemplate,
     /// Make a template of the note that is shown.
     Save(PathBuf),
+    /// Open Settings at the templates.
+    Manage,
 }
 
 impl Begin {
@@ -115,8 +115,7 @@ impl Begin {
     fn offer(&self) -> Offer {
         let (name, about) = match self {
             Begin::Empty => (lang::templates::empty_note().to_owned(), String::new()),
-            Begin::Yours(template) => (template.name.clone(), String::new()),
-            Begin::Ready(name) => ((*name).to_owned(), lang::terminal::ready_made().to_owned()),
+            Begin::From(template) => (template.name.clone(), String::new()),
             Begin::NewTemplate => (lang::common::new_template().to_owned(), String::new()),
             Begin::Save(note) => {
                 let name = note.file_stem().unwrap_or_default().to_string_lossy();
@@ -125,6 +124,7 @@ impl Begin {
                     name.into_owned(),
                 )
             }
+            Begin::Manage => (lang::common::manage_templates().to_owned(), String::new()),
         };
         Offer::new(name, &about, Choice::Begin(self.clone()))
     }
@@ -445,16 +445,10 @@ impl App {
         ));
     }
 
-    /// Whether the folder on show is that of the templates, or one in it.
-    pub(super) fn is_in_templates(&self) -> bool {
-        matches!(&self.place, Place::Folder(folder)
-            if template::is_template(&self.templates, folder))
-    }
-
     /// The folder a new note goes in: the one on show, or where unsorted notes go.
     pub(super) fn folder_for_new(&self) -> PathBuf {
         match &self.place {
-            Place::Folder(folder) if !self.is_in_templates() => folder.clone(),
+            Place::Folder(folder) => folder.clone(),
             _ => Path::new(INBOX_FOLDER).to_path_buf(),
         }
     }
@@ -485,23 +479,22 @@ impl App {
         }
     }
 
-    /// Offers what a note can begin from: nothing, the user's templates and those that are
-    /// ready, as the app's panel does. Under them is what else there is to do.
+    /// Offers what a note can begin from: nothing, or one of the templates, as the app's
+    /// panel does. Under them is what else there is to do.
     pub(super) fn offer_templates(&mut self, folder: PathBuf) {
         let Some(found) = &self.found else {
             return;
         };
-        let yours = template::list(&found.library, &self.templates);
-        let ready: Vec<_> = template::ready(&yours).map(Begin::Ready).collect();
+        let templates = self.settings.templates(&found.library);
         let mut all = vec![Begin::Empty];
-        all.extend(yours.into_iter().map(Begin::Yours));
-        all.extend(ready);
+        all.extend(templates.into_iter().map(Begin::From));
         all.push(Begin::NewTemplate);
         let note = self.shown.as_ref().map(|shown| shown.rel.clone());
         all.extend(
             note.filter(|note| self.has(note) && !template::is_template(&self.templates, note))
                 .map(Begin::Save),
         );
+        all.push(Begin::Manage);
         // An empty note is what `n` makes, so `↩` begins from the template of the folder or
         // the first there is.
         let own = self
@@ -510,7 +503,7 @@ impl App {
             .and_then(|said| said.template.clone());
         let at = all
             .iter()
-            .position(|begin| matches!(begin, Begin::Yours(one) if Some(&one.rel) == own.as_ref()))
+            .position(|begin| matches!(begin, Begin::From(one) if Some(&one.rel) == own.as_ref()))
             .unwrap_or(1);
         let title = self.new_note_label(&folder);
         let mut picker = Picker::new(title, For::Template { folder, all }, self.today);
@@ -578,14 +571,14 @@ impl App {
             (For::Due { rel, item }, Choice::Due(due)) => self.plan(rel, item, Plan::Due(due)),
             (For::Template { folder, .. }, Choice::Begin(begin)) => {
                 let to = match begin {
-                    Begin::Yours(Template { rel, .. }) => {
+                    Begin::From(Template { rel, .. }) => {
                         return Some(Ask::FromTemplate {
                             template: rel,
                             folder,
                         });
                     }
-                    Begin::Ready(name) => return Some(Ask::FromStarter { name, folder }),
                     Begin::Save(note) => return Some(Ask::SaveAsTemplate(note)),
+                    Begin::Manage => return self.open_settings(Pane::Templates),
                     Begin::Empty => To::Note,
                     Begin::NewTemplate => To::Template,
                 };

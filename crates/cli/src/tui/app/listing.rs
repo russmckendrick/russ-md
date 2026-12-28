@@ -61,6 +61,7 @@ impl App {
         }
         (self.daily, self.links, self.templates) =
             (daily.to_owned(), links.to_owned(), templates.to_owned());
+        self.leave_what_has_gone();
         self.asks.push_back(Ask::ReadAgain);
     }
 

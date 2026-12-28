@@ -22,7 +22,6 @@ use russmd_core::emoji;
 use russmd_core::rank;
 use russmd_core::settings::Hotkey;
 use russmd_core::shortcut;
-use russmd_core::template;
 
 use super::{Workspace, icon};
 use crate::actions::{
@@ -116,16 +115,14 @@ impl Workspace {
         let folder = self.shown_folder().is_some();
         let tag = self.shown_tag().is_some();
         let empty_days = self.empty_days(cx);
-        let templates = template::list(&self.library, &self.templates_folder)
-            .into_iter()
-            .map(|template| {
-                let label = lang::commands::new_note_from_template(&template.name);
-                let action = NewFromTemplate {
-                    template: template.rel,
-                    folder: None,
-                };
-                (label.into(), action.boxed_clone())
-            });
+        let templates = self.templates(cx).into_iter().map(|template| {
+            let label = lang::commands::new_note_from_template(&template.name);
+            let action = NewFromTemplate {
+                template: template.rel,
+                folder: None,
+            };
+            (label.into(), action.boxed_clone())
+        });
         let searches = settings.searches.iter().map(|search| {
             let action = ShowSearch {
                 words: search.words.clone().into(),

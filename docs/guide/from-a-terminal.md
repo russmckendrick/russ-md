@@ -97,7 +97,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
 | `⌃F` | [Find in the note](#finding-in-a-note) you are reading or writing in, and replace what you find |
 | `a`, `t`, `n` | Add an entry, a todo or a note. The note goes in the folder you are in, or the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
-| `N` | Make a note [from a template](writing-notes.md#templates), yours or a ready-made one, in the folder you are in or the Inbox. **New Template** and **Save as Template**, for the note you are on, are at the foot of the box |
+| `N` | Make a note [from a template](writing-notes.md#templates), in the folder you are in or the Inbox. **New Template**, **Save as Template**, for the note you are on, and **Manage Templates…** are at the foot of the box |
 | `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like. On a link or a card in a note, its address is there already |
 | `↩` | Go to the note. In the note, follow the link you have gone to, copy the code, open the [diagram](#diagrams), or [save the image](#exporting) |
 | `esc` | Go back: to the note you followed a link from, then to the list. From a daily note, go to the [calendar](#the-calendars) first. In the list, choose nothing: the note goes, and any key that moves brings it back |
@@ -309,6 +309,8 @@ Press `,` for Settings. The panes are the same as in the app, in the same order.
 | `esc` | Go back to the panes, and then to your notes |
 
 A change applies at once and is kept, in the app as well. A new shortcut is typed, such as `ctrl+alt+space`, instead of pressed. To keep your notes in another folder, choose **Change…** under **Notes folder**, then **Choose…**, and type its path or drop the folder on the terminal.
+
+Under **Templates** each [template](writing-notes.md#managing-your-templates) has a row. Press `↩` to open it, or `.` for its menu: **New Note**, **Edit Template**, **Use For**, **Rename**, **Duplicate**, **Show in Finder** and **Move to Trash**. A ready-made one has **Remove** in place of the last two.
 
 Opening the app at login, looking for updates and installing the `russmd` command stay in the app.
 

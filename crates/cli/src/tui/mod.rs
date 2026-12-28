@@ -954,6 +954,9 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
             if let Some(Err(problem)) = retag.map(|retag| notes.order_follows(retag, &index)) {
                 let _ = tell.send(Told::Failed(problem));
             }
+            if let Err(problem) = notes.keep_own_templates(&found.library) {
+                let _ = tell.send(Told::Failed(problem));
+            }
             Box::new(found)
         });
         let _ = match (moved, found) {
@@ -1061,9 +1064,6 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         Ask::Make(new) => return made(notes.make(&new)),
         Ask::FromTemplate { template, folder } => {
             return made(notes.note_from(&template, &folder));
-        }
-        Ask::FromStarter { name, folder } => {
-            return made(notes.note_from_starter(name, &folder));
         }
         Ask::SaveAsTemplate(note) => return made(notes.template_of(&note)),
         Ask::AddNote { folder, text } => {

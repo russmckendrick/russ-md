@@ -12,8 +12,8 @@ use russmd_core::library::{INBOX_FOLDER, Note};
 
 use super::{Workspace, icon};
 use crate::actions::{
-    AddFileToInbox, ExportHtml, ExportPdf, PrintNote, RevealInFinder, ShowFolder, ShowHistory,
-    ShowInbox, ShowNoteMenu, ToggleNoteInfo,
+    AddFileToInbox, ExportHtml, ExportPdf, ManageTemplates, PrintNote, RevealInFinder, ShowFolder,
+    ShowHistory, ShowInbox, ShowNoteMenu, ToggleNoteInfo,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -53,7 +53,16 @@ impl Workspace {
             .unwrap_or_default();
         let mut crumbs = div().flex().items_center().min_w_0();
         for (at, (name, folder)) in folders_of(&note.rel).into_iter().enumerate() {
-            let show: Box<dyn Action> = if folder == Path::new(INBOX_FOLDER) {
+            // The sidebar does not have the templates' folder: Settings has what is in it.
+            let templates = self.is_template(&folder);
+            let label = if templates {
+                lang::templates::manage_templates_label().to_owned()
+            } else {
+                lang::notes::show_the_folder(&name)
+            };
+            let show: Box<dyn Action> = if templates {
+                Box::new(ManageTemplates)
+            } else if folder == Path::new(INBOX_FOLDER) {
                 Box::new(ShowInbox)
             } else {
                 Box::new(ShowFolder { folder })
@@ -65,7 +74,7 @@ impl Workspace {
                 div()
                     .id(("crumb", at))
                     .role(Role::Button)
-                    .aria_label(lang::notes::show_the_folder(&name))
+                    .aria_label(label)
                     .min_w(px(24.))
                     .px(px(5.))
                     .py(px(3.))

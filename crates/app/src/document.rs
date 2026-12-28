@@ -161,7 +161,7 @@ pub fn capture_to_file(
     cx: &mut App,
 ) -> async_channel::Receiver<Outcome> {
     let (told, outcome) = async_channel::bounded(1);
-    let days = Session::global(cx).settings.days();
+    let days = Session::global(cx).settings.days(&root);
     let path = root.join(daily::rel(&days.folder, when.date));
     let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);
@@ -192,7 +192,7 @@ pub fn todo_to_file(
     cx: &mut App,
 ) -> async_channel::Receiver<Outcome> {
     let (told, outcome) = async_channel::bounded(1);
-    let days = Session::global(cx).settings.days();
+    let days = Session::global(cx).settings.days(&root);
     let path = root.join(daily::rel(&days.folder, date));
     let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);

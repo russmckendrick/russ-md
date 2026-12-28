@@ -14,15 +14,17 @@ use std::time::Duration;
 
 use gpui_kit::{
     Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, Context, Div,
-    ElementId, Entity, FocusHandle, FontWeight, Global, HighlightStyle, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, Role, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, Task, TaskExt, TitlebarOptions,
-    WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
+    ElementId, Entity, FocusHandle, Focusable, FontWeight, Global, HighlightStyle,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, Role,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText, Subscription, Task,
+    TaskExt, TitlebarOptions, WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
     component::Disableable,
     component::IconName,
     component::group_box::GroupBoxVariant,
-    component::input::{Input, InputEvent, InputState},
-    component::setting::{SettingGroup, SettingItem, SettingPage, Settings},
+    component::input::{Escape, Input, InputEvent, InputState},
+    component::setting::{
+        SelectIndex, SettingGroup, SettingItem, SettingPage, Settings, SettingsState,
+    },
     component::slider::{Slider, SliderEvent, SliderState},
     component::switch::Switch,
     component::text::TextView,
@@ -47,14 +49,15 @@ use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::template::{self, Part, Template};
 use russmd_core::theme::{Accent, Appearance, Highlight, Status};
 use russmd_core::update::{Install, UPGRADE_COMMAND};
-use russmd_core::{lang, library, text, vault};
+use russmd_core::{lang, text};
 
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates, ClearHistory,
     ConfirmClientChange, ConnectClient, CopyClientSnippet, CopyUpgradeCommand, DisconnectClient,
-    ImportLinks, InstallCommand, InstallUpdate, MakeDailyTemplate, NewFromTemplate, NewTemplate,
-    OpenAssistantInstructions, OpenLoginItems, OpenReleasePage, OpenThemesFolder, RecordHotkey,
-    RemoveCommand, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
+    DuplicateNotes, ImportLinks, InstallCommand, InstallUpdate, MakeDailyTemplate, NameTemplate,
+    NewFromTemplate, NewTemplate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage,
+    OpenThemesFolder, PutBackTemplates, RecordHotkey, RemoveCommand, RemoveTemplate,
+    RenameTemplate, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
     RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
     SetCheckForUpdates, SetCollections, SetDailyFolder, SetDailyTemplate,
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
@@ -63,7 +66,7 @@ use crate::actions::{
     SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSearchFiles,
     SetSidebarColour, SetSpellChecking, SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList,
     SetTerminalSidebar, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark, ShowNote,
-    ToggleFullWidth, TryReminder,
+    ToggleFullWidth, TrashNotes, TryReminder,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said};
 use crate::assets::Icon;
@@ -80,7 +83,7 @@ use crate::tip;
 use crate::updates::{Phase, Updates};
 use crate::versions::{self, Kept};
 use crate::workspace::{
-    LibraryCounts, icon as svg_icon, segment_shape, sidebar_glyph, templates_of,
+    LibraryCounts, icon as svg_icon, segment_shape, sidebar_glyph, templates_of, uses_of,
 };
 
 /// The key context of the window, for the keys that belong to it alone.
@@ -110,21 +113,37 @@ struct OpenWindow {
 
 impl Global for OpenWindow {}
 
+/// The size of the button beside a template's name.
+const MORE: f32 = 20.;
+
+/// Where the Templates pane is among the panes, as they are added in `render`.
+const TEMPLATES_PANE: usize = 7;
+
 /// Opens the Settings window, or brings it to the front if it is already open.
 pub fn open(cx: &mut App) {
     // The action may have come from the Settings window itself, and a window cannot be
     // reached while it is handling an event, so this waits until it has finished.
-    cx.defer(open_now);
+    cx.defer(|cx| open_now(None, cx));
 }
 
-fn open_now(cx: &mut App) {
+/// The same, with the templates on show, which are managed there (decision 94).
+pub fn open_templates(cx: &mut App) {
+    cx.defer(|cx| open_now(Some(TEMPLATES_PANE), cx));
+}
+
+fn open_now(pane: Option<usize>, cx: &mut App) {
     let state = cx.default_global::<OpenWindow>();
     if state.opening {
         return;
     }
-    if let Some((window, _)) = state.window.clone() {
+    if let Some((window, view)) = state.window.clone() {
         if window
-            .update(cx, |_, window, _| window.activate_window())
+            .update(cx, |_, window, cx| {
+                window.activate_window();
+                if let Some(pane) = pane {
+                    let _ = view.update(cx, |view, cx| view.show_pane(pane, cx));
+                }
+            })
             .is_ok()
         {
             return;
@@ -148,8 +167,14 @@ fn open_now(cx: &mut App) {
         is_minimizable: false,
         ..Default::default()
     };
-    let opened = gpui_kit::open_window(options, cx, |window, cx| {
-        cx.new(|cx| SettingsView::new(window, cx))
+    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+        cx.new(|cx| {
+            let view = SettingsView::new(window, cx);
+            if let Some(pane) = pane {
+                view.show_pane(pane, cx);
+            }
+            view
+        })
     });
     cx.spawn(async move |cx| {
         let opened = opened.await;
@@ -252,6 +277,10 @@ pub struct SettingsView {
     templates_refused: Option<SharedString>,
     /// The start of each template, for its small page.
     template_pictures: HashMap<PathBuf, Vec<(Part, String)>>,
+    /// The template whose name is being typed on its card.
+    naming: Option<Naming>,
+    /// Which pane is on show.
+    panes: Entity<SettingsState>,
     /// What is on show of the changes assistants have made.
     log: log::OnShow,
     focus: FocusHandle,
@@ -260,7 +289,87 @@ pub struct SettingsView {
     _looking: Task<()>,
 }
 
+/// A template being given another name.
+struct Naming {
+    template: PathBuf,
+    /// The name it has.
+    was: String,
+    input: Entity<InputState>,
+    _typed: Subscription,
+}
+
 impl SettingsView {
+    fn show_pane(&self, pane: usize, cx: &mut Context<Self>) {
+        let index = SelectIndex {
+            page_ix: pane,
+            group_ix: None,
+        };
+        self.panes
+            .update(cx, |panes, cx| panes.set_selected_index(index, cx));
+    }
+
+    /// Puts a field in place of a template's name. Return or leaving the field takes the new
+    /// name; Escape leaves the old one.
+    fn rename_template(
+        &mut self,
+        action: &RenameTemplate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let file = |path: &Path| {
+            path.file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        };
+        let was = file(&action.template).unwrap_or_default();
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(was.clone()));
+        input.update(cx, |input, cx| {
+            input.select_all(window, cx);
+            input.focus(window, cx);
+        });
+        let typed = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                this.take_template_name(window, cx);
+            }
+        });
+        self.naming = Some(Naming {
+            template: action.template.clone(),
+            was,
+            input,
+            _typed: typed,
+        });
+        cx.notify();
+    }
+
+    fn take_template_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(naming) = self.naming.take() else {
+            return;
+        };
+        let name = naming.input.read(cx).value().trim().to_owned();
+        self.focus_after_naming(&naming, window, cx);
+        if !name.is_empty() && name != naming.was {
+            let action = NameTemplate {
+                template: naming.template,
+                name: name.into(),
+            };
+            cx.dispatch_action(&action);
+        }
+    }
+
+    fn leave_template_name(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        match self.naming.take() {
+            Some(naming) => self.focus_after_naming(&naming, window, cx),
+            None => cx.propagate(),
+        }
+    }
+
+    /// The keyboard goes back to the window, unless it has gone somewhere by itself.
+    fn focus_after_naming(&self, naming: &Naming, window: &mut Window, cx: &mut Context<Self>) {
+        if naming.input.focus_handle(cx).is_focused(window) {
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -427,6 +536,8 @@ impl SettingsView {
             templates_folder,
             templates_refused: None,
             template_pictures: HashMap::new(),
+            naming: None,
+            panes: cx.new(|cx| SettingsState::new(window, cx)),
             log: log::OnShow::default(),
             focus,
             _looking: looking,
@@ -629,7 +740,7 @@ impl SettingsView {
             templates
                 .into_iter()
                 .filter_map(|had| {
-                    let text = library::read_note(&vault::resolve(&root, &had.rel).ok()?).ok()?;
+                    let text = template::read(&root, &had.rel).ok()?;
                     let parts =
                         template::picture(&text::decode(&text).0, now, template_card::PAGE_LINES);
                     Some((had.rel, parts))
@@ -819,6 +930,21 @@ impl SettingsView {
             daily_template: session.settings.daily_template(),
             templates_folder: session.settings.templates_folder().to_owned(),
             template_pictures: self.template_pictures.clone(),
+            template_uses: session
+                .notes_folder()
+                .map(|root| templates_of(root, cx))
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|had| Some((had.rel.clone(), uses_of(&had.rel, cx).0?)))
+                .collect(),
+            templates_missing: cx
+                .try_global::<LibraryCounts>()
+                .map(|counts| counts.templates_missing.clone())
+                .unwrap_or_default(),
+            naming: self
+                .naming
+                .as_ref()
+                .map(|naming| (naming.template.clone(), naming.input.clone())),
             templates_input: self.templates_folder.clone(),
             templates_refused: self.templates_refused.clone(),
             links_as_list: session.settings.links_as_list,
@@ -940,6 +1066,11 @@ struct Model {
     daily_template: Option<PathBuf>,
     templates_folder: String,
     template_pictures: HashMap<PathBuf, Vec<(Part, String)>>,
+    /// What each is used for, if it is.
+    template_uses: HashMap<PathBuf, String>,
+    templates_missing: Vec<&'static str>,
+    /// The one whose name is being typed, and the field for it.
+    naming: Option<(PathBuf, Entity<InputState>)>,
     templates_input: Entity<InputState>,
     templates_refused: Option<SharedString>,
     links_as_list: bool,
@@ -1118,7 +1249,7 @@ impl Render for SettingsView {
         let templates = SettingPage::new(lang::settings::templates())
             .icon(pane_icon(Icon::Template))
             .resettable(false)
-            .group(group(lang::common::your_templates().into(), templates_list))
+            .group(group(lang::settings::templates().into(), templates_list))
             .group(group(lang::common::daily_notes().into(), templates_daily))
             .group(group(
                 lang::settings::where_templates_are_kept().into(),
@@ -1176,12 +1307,16 @@ impl Render for SettingsView {
             .font_weight(FontWeight::SEMIBOLD)
             .child(lang::common::settings_label());
 
-        div()
+        let root = div()
             .id("settings")
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_pressed))
-            .size_full()
+            .on_action(cx.listener(Self::rename_template))
+            .on_action(cx.listener(Self::leave_template_name));
+        #[cfg(feature = "driver")]
+        let root = root.on_action(menus::pick);
+        root.size_full()
             .flex()
             .flex_col()
             .bg(palette.bg)
@@ -1193,6 +1328,7 @@ impl Render for SettingsView {
             .child(
                 div().flex_1().min_h_0().child(
                     Settings::new("settings-panes")
+                        .state(&self.panes)
                         .searchable(false)
                         .sidebar_width(px(SIDEBAR_WIDTH))
                         .sidebar_size_range(px(SIDEBAR_WIDTH)..px(SIDEBAR_WIDTH))
@@ -2188,45 +2324,73 @@ fn links_kept(model: &Model) -> AnyElement {
 
 // ----- Templates (the plan, section 3.32) ------------------------------------------------
 
-/// The templates there are, as small pages. Each opens to be changed, and the last makes
-/// another. The rest of what is done to one is in the main window.
+/// The templates there are, as small pages. Each opens to be changed, and has a menu of what
+/// else can be done to it. The last makes another.
 fn templates_list(model: &Model) -> AnyElement {
     let palette = &model.palette;
-    let folder = PathBuf::from(&model.templates_folder);
     let cards = model.templates.iter().enumerate().map(|(at, template)| {
         let note = template.rel.clone();
         let picture = model.template_pictures.get(&note);
         let page = template_card::page(picture.map(Vec::as_slice).unwrap_or_default(), palette);
-        let daily = model.daily_template.as_ref() == Some(&note);
-        let (open, new) = (
-            ShowNote { note: note.clone() },
-            NewFromTemplate {
-                template: note.clone(),
-                folder: None,
-            },
-        );
-        let within = note.strip_prefix(&folder).ok().map(Path::to_path_buf);
-        template_card::card(("template", at), page, &template.name, palette)
+        let (id, card_id) = (("template-menu", at), ("template", at));
+        if let Some((naming, input)) = &model.naming
+            && *naming == note
+        {
+            let field = name_field(input, palette).w_full();
+            return template_card::named(card_id, page, field).into_any_element();
+        }
+        let menu = {
+            let (template, root) = (template.clone(), model.folder.clone());
+            move |at, window: &mut Window, cx: &mut App| {
+                let entries = template_menu(&template, root.as_deref(), cx);
+                menus::show(entries, at, window, cx);
+            }
+        };
+        let (hover, pressed) = (palette.hover, palette.pressed);
+        let more = div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(lang::templates::template_actions(&template.name))
+            .tooltip(tip::plain(lang::templates::template_actions_label()))
+            .flex_none()
+            .size(px(MORE))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .hover(move |style| style.bg(hover))
+            .active(move |style| style.bg(pressed))
+            .child(svg_icon(Icon::More, 14., palette.secondary))
+            .on_click({
+                let menu = menu.clone();
+                move |event, window, cx| {
+                    cx.stop_propagation();
+                    menu(event.position(), window, cx);
+                }
+            });
+        let name = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(template.name.clone()),
+            )
+            .child(more);
+        let about = template
+            .ready
+            .then(|| lang::templates::ready_made().to_owned());
+        let about = model.template_uses.get(&note).cloned().or(about);
+        let open = ShowNote { note };
+        template_card::card(card_id, page, name, palette)
             .role(Role::Link)
             .aria_label(lang::settings::open_the_template(&template.name))
-            .children(daily.then(|| caption(lang::common::for_daily_notes(), palette)))
-            .on_mouse_down(MouseButton::Right, {
-                let (open, new) = (open.clone(), new.clone());
-                move |event, window, cx| {
-                    let entries = vec![
-                        Entry::item(lang::common::new_note(), new.clone()),
-                        Entry::item(lang::common::edit_template(), open.clone()),
-                        Entry::Separator,
-                        Entry::ticked(
-                            lang::settings::use_for_daily_notes(),
-                            daily,
-                            SetDailyTemplate {
-                                template: within.clone().filter(|_| !daily),
-                            },
-                        ),
-                    ];
-                    menus::show(entries, event.position, window, cx);
-                }
+            .children(about.map(|about| caption(about, palette).truncate()))
+            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                menu(event.position, window, cx);
             })
             .on_click(move |_, window, cx| {
                 window.dispatch_action(Box::new(open.clone()), cx);
@@ -2235,7 +2399,13 @@ fn templates_list(model: &Model) -> AnyElement {
     });
     let new = model.folder.is_some().then(|| {
         let page = template_card::blank_page(palette);
-        template_card::card("new-template", page, lang::common::new_template(), palette)
+        // As high as a name with its menu's button beside it.
+        let name = div()
+            .h(px(MORE))
+            .flex()
+            .items_center()
+            .child(lang::common::new_template());
+        template_card::card("new-template", page, name, palette)
             .role(Role::Button)
             .aria_label(lang::common::new_template())
             .on_click(|_, window, cx| window.dispatch_action(Box::new(NewTemplate), cx))
@@ -2257,7 +2427,84 @@ fn templates_list(model: &Model) -> AnyElement {
                 .children(cards)
                 .children(new),
         )
+        .children((!model.templates_missing.is_empty()).then(|| {
+            labelled_row(
+                lang::templates::ready_made_templates(),
+                caption(
+                    preferences::templates_not_listed(&model.templates_missing),
+                    palette,
+                ),
+                button(
+                    "put-back-templates",
+                    lang::common::put_back(),
+                    Some(Box::new(PutBackTemplates)),
+                    palette,
+                ),
+            )
+        }))
         .into_any_element()
+}
+
+/// What can be done to a template: the order is that of a note's menu.
+fn template_menu(template: &Template, root: Option<&Path>, cx: &App) -> Vec<Entry> {
+    let note = template.rel.clone();
+    let (_, uses) = uses_of(&note, cx);
+    let mut entries = vec![
+        Entry::item(
+            lang::common::new_note(),
+            NewFromTemplate {
+                template: note.clone(),
+                folder: None,
+            },
+        ),
+        Entry::item(
+            lang::common::edit_template(),
+            ShowNote { note: note.clone() },
+        ),
+        Entry::Separator,
+    ];
+    if !uses.is_empty() {
+        entries.push(Entry::submenu(lang::templates::use_for(), uses));
+        entries.push(Entry::Separator);
+    }
+    entries.extend([
+        Entry::item(
+            lang::common::rename(),
+            RenameTemplate {
+                template: note.clone(),
+            },
+        ),
+        Entry::item(
+            lang::common::duplicate(),
+            DuplicateNotes {
+                notes: vec![note.clone()],
+            },
+        ),
+    ]);
+    if template.ready {
+        // It has no file to show, or to put in the Trash.
+        entries.extend([
+            Entry::Separator,
+            Entry::item(lang::common::remove(), RemoveTemplate { template: note }),
+        ]);
+        return entries;
+    }
+    entries.extend(root.map(|root| {
+        Entry::item(
+            lang::common::show_in_finder(),
+            RevealInFinder {
+                path: root.join(&note),
+            },
+        )
+    }));
+    entries.extend([
+        Entry::Separator,
+        Entry::item(
+            lang::common::move_to_trash(),
+            TrashNotes { notes: vec![note] },
+        ),
+    ]);
+    entries
 }
 
 /// Which template new daily notes begin from.

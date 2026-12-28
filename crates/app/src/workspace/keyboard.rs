@@ -22,7 +22,6 @@ use crate::layout;
 use crate::session::Session;
 use crate::theme::Palette;
 use russmd_core::dates::Date;
-use russmd_core::library::Folder;
 use russmd_core::link::Place;
 
 /// The key context of the sidebar and of the note list while the column itself has the
@@ -446,9 +445,7 @@ impl Workspace {
                 }
             }
         } else if !shown.folders_closed {
-            let mut folders: Vec<(&Folder, usize)> = Vec::new();
-            self.open_folders(&self.library.folders, 0, &mut folders);
-            for (folder, _) in folders {
+            for (folder, _) in self.folder_rows() {
                 add(Selection::Folder(folder.rel.clone()), &mut top);
             }
         }
@@ -608,9 +605,8 @@ impl Workspace {
     fn selected_branch(&self) -> Option<(Box<dyn gpui_kit::Action>, bool)> {
         match &self.sidebar_row() {
             Selection::Folder(folder) => {
-                let mut folders: Vec<(&Folder, usize)> = Vec::new();
-                self.open_folders(&self.library.folders, 0, &mut folders);
-                let parent = folders
+                let parent = self
+                    .folder_rows()
                     .iter()
                     .any(|(row, _)| row.rel == *folder && !row.children.is_empty());
                 parent.then(|| {

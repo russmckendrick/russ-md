@@ -22,6 +22,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Shadow};
 use russmd_core::dates;
 use russmd_core::due::When;
+use russmd_core::filing::stem_of;
 use russmd_core::lang;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::settings::SidebarRow;
@@ -1221,6 +1222,15 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
+        (Column::Note, _) if app.is_on_ready_made() => {
+            const {
+                &[
+                    ("esc", lang::terminal::back()),
+                    ("space", lang::terminal::read_on()),
+                    ("e", lang::terminal::edit()),
+                ]
+            }
+        }
         (Column::Note, _) => {
             const {
                 &[
@@ -2121,6 +2131,14 @@ fn about(app: &App, rel: &std::path::Path) -> About {
                 saved.when().map(when).unwrap_or_default()
             },
             dead: app.dead(saved).is_some(),
+            ..About::default()
+        };
+    }
+    if app.ready_made(rel).is_some() {
+        return About {
+            place,
+            name: clean(&stem_of(rel)),
+            end: lang::templates::ready_made().to_owned(),
             ..About::default()
         };
     }

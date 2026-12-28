@@ -113,8 +113,16 @@ impl App {
     /// kept.
     pub(super) fn filed(&mut self, filed: Filed) {
         self.doing = Doing::Reading;
+        let template = self.template_chosen();
         for (from, to) in &filed.moves {
             self.follow(from, to);
+            // As it is in the file by now: see `Notes::carry`.
+            if from != to {
+                self.settings.template_moved(&self.root, from, to);
+            }
+            if template.as_ref() == Some(from) {
+                self.choose_template(to);
+            }
         }
         self.say_filed(&filed);
         let (mut binned, mut arrived) = (filed.way != Way::Forward, None);
@@ -133,8 +141,11 @@ impl App {
         if binned {
             self.asks.push_back(Ask::ReadTrash);
         }
-        // What came is chosen, unless it is the Trash that is being looked at.
-        if self.place != Place::Trash {
+        // What came is chosen, unless it is the Trash that is being looked at. A copy of a
+        // template is chosen in Settings, where it was asked for.
+        if let (true, Some(arrived)) = (self.panes.is_some(), &arrived) {
+            self.choose_template(arrived);
+        } else if self.place != Place::Trash {
             self.reveal = arrived;
         }
         (self.pins, self.folders, self.retagged) = (filed.pins, filed.folders, filed.retag);

@@ -17,15 +17,22 @@
 //! A template's name is its file's name and never its heading, which is mostly one of
 //! those words. So it is not renamed after its title, and is listed by its file's name.
 //!
+//! The [`STARTERS`] are there from the start (decision 94). One has the path that its file
+//! would have, and no file: whatever reads a template reads the app's text there. The first
+//! change writes the file, which is the user's from then on. Which of them are not offered
+//! any more, because the user has changed or removed them, is in
+//! [`crate::settings::Settings::ready_made_gone`].
+//!
 //! Nothing here reads a clock: the date and the time are arguments.
 
+use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
 
 use crate::dates::{self, LocalTime};
 use crate::library::{self, Library};
-use crate::text::Format;
 use crate::{Error, Result, daily, due, lang, links, note, passage, text, todo, vault};
 
 /// The folder templates are in unless Settings names another.
@@ -45,8 +52,8 @@ pub const WORDS: [&str; 6] = [
     "{{tomorrow}}",
 ];
 
-/// Templates to begin with, by name. A note can be begun from one as it is. One is written
-/// to the templates folder only when the user asks for it, and is theirs from then on.
+/// The ready-made templates, by name. One is written to the templates folder only when the
+/// user changes it, and is theirs from then on.
 pub const STARTERS: [(&str, &str); 4] = [
     (
         lang::templates::meeting(),
@@ -200,10 +207,15 @@ pub struct Template {
     pub name: String,
     /// The path inside the notes folder.
     pub rel: PathBuf,
+    /// One of the [`STARTERS`] as the app has it. There is no file at `rel` until it is
+    /// changed.
+    pub ready: bool,
 }
 
-/// The templates there are, by name.
-pub fn list(library: &Library, folder: &str) -> Vec<Template> {
+/// The templates there are, by name: the user's own, and the ready-made ones but for those
+/// in `gone`. One that the user has a template of the same name as is theirs.
+/// [`crate::settings::Settings::templates`] knows the folder and what has gone.
+pub fn list(library: &Library, folder: &str, gone: &BTreeSet<String>) -> Vec<Template> {
     let mut templates: Vec<Template> = library
         .notes
         .iter()
@@ -212,11 +224,100 @@ pub fn list(library: &Library, folder: &str) -> Vec<Template> {
             Some(Template {
                 name: inside.with_extension("").to_string_lossy().into_owned(),
                 rel: note.rel.clone(),
+                ready: false,
             })
         })
         .collect();
+    let own = owned(&templates);
+    templates.extend(
+        STARTERS
+            .iter()
+            .filter(|(name, _)| !own.contains(name) && !gone.contains(*name))
+            .map(|(name, _)| Template {
+                name: (*name).to_owned(),
+                rel: starter_rel(folder, name),
+                ready: true,
+            }),
+    );
     templates.sort_by_cached_key(|template| library::title_key(&template.name));
     templates
+}
+
+/// The names of the [`STARTERS`] that the user has a template of their own by. The disk may
+/// not tell `meeting` from `Meeting`, so neither does this.
+pub fn owned(templates: &[Template]) -> Vec<&'static str> {
+    let own: Vec<String> = templates
+        .iter()
+        .filter(|template| !template.ready)
+        .map(|template| template.name.to_lowercase())
+        .collect();
+    STARTERS
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| own.contains(&name.to_lowercase()))
+        .collect()
+}
+
+/// Where the file of one of the [`STARTERS`] would be.
+fn starter_rel(folder: &str, name: &str) -> PathBuf {
+    Path::new(folder).join(format!("{name}.md"))
+}
+
+/// The one of the [`STARTERS`] whose file would be at `rel`, by its name and its text.
+/// Whether it is offered is not asked.
+pub fn starter_at(rel: &Path) -> Option<(&'static str, &'static str)> {
+    let folder = rel.parent()?.to_str()?;
+    STARTERS
+        .into_iter()
+        .find(|(name, _)| starter_rel(folder, name) == rel)
+        .filter(|_| Path::new(folder).components().count() == 1)
+}
+
+/// What the template at `rel` holds: its file or, while a ready-made one has none, the app's
+/// text.
+pub fn read(root: &Path, rel: &Path) -> Result<String> {
+    match (
+        library::read_note(&vault::resolve(root, rel)?),
+        starter_at(rel),
+    ) {
+        (Err(Error::Io { source, .. }), Some((_, text)))
+            if source.kind() == ErrorKind::NotFound =>
+        {
+            Ok(text.to_owned())
+        }
+        (read, _) => read,
+    }
+}
+
+/// Gives the file of the template at `rel` another name, and returns its new path inside the
+/// notes folder, or `None` if that is its name already. A ready-made one has a file from
+/// then on.
+pub fn rename(root: &Path, rel: &Path, name: &str) -> Result<Option<PathBuf>> {
+    let had = rel.file_stem().and_then(|stem| stem.to_str());
+    if note::file_stem(name).is_none_or(|stem| Some(stem.as_str()) == had) {
+        return Ok(None);
+    }
+    if let Some((_, text)) = starter_at(rel) {
+        let path = vault::resolve(root, rel)?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
+        }
+        // It does nothing where there is a file.
+        crate::fs::create_atomic(&path, text.as_bytes())?;
+    }
+    vault::rename_file(root, rel, name)
+}
+
+/// Makes a copy of the template at `rel` beside it, `Meeting copy`, and returns its path
+/// inside the notes folder. Its heading is for the notes made from it, and stays as it is.
+pub fn duplicate(root: &Path, rel: &Path) -> Result<PathBuf> {
+    let text = read(root, rel)?;
+    let stem = rel
+        .file_stem()
+        .map_or(NEW_TEMPLATE.into(), |stem| stem.to_string_lossy());
+    let folder = rel.parent().unwrap_or(Path::new(""));
+    make(root, folder, &format!("{stem} copy"), &text)
 }
 
 /// Makes a note in `folder` from the template at `template`, both paths inside the notes
@@ -228,31 +329,14 @@ pub fn create(
     folder: &Path,
     when: LocalTime,
 ) -> Result<(PathBuf, usize)> {
-    let (written, format) = text::decode(&library::read_note(&vault::resolve(root, template)?)?);
+    let (written, format) = text::decode(&read(root, template)?);
     // Its pictures are where they were, which is another way from the new note.
     let written = links::carried(&written, template, &folder.join("note.md"));
-    begin(root, &written, format, folder, when)
-}
-
-/// The same from one of the [`STARTERS`], which need not be in the templates folder.
-/// `None` when there is none of that name.
-pub fn create_from_starter(
-    root: &Path,
-    name: &str,
-    folder: &Path,
-    when: LocalTime,
-) -> Result<Option<(PathBuf, usize)>> {
-    starter(name)
-        .map(|text| begin(root, text, Format::default(), folder, when))
-        .transpose()
-}
-
-/// The names of the [`STARTERS`] that are not among `templates` already.
-pub fn ready(templates: &[Template]) -> impl Iterator<Item = &'static str> + '_ {
-    STARTERS
-        .iter()
-        .map(|(name, _)| *name)
-        .filter(|name| !templates.iter().any(|had| had.name == *name))
+    let filled = note_text(&written, when);
+    let caret = filled.caret.unwrap_or(filled.text.len());
+    let stem = stem_of(&filled.text);
+    let rel = make(root, folder, &stem, &text::encode(&filled.text, format))?;
+    Ok((rel, caret))
 }
 
 /// Makes a note in `folder` as [`create`] does, where the title is known and something may
@@ -266,7 +350,7 @@ pub fn create_titled(
     (title, typed): (&str, &str),
     when: LocalTime,
 ) -> Result<PathBuf> {
-    let (written, format) = text::decode(&library::read_note(&vault::resolve(root, template)?)?);
+    let (written, format) = text::decode(&read(root, template)?);
     let written = links::carried(&written, template, &folder.join("note.md"));
     let mut filled = note_text(&written, when);
     let title = daily::typed_title(title).unwrap_or_default();
@@ -286,26 +370,6 @@ pub fn create_titled(
     make(root, folder, &stem, &text::encode(&filled.text, format))
 }
 
-/// The text of one of the [`STARTERS`].
-pub fn starter(name: &str) -> Option<&'static str> {
-    let found = STARTERS.iter().find(|(starter, _)| *starter == name)?;
-    Some(found.1)
-}
-
-fn begin(
-    root: &Path,
-    written: &str,
-    format: Format,
-    folder: &Path,
-    when: LocalTime,
-) -> Result<(PathBuf, usize)> {
-    let filled = note_text(written, when);
-    let caret = filled.caret.unwrap_or(filled.text.len());
-    let stem = stem_of(&filled.text);
-    let rel = make(root, folder, &stem, &text::encode(&filled.text, format))?;
-    Ok((rel, caret))
-}
-
 /// What the file of a note with this text is called, for its title.
 fn stem_of(text: &str) -> String {
     note::title(text)
@@ -322,14 +386,6 @@ pub fn create_template(root: &Path, folder: &Path) -> Result<PathBuf> {
 pub fn create_template_called(root: &Path, folder: &Path, name: &str) -> Result<PathBuf> {
     let stem = note::file_stem(name).unwrap_or_else(|| NEW_TEMPLATE.to_owned());
     make(root, folder, &stem, "# {{title}}\n\n")
-}
-
-/// Writes one of the [`STARTERS`] into the templates folder, and returns its path inside the
-/// notes folder. `None` when there is none of that name.
-pub fn create_starter(root: &Path, folder: &str, name: &str) -> Result<Option<PathBuf>> {
-    starter(name)
-        .map(|text| make(root, Path::new(folder), name, text))
-        .transpose()
 }
 
 /// Makes a template of the note at `note`, and returns its path inside the notes folder.
@@ -493,12 +549,18 @@ mod tests {
     #[test]
     fn every_starter_is_a_template_and_each_word_has_an_example() -> Result<()> {
         let dir = tempfile::tempdir().unwrap();
-        for (name, _) in STARTERS {
-            let rel = create_starter(dir.path(), "Templates", name)?.unwrap();
-            assert_eq!(rel, Path::new("Templates").join(format!("{name}.md")));
+        for (name, text) in STARTERS {
+            let rel = starter_rel("Templates", name);
+            assert_eq!(starter_at(&rel), Some((name, text)));
             create(dir.path(), &rel, Path::new("Inbox"), when())?;
         }
-        assert_eq!(create_starter(dir.path(), "Templates", "Nothing")?, None);
+        for other in [
+            "Templates/Nothing.md",
+            "Templates/Work/Meeting.md",
+            "Meeting.md",
+        ] {
+            assert_eq!(starter_at(Path::new(other)), None, "{other}");
+        }
         for word in WORDS {
             assert!(!example(word, when()).contains("{{"), "{word}");
         }
@@ -520,11 +582,24 @@ mod tests {
         .unwrap();
         fs::write(root.join("Plan.md"), "# Plan\n").unwrap();
         let library = library::scan(root, Places::default())?;
-        let names: Vec<String> = list(&library, "Templates")
+        let gone = ["Meeting", "Project"].map(str::to_owned).into();
+        let names: Vec<(String, bool)> = list(&library, "Templates", &gone)
             .into_iter()
-            .map(|template| template.name)
+            .map(|template| (template.name, template.ready))
             .collect();
-        assert_eq!(names, ["Daily note", "New template", "Work/Brief"]);
+        assert_eq!(
+            names,
+            [
+                ("Book notes", true),
+                ("Daily note", false),
+                ("New template", false),
+                ("Weekly review", true),
+                ("Work/Brief", false),
+            ]
+            .map(|(name, ready)| (name.to_owned(), ready))
+        );
+        assert!(library.sidebar_folders("Templates").next().is_none());
+        assert_eq!(library.sidebar_folders("Forms").count(), 1);
         assert_eq!(
             library
                 .note_at(Path::new("Templates/Work/Brief.md"))
@@ -564,13 +639,43 @@ mod tests {
     }
 
     #[test]
-    fn a_note_can_begin_from_a_ready_made_template_that_was_not_added() -> Result<()> {
+    fn a_ready_made_template_has_no_file_until_it_is_changed() -> Result<()> {
         let dir = tempfile::tempdir().unwrap();
-        let (rel, caret) =
-            create_from_starter(dir.path(), "Meeting", Path::new("Inbox"), when())?.unwrap();
+        let root = dir.path();
+        let meeting = Path::new("Templates/Meeting.md");
+        let text = starter_at(meeting).unwrap().1;
+        // It is read, and notes begin from it, with nothing written to its folder.
+        assert_eq!(read(root, meeting)?, text);
+        let (rel, caret) = create(root, meeting, Path::new("Inbox"), when())?;
         assert_eq!((rel.as_path(), caret), (Path::new("Inbox/Untitled.md"), 2));
-        assert!(!dir.path().join("Templates").exists());
-        assert!(create_from_starter(dir.path(), "Nothing", Path::new("Inbox"), when())?.is_none());
+        let typed = create_titled(root, meeting, Path::new("Inbox"), ("Budget", ""), when())?;
+        assert_eq!(typed, Path::new("Inbox/Budget.md"));
+        assert_eq!(rename(root, meeting, " Meeting ")?, None);
+        assert!(!root.join("Templates").exists());
+
+        // A copy is a file, and the one it is of is not.
+        assert_eq!(
+            duplicate(root, meeting)?,
+            Path::new("Templates/Meeting copy.md")
+        );
+        assert!(!root.join(meeting).exists());
+        // Another name is a change.
+        let renamed = rename(root, meeting, "Team meeting")?.unwrap();
+        assert_eq!(renamed, Path::new("Templates/Team meeting.md"));
+        assert_eq!(fs::read_to_string(root.join(&renamed)).unwrap(), text);
+        assert!(!root.join(meeting).exists());
+
+        // The user's own is what is read, renamed and copied where there is one.
+        fs::write(root.join(meeting), "# {{title}}\r\nMine\r\n").unwrap();
+        assert_eq!(read(root, meeting)?, "# {{title}}\r\nMine\r\n");
+        let copy = duplicate(root, meeting)?;
+        assert_eq!(copy, Path::new("Templates/Meeting copy 2.md"));
+        let renamed = rename(root, meeting, "Mine")?.unwrap();
+        for own in [copy, renamed] {
+            let written = fs::read_to_string(root.join(own)).unwrap();
+            assert_eq!(written, "# {{title}}\r\nMine\r\n");
+        }
+        assert!(read(root, Path::new("Templates/Nothing.md")).is_err());
         Ok(())
     }
 

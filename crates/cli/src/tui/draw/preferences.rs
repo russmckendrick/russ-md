@@ -440,6 +440,16 @@ pub(super) fn keys_of(app: &App, panes: &Panes) -> Keys {
                 ]
             }
         }
+        Some(Has::Button(_)) if app.template_chosen().is_some() => {
+            const {
+                &[
+                    ("↩", lang::terminal::open()),
+                    (".", lang::terminal::menu()),
+                    ("↑ ↓", lang::terminal::move_it()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
         Some(Has::Button(_)) => {
             const {
                 &[

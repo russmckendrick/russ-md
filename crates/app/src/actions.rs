@@ -443,6 +443,10 @@ actions!(
         SaveOpenNoteAsTemplate,
         /// Make a template of the app's own daily note, and use it for the new ones.
         MakeDailyTemplate,
+        /// Show the templates in Settings, where they are made, renamed and deleted.
+        ManageTemplates,
+        /// Offer the ready-made templates again that are not offered any more.
+        PutBackTemplates,
         /// Open the quick add box for a todo over whatever app is in front, or close it:
         /// what the quick add shortcut does.
         ToggleTodoCapture,
@@ -690,14 +694,6 @@ pub struct NewFromTemplate {
     pub folder: Option<PathBuf>,
 }
 
-/// The same from one of the templates the app has ready, by name.
-#[derive(Clone, Debug, PartialEq, Action)]
-#[action(namespace = russmd, no_json)]
-pub struct NewFromStarter {
-    pub name: SharedString,
-    pub folder: Option<PathBuf>,
-}
-
 /// Make a new note with nothing in it, whatever the folder's notes begin from.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -742,11 +738,26 @@ pub struct SetDailyTemplate {
     pub template: Option<PathBuf>,
 }
 
-/// Add one of the templates the app has ready, by name, and open it.
+/// Start typing another name for a template, on its card in Settings.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
-pub struct AddStarterTemplate {
+pub struct RenameTemplate {
+    pub template: PathBuf,
+}
+
+/// Give a template another name. A ready-made one has a file from then on.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct NameTemplate {
+    pub template: PathBuf,
     pub name: SharedString,
+}
+
+/// Take a ready-made template, which has no file, out of those that are offered.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RemoveTemplate {
+    pub template: PathBuf,
 }
 
 /// Name the folder templates are in.
@@ -2192,12 +2203,6 @@ pub fn register(cx: &mut App) {
             workspace.new_template(&action, window, cx);
         });
     });
-    cx.on_action(|action: &AddStarterTemplate, cx| {
-        let action = action.clone();
-        main_window::show_and(cx, move |workspace, window, cx| {
-            workspace.add_starter_template(&action, window, cx);
-        });
-    });
     cx.on_action(|action: &MakeDailyTemplate, cx| {
         let action = action.clone();
         main_window::show_and(cx, move |workspace, window, cx| {
@@ -2207,6 +2212,42 @@ pub fn register(cx: &mut App) {
     cx.on_action(|action: &SetDailyTemplate, cx| {
         let template = action.template.clone();
         Session::change(cx, |session| session.settings.daily_template = template);
+    });
+    // Templates are managed in Settings (decision 94). What is done to one there is done by
+    // the workspace, which is not brought forward for it.
+    cx.on_action(|_: &ManageTemplates, cx| settings_window::open_templates(cx));
+    cx.on_action(|action: &NameTemplate, cx| {
+        let action = action.clone();
+        main_window::and_stay(cx, move |workspace, window, cx| {
+            workspace.name_template(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &DuplicateNotes, cx| {
+        let action = action.clone();
+        main_window::and_stay(cx, move |workspace, window, cx| {
+            workspace.duplicate_notes(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &TrashNotes, cx| {
+        let action = action.clone();
+        main_window::and_stay(cx, move |workspace, window, cx| {
+            workspace.trash_notes(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &SetFolderTemplate, cx| {
+        let action = action.clone();
+        main_window::and_stay(cx, move |workspace, window, cx| {
+            workspace.set_folder_template(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &RemoveTemplate, cx| {
+        let action = action.clone();
+        main_window::and_stay(cx, move |workspace, window, cx| {
+            workspace.remove_template(&action, window, cx);
+        });
+    });
+    cx.on_action(|_: &PutBackTemplates, cx| {
+        main_window::and_stay(cx, |workspace, _, cx| workspace.put_back_templates(cx));
     });
     cx.on_action(|action: &SetTemplatesFolder, cx| {
         // As with the daily folder: checked where it was typed, and nothing is moved.
@@ -2613,6 +2654,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
             lang::commands::new_template_for_daily_notes(),
             Box::new(MakeDailyTemplate),
         ),
+        (lang::common::manage_templates(), Box::new(ManageTemplates)),
         (
             lang::common::customise_folder(),
             Box::new(CustomiseShownFolder),

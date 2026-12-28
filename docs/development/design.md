@@ -409,7 +409,7 @@ The screen values above describe the Pro window. Printed pages and exported file
 - Rows are 13-point text with a 16-point icon, 8 apart, padded 6 × 8, radius 7, 2 between rows.
 - Fixed rows in order are Today, All notes, Inbox, Todo, Links and Explore. Counts use `muted` at the trailing edge. Explore has no count.
 - Folders and Tags are disclosure buttons with a 10-point chevron, 12 above and 4 vertical padding. Tags starts closed. Opening a section fades the rows in over 140 ms with 4 points of downward movement, or an 80 ms fade with Reduce Motion.
-- Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
+- Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30. The templates' folder has no row (decision 94 of the plan).
 - A neutral tint and semibold label mark selection. Today uses red, Todo forest, Links petrol and Explore plum. All notes and Inbox take the accent. Any of the six can be given another of the seven accents (decision 83 of the plan), from Icon Colour on its menu or in Settings (section 7.10). Keep user-chosen folder colours.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
 - Settings (decision 55 of the plan) is a 28-square button at the top right of the sidebar, level with the traffic lights and 8 from the edge: an icon of two sliders in the secondary colour, radius 7, with the hover tint and nothing behind it at rest. A click opens the Settings window, the same action as `⌘,`. With the sidebar hidden it goes too, and `⌘,` and the menu remain. From 20 to 25 December 2026 it was the last row of the foot (decision 30).
@@ -716,13 +716,15 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - **Reminders** has the switch; under it, while it is on, a pop-up button with the time of the day's reminder, whose native menu has each half hour from 06:00 to 12:30 and three in the evening; and Try It, which gives a reminder at once.
 - **What to write** has four examples, in the form of the Templates pane's words. A click copies one.
 
-**The Templates pane** (decision 59, 25 December 2026) is after Links. The words and the ready-made templates left it on 27 December 2026 for the places in section 7.28.
+**The Templates pane** (decision 59, 25 December 2026) is after Links. The words left it on 27 December 2026 for the bar in section 7.28. Since 28 December 2026 it has the ready-made templates among the user's own and is where all of them are managed (decision 94).
 
-- **A template** is a page 146 by 118, radius 7, in the sheet colour with the soft shadow of a card, and its name under it in 12.5-point weight 500. Three make a row. The page has the start of the template as text too small to read closely: the title in the system font at 11 points, headings at 7.5 in weight 600, text at 7 in the secondary colour, boxes and bullets, and a short bar in the hairline colour where something is to be written. "For daily notes" is under the one that is. Pointing at one puts the hover tint behind it.
+- **A template** is a page 146 by 118, radius 7, in the sheet colour with the soft shadow of a card, and its name under it in 12.5-point weight 500. Three make a row. The page has the start of the template as text too small to read closely: the title in the system font at 11 points, headings at 7.5 in weight 600, text at 7 in the secondary colour, boxes and bullets, and a short bar in the hairline colour where something is to be written. Pointing at one puts the hover tint behind it.
+- **Beside the name** is a button 20 square, radius 5, with the `More` icon at 14 in the secondary colour and the hover tint, for the template's menu. It is always there, so that the menu is not only behind a right click.
+- **Under the name,** in the size and colour of the line under a setting, is "Ready-made", or what the template is used for, as in section 7.28. A use says more, so it is the one shown when both are so.
+- **Renaming** puts a text field, as wide as the page, in the place of the name and the button.
 - **New Template** is the last, a dashed outline of the same size with a plus.
-- **Ready to add** has the app's own in the same form. It goes once all are taken or the user has more than four of their own.
+- **Ready-made templates** is a row under the pages, with "Not listed: Meeting and Project" and a Put Back button. It is there only while one of the app's own is missing.
 - **Daily notes** is one row with a pop-up button that opens a native menu.
-- **Words that are filled in** are two columns, each word in the monospace on a small chip of the sheet colour with what it would be now under it. A click copies it.
 
 ### 7.11 Callouts
 
@@ -1061,10 +1063,10 @@ Added on 25 December 2026 (the plan, decision 67 and section 3.7). A heading tha
 
 Decision 85, 27 December 2026. The small page is the one in the Settings pane (section 7.10): 146 by 118 with its name under it, drawn by `template_card`.
 
-- **The panel** is the folder panel's twin (section 7.20): over the scrim, 96 from the top, radius 18, the sheet colour and the panel shadow, 688 wide. Its first line is the template icon and "New note in Projects" at 17 points, weight 600. Under it are the search field, then "Your templates" and "Ready-made" in 12-point weight 600 in the secondary colour, four cards to a row and 20 apart. The cards scroll past 430 points. New Template and Cancel are under a hairline at its foot.
-- **The chosen card** has the selection tint behind the page and the name. What a template is used for is under its name at 11.5 points in the secondary colour: "For daily notes", "For Projects", "For 3 folders".
+- **The panel** is the folder panel's twin (section 7.20): over the scrim, 96 from the top, radius 18, the sheet colour and the panel shadow, 688 wide. Its first line is the template icon and "New note in Projects" at 17 points, weight 600. Under it are the search field and the cards, four to a row and 20 apart, with the ready-made ones among the others. The cards scroll past 430 points. Under a hairline at its foot are New Template and Manage Templates… at the left and Cancel at the right.
+- **The chosen card** has the selection tint behind the page and the name. What a template is used for is under its name at 11.5 points in the secondary colour: "For daily notes", "For Projects", "For 3 folders", "For daily notes and Projects".
 - **On an empty note** three cards stand across the middle of the sheet, 64 above its foot, under "Or begin from a template" and over "All templates…", both 12.5-point `muted`. They cover nothing: a click between them is the editor's.
-- **The bar** is 42 high under the header, with a hairline below. The icon, "Template" in weight 600 and what it is used for are at the left; Insert, Use For and New Note are neutral buttons at the right. Insert is not there in the read view.
+- **The bar** is 42 high under the header, with a hairline below. The icon, "Template" in weight 600 and what it is used for are at the left, or "Ready-made. Your first change to it makes it yours"; Insert, Use For and New Note are neutral buttons at the right. Insert is not there in the read view.
 - None of it has the accent.
 
 ## 8. States

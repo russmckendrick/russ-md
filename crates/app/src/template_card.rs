@@ -3,8 +3,8 @@
 //! Settings.
 
 use gpui_kit::{
-    Div, ElementId, FontWeight, InteractiveElement, ParentElement, Stateful, Styled, div,
-    prelude::FluentBuilder, px, relative,
+    Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Stateful, Styled,
+    div, prelude::FluentBuilder, px, relative,
 };
 use russmd_core::template::Part;
 
@@ -19,9 +19,21 @@ pub const PAGE_LINES: usize = 10;
 /// The room round the page, which the tint under the pointer fills.
 pub const ROOM: f32 = 6.;
 
-/// A page with a name under it.
-pub fn card(id: impl Into<ElementId>, page: Div, name: &str, palette: &Palette) -> Stateful<Div> {
+/// A page with a name under it, which can be clicked.
+pub fn card(
+    id: impl Into<ElementId>,
+    page: Div,
+    name: impl IntoElement,
+    palette: &Palette,
+) -> Stateful<Div> {
     let hover = palette.hover;
+    named(id, page, name)
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+}
+
+/// The same while its name is being typed.
+pub fn named(id: impl Into<ElementId>, page: Div, name: impl IntoElement) -> Stateful<Div> {
     div()
         .id(id)
         .w(px(PAGE_WIDTH + 2. * ROOM))
@@ -29,8 +41,6 @@ pub fn card(id: impl Into<ElementId>, page: Div, name: &str, palette: &Palette) 
         .p(px(ROOM))
         .m(px(-ROOM))
         .rounded(px(10.))
-        .cursor_pointer()
-        .hover(move |style| style.bg(hover))
         .flex()
         .flex_col()
         .child(page)
@@ -40,7 +50,7 @@ pub fn card(id: impl Into<ElementId>, page: Div, name: &str, palette: &Palette) 
                 .truncate()
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
-                .child(name.to_owned()),
+                .child(name),
         )
 }
 

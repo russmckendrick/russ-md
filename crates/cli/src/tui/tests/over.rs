@@ -439,10 +439,8 @@ fn a_note_is_chosen_for_a_link() {
 #[test]
 fn a_day_in_a_template_is_the_word_for_it() {
     let mut run = Run::new(120, 30, &[("Templates/Day.md", "# {{title}}\n\n")]);
-    run.keys("hh");
-    while run.app.place != Place::Folder("Templates".into()) {
-        run.keys("j");
-    }
+    run.settings(Pane::Templates);
+    run.row("Day");
     run.press(KeyCode::Enter);
     let ask = run.press(KeyCode::Char('e'));
     run.carry_out(ask);

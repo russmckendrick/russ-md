@@ -611,6 +611,32 @@ mod tests {
     }
 
     #[test]
+    fn a_daily_note_can_begin_from_a_ready_made_template_that_has_no_file() -> Test {
+        let mut sample = Sample::new(AccessLevel::Add)?;
+        sample.set(|settings| {
+            settings.daily_template = Some("Meeting.md".into());
+            settings.ai_private_folders = vec!["Templates".into()];
+        })?;
+        sample.ask("add_todo", json!({"text": "One"}))?;
+        assert!(
+            !sample
+                .read("Daily/2026-12-19.md")?
+                .contains("Who was there")
+        );
+
+        std::fs::remove_file(sample.root.join("Daily/2026-12-19.md"))?;
+        sample.set(|settings| settings.ai_private_folders.clear())?;
+        sample.ask("append_to_daily", json!({"text": "One"}))?;
+        assert!(
+            sample
+                .read("Daily/2026-12-19.md")?
+                .contains("Who was there")
+        );
+        assert!(!sample.root.join("Templates").exists());
+        Ok(())
+    }
+
+    #[test]
     fn a_page_is_saved_to_links_once() -> Test {
         let mut sample = Sample::new(AccessLevel::Add)?;
         let saved = sample.ask(

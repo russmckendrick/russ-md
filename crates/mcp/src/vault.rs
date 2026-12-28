@@ -70,8 +70,10 @@ pub struct Open {
     pub daily_folder: String,
     pub links_folder: String,
     pub templates_folder: String,
-    /// The template a new daily note begins from, as a path inside the notes folder.
+    /// The template a new daily note begins from, as a path inside the notes folder, and what
+    /// it holds while it is a ready-made one that has no file.
     pub daily_template: Option<PathBuf>,
+    pub daily_ready: Option<&'static str>,
     /// What a scan of the folder found, without the private folders.
     pub library: Library,
     pub index: Index,
@@ -148,12 +150,14 @@ impl Vault {
                 || open.links_folder != wanted.links_folder
                 || open.templates_folder != wanted.templates_folder
                 || open.daily_template != wanted.daily_template
+                || open.daily_ready != wanted.daily_ready
             {
                 open.ai_folder = wanted.ai_folder;
                 open.daily_folder = wanted.daily_folder;
                 open.links_folder = wanted.links_folder;
                 open.templates_folder = wanted.templates_folder;
                 open.daily_template = wanted.daily_template;
+                open.daily_ready = wanted.daily_ready;
                 self.dirty.store(true, Ordering::SeqCst);
             }
             return;
@@ -216,6 +220,7 @@ impl Vault {
             links_folder: settings.links_folder().to_owned(),
             templates_folder: settings.templates_folder().to_owned(),
             daily_template: settings.daily_template(),
+            daily_ready: settings.days(root).ready,
             library: Library::default(),
             index: Index::default(),
             instructions: None,
@@ -276,12 +281,18 @@ impl Open {
     /// What a daily note made for an assistant begins from. A template that is kept private
     /// is not used: what it says would then be in a note that is not.
     pub fn days(&self) -> Days {
+        // A ready-made one need not have a file.
+        let reach = |template: &PathBuf| match self.daily_ready {
+            Some(_) => self.guard.note_place(&template.to_string_lossy()),
+            None => self.guard.note(&template.to_string_lossy()),
+        };
         Days {
             folder: self.daily_folder.clone(),
             template: self
                 .daily_template
                 .clone()
-                .filter(|template| self.guard.note(&template.to_string_lossy()).is_ok()),
+                .filter(|template| reach(template).is_ok()),
+            ready: self.daily_ready,
         }
     }
 

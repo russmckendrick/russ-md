@@ -47,6 +47,7 @@ impl App {
     /// Whether there is still something to show for `rel`. Today's note need not be written.
     pub(super) fn is_there(&self, rel: &Path) -> bool {
         self.has(rel)
+            || self.ready_made(rel).is_some()
             || self.saved(rel).is_some()
             || self.binned(rel).is_some()
             || rel == self.today_rel()
@@ -204,7 +205,20 @@ impl App {
     }
 
     pub(super) fn text_of(&self, rel: &Path) -> Option<&str> {
-        self.found.as_ref()?.index.text(rel)
+        let index = &self.found.as_ref()?.index;
+        index.text(rel).or_else(|| self.ready_made(rel))
+    }
+
+    /// The text of the ready-made template at `rel`, which has no file until it is changed.
+    pub fn ready_made(&self, rel: &Path) -> Option<&'static str> {
+        let text = self.settings.ready_made_at(&self.root, rel)?;
+        (self.file.is_none() && !self.has(rel)).then_some(text)
+    }
+
+    /// Whether it is a ready-made template that is shown.
+    pub fn is_on_ready_made(&self) -> bool {
+        let shown = self.shown.as_ref();
+        shown.is_some_and(|shown| self.ready_made(&shown.rel).is_some())
     }
 
     fn follow_wiki(&mut self, inner: &str) -> Option<Ask> {

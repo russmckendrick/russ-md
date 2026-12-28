@@ -30,7 +30,7 @@ use russmd_core::links::{self, NewNote};
 use russmd_core::settings::{self, Settings};
 use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
-use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
+use russmd_core::{APP_NAME, Error, daily, lang, link, shared, template, vault};
 
 pub use self::adding::{file_typed, files_typed};
 pub use self::filing::{Binned, Filed, Job};
@@ -174,13 +174,33 @@ impl Notes {
     /// Where the daily notes are, and what a new one begins from. The template is as it is
     /// in the file: it may have been moved a moment ago, from here or in the app.
     fn days(&self) -> daily::Days {
-        let settings = self.settings();
-        let template = Settings::load(&self.data_dir)
-            .map_or_else(|_| settings.daily_template(), |now| now.daily_template());
-        daily::Days {
-            template,
-            ..settings.days()
+        let days = self.settings().days(&self.root);
+        match Settings::load(&self.data_dir) {
+            Ok(now) => daily::Days {
+                folder: days.folder,
+                ..now.days(&self.root)
+            },
+            Err(_) => days,
         }
+    }
+
+    /// The text of the ready-made template that is offered at `rel`, while it has no file.
+    fn ready_made(&self, rel: &Path) -> Option<&'static str> {
+        let text = self.settings().ready_made_at(&self.root, rel)?;
+        let path = vault::resolve(&self.root, rel).ok()?;
+        (!path.exists()).then_some(text)
+    }
+
+    /// Remembers which of the ready-made templates the user has their own of, so that one
+    /// that is deleted does not come back.
+    pub fn keep_own_templates(&self, library: &Library) -> Result<(), String> {
+        let mut settings = Settings::clone(&self.settings());
+        if self.file.is_some() || !settings.keep_own_templates(library) {
+            return Ok(());
+        }
+        shared::change::<Settings>(&self.data_dir, |now| now.keep_own_templates(library))
+            .map(|_| ())
+            .map_err(|problem| problem.to_string())
     }
 
     /// Adds an entry to today's note. `None` when there was nothing but white space, as
@@ -216,7 +236,8 @@ impl Notes {
             .and_then(|said| said.template.clone())
             .filter(|template| {
                 template::is_template(settings.templates_folder(), template)
-                    && vault::resolve(&self.root, template).is_ok_and(|file| file.is_file())
+                    && (self.ready_made(template).is_some()
+                        || vault::resolve(&self.root, template).is_ok_and(|file| file.is_file()))
             });
         let when = self.clock.now();
         self.as_the_user(|| match &begins {
@@ -275,14 +296,6 @@ impl Notes {
         let when = self.clock.now();
         self.as_the_user(|| template::create(&self.root, template, folder, when))
             .map(|(rel, _)| rel)
-    }
-
-    /// The same from one of the ready-made ones, by its name.
-    pub fn note_from_starter(&self, name: &str, folder: &Path) -> Result<PathBuf, String> {
-        let when = self.clock.now();
-        self.as_the_user(|| template::create_from_starter(&self.root, name, folder, when))?
-            .map(|(rel, _)| rel)
-            .ok_or_else(|| lang::command_line::there_is_no_template_called(name))
     }
 
     /// Makes a template with this name, to be written.
@@ -398,8 +411,13 @@ impl Notes {
     }
 
     /// The text of a note that is to be written in. The note of a day is made if it is not
-    /// there.
+    /// there. A ready-made template is not: its first change does that.
     pub fn to_write_in(&self, rel: &Path) -> Result<String, String> {
+        if self.file.is_none()
+            && let Some(text) = self.ready_made(rel)
+        {
+            return Ok(text.to_owned());
+        }
         let days = self.days();
         if self.file.is_none()
             && let Some(day) = library::daily_date(&days.folder, rel)

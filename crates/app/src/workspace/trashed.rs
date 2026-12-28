@@ -792,7 +792,7 @@ impl Workspace {
                 MouseButton::Right,
                 cx.listener(move |_, event: &MouseDownEvent, window, cx| {
                     let menu = vec![
-                        MenuEntry::item(lang::trash::put_back(), PutBack { id: id.clone() }),
+                        MenuEntry::item(lang::common::put_back(), PutBack { id: id.clone() }),
                         MenuEntry::Separator,
                         MenuEntry::item(
                             lang::trash::delete_now_dots(),
@@ -825,7 +825,7 @@ impl Workspace {
                 id.map(|id| {
                     let back = PutBack { id: id.clone() };
                     [
-                        button("put-back", lang::trash::put_back(), back, 26., palette),
+                        button("put-back", lang::common::put_back(), back, 26., palette),
                         button(
                             "delete-now",
                             lang::trash::delete_now_dots(),

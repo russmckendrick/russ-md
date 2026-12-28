@@ -96,7 +96,7 @@ The sliders beside the window controls open [Settings](themes-and-settings.md). 
 - **Todo** gathers todos from all your notes. See them in a [list or calendar](daily-notes-and-capture.md#todos).
 - **Links** holds [saved web pages](saving-links.md) and their highlights.
 - **Explore** shows [connections between notes](finding-and-linking.md#explore). Start here to see what links to your open note.
-- **Folders** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
+- **Folders** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept, and `Templates`, which is in [Settings](writing-notes.md#managing-your-templates). Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
 - **Tags** starts closed. The app remembers whether you left Folders and Tags open. Tags lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
 
 At the foot of the sidebar, **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). The button at the top of the sidebar, beside the window buttons, opens the Settings window.

@@ -17,7 +17,6 @@ use gpui_kit::{
 };
 use russmd_core::folder_icons;
 use russmd_core::folders::Details;
-use russmd_core::template;
 use russmd_core::theme::Accent;
 
 use super::{Selection, Workspace, icon, icon_at};
@@ -117,8 +116,9 @@ impl Workspace {
     /// none.
     pub(super) fn folder_template(&self, folder: &Path, cx: &App) -> Option<PathBuf> {
         let template = folders::get(&self.root, folder, cx)?.template.clone()?;
-        (self.is_template(&template) && self.library.note_at(&template).is_some())
-            .then_some(template)
+        let there =
+            self.library.note_at(&template).is_some() || self.ready_made(&template, cx).is_some();
+        (self.is_template(&template) && there).then_some(template)
     }
 
     /// A template was renamed or moved: the folders whose notes begin from it go on so.
@@ -348,13 +348,14 @@ impl Workspace {
         &self,
         panel: &FolderPanel,
         palette: &Palette,
+        cx: &App,
     ) -> Option<impl IntoElement + use<>> {
         const EMPTY: &str = lang::folders::an_empty_note();
         let folder = &panel.folder;
         if self.is_template(folder) || folder.starts_with(&self.links_folder) {
             return None;
         }
-        let templates = template::list(&self.library, &self.templates_folder);
+        let templates = self.templates(cx);
         if templates.is_empty() {
             return None;
         }
@@ -599,7 +600,7 @@ impl Workspace {
                     .child(lang::common::description()),
             )
             .child(description)
-            .children(self.render_folder_template(panel, palette))
+            .children(self.render_folder_template(panel, palette, cx))
             .child(footer)
             .focus_trap("folder-panel", &panel.focus);
         Some(

@@ -64,12 +64,12 @@ impl Run {
         })
     }
 
-    fn details(&self, folder: &str) -> Option<russmd_core::folders::Details> {
+    pub(super) fn details(&self, folder: &str) -> Option<russmd_core::folders::Details> {
         let kept = Folders::load(&self.notes.data_dir).unwrap();
         kept.get(&self.notes.root, folder.as_ref()).cloned()
     }
 
-    fn has(&self, rel: &str) -> bool {
+    pub(super) fn has(&self, rel: &str) -> bool {
         self.notes.root.join(rel).exists()
     }
 
@@ -98,12 +98,6 @@ fn a_folder_has_the_menu_it_has_in_the_app() {
     run.go_to(&folder("Work"));
     run.keys(".");
     assert_eq!(run.offered(), all);
-    run.press(KeyCode::Esc);
-    // What is made among the templates is a template.
-    run.go_to(&folder("Templates"));
-    run.keys(".");
-    let offered = run.offered();
-    assert!(!offered.contains(&"New Note from Template…".to_owned()));
     run.press(KeyCode::Esc);
     // The Inbox is always there, by that name.
     run.go_to(&Place::Folder("Inbox".into()));
@@ -296,7 +290,17 @@ fn a_folder_is_given_an_icon_a_colour_a_description_and_a_template() {
     run.keys("Paid work");
     run.press(KeyCode::Down);
     run.keys(" ");
-    assert_eq!(run.offered(), ["An empty note", "Meeting"]);
+    // The user's own are among the ready-made ones.
+    assert_eq!(
+        run.offered(),
+        [
+            "An empty note",
+            "Book notes",
+            "Meeting",
+            "Project",
+            "Weekly review"
+        ]
+    );
     run.pick_named("Meeting");
     run.does(KeyCode::Enter);
     assert!(run.app.form.is_none());

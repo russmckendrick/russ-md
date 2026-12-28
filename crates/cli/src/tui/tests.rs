@@ -25,6 +25,7 @@ mod reaching;
 mod saved;
 mod spelling;
 mod tagging;
+mod templates;
 mod typing;
 mod writing;
 
@@ -95,6 +96,7 @@ impl Run {
 
     fn scan(&mut self) {
         let found = self.notes.scan(&Index::default()).unwrap();
+        self.notes.keep_own_templates(&found.library).unwrap();
         self.app.told(Told::Scanned(Box::new(found)));
     }
 

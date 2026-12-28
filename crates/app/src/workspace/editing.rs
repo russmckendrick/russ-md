@@ -233,7 +233,9 @@ impl Workspace {
             .unwritten
             .take()
             .filter(|(note, _)| *note == open)
-            .map(|(_, text)| text);
+            .map(|(_, text)| text)
+            // Nor has a ready-made template that has not been changed.
+            .or_else(|| self.ready_made(&open, cx).map(str::to_owned));
         let read = cx.background_spawn(async move {
             written.await;
             let (contents, unwritten) = match (super::cloud::read(&path), begins) {

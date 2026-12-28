@@ -404,11 +404,7 @@ impl App {
             Command::Settle(act) => return self.settle(act),
             Command::NewNote => {
                 let folder = self.a_folder(on.as_deref());
-                let is_template = folder.as_ref().map_or(self.is_in_templates(), |folder| {
-                    template::is_template(&self.templates, folder)
-                });
-                let to = if is_template { To::Template } else { To::Note };
-                self.begin_line_in(to, folder);
+                self.begin_line_in(To::Note, folder);
             }
             Command::ChooseTemplate => {
                 let folder = self.a_folder(on.as_deref());
@@ -467,7 +463,15 @@ impl App {
             }
             Command::Edit => return self.write(),
             Command::Read => return None,
-            Command::EditElsewhere => return self.editable().map(Ask::Edit),
+            Command::EditElsewhere => {
+                let rel = self.editable()?;
+                // Another program needs a file, which a ready-made template has not got.
+                if self.ready_made(&rel).is_some() {
+                    self.a_note(Some(rel));
+                    return None;
+                }
+                return Some(Ask::Edit(rel));
+            }
             Command::Open => return self.open_elsewhere(on.as_deref()?),
             Command::QuickCapture => self.begin_line(To::Entry),
             Command::AddTodo => self.begin_line(To::Todo),
@@ -652,7 +656,9 @@ impl App {
         if self.has(&rel) {
             return Some(rel);
         }
-        let said = if self.binned(&rel).is_some() {
+        let said = if self.ready_made(&rel).is_some() {
+            lang::templates::ready_made_until_changed()
+        } else if self.binned(&rel).is_some() {
             lang::terminal::that_is_in_the_trash()
         } else if self.saved(&rel).is_some() {
             lang::terminal::that_is_for_a_note_and()
@@ -726,6 +732,12 @@ impl App {
                 Do::ChooseTemplate,
             ),
             (true, lang::common::new_template(), "", Do::NewTemplate),
+            (
+                true,
+                lang::common::manage_templates(),
+                "",
+                Do::Settings(Pane::Templates),
+            ),
             (
                 is_note && !is_template,
                 lang::common::save_note_as_template(),
@@ -1240,7 +1252,7 @@ impl App {
         let library = self.found.as_ref().map(|found| &found.library);
         let templates = library
             .into_iter()
-            .flat_map(|library| template::list(library, &self.templates))
+            .flat_map(|library| self.settings.templates(library))
             .map(|template| {
                 let name = lang::commands::new_note_from_template(&template.name);
                 (name, "", Do::FromTemplate(template.rel))
@@ -1551,7 +1563,7 @@ impl App {
         }
         if self.binned(rel).is_some() {
             return vec![
-                item(lang::trash::put_back(), "", Do::PutBack),
+                item(lang::common::put_back(), "", Do::PutBack),
                 Offer::rule(),
                 item(lang::trash::delete_now_dots(), "⌫", Do::DeleteNow),
             ];

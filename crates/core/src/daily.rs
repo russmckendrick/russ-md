@@ -21,6 +21,7 @@
 //! still does not.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
@@ -53,6 +54,8 @@ pub struct Days {
     /// The template a new daily note is made from, as a path inside the notes folder
     /// ([`crate::template`]). `None` for the app's own, [`new_text`].
     pub template: Option<PathBuf>,
+    /// What that template holds while it is a ready-made one that has no file.
+    pub ready: Option<&'static str>,
 }
 
 impl From<&str> for Days {
@@ -60,6 +63,7 @@ impl From<&str> for Days {
         Days {
             folder: folder.to_owned(),
             template: None,
+            ready: None,
         }
     }
 }
@@ -86,7 +90,12 @@ pub fn new_text(date: Date) -> String {
 /// written down matters more than the page it goes on.
 fn from_template(root: &Path, days: &Days, date: Date) -> Option<String> {
     let path = vault::resolve(root, days.template.as_deref()?).ok()?;
-    let template = library::read_note(&path).ok()?;
+    let template = match library::read_note(&path) {
+        Err(Error::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+            days.ready?.to_owned()
+        }
+        read => read.ok()?,
+    };
     let text = template::daily_text(&template, date);
     (!text.trim().is_empty()).then_some(text)
 }
@@ -386,6 +395,7 @@ mod tests {
         let days = Days {
             folder: "Daily".to_owned(),
             template: Some(PathBuf::from("Templates/Day.md")),
+            ready: None,
         };
         let path = |day| dir.path().join(rel("Daily", date(2026, 12, day)));
         // Not there yet: the note is made all the same.
@@ -410,6 +420,19 @@ mod tests {
         write(&dir.path().join("Templates/Day.md"), " \n")?;
         ensure(dir.path(), &days, date(2026, 12, 22))?;
         assert_eq!(read(&path(22))?, new_text(date(2026, 12, 22)));
+        // A ready-made one is used while it has no file, and its file once it has.
+        let days = Days {
+            template: Some(PathBuf::from("Templates/Meeting.md")),
+            ready: Some("# {{title}}\n\nReady\n"),
+            ..days
+        };
+        let ready = "# Wednesday 23 December 2026\n\nReady\n";
+        assert_eq!(first_text(dir.path(), &days, date(2026, 12, 23)), ready);
+        write(&dir.path().join("Templates/Meeting.md"), "# Mine\n")?;
+        assert_eq!(
+            first_text(dir.path(), &days, date(2026, 12, 23)),
+            "# Mine\n"
+        );
         Ok(())
     }
 

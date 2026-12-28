@@ -442,7 +442,7 @@ impl Workspace {
             return;
         };
         let root = self.root.clone();
-        let days = Session::global(cx).settings.days();
+        let days = Session::global(cx).settings.days(&self.root);
         self.run(
             window,
             cx,

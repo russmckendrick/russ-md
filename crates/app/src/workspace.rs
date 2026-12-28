@@ -90,7 +90,7 @@ use russmd_core::markdown::Scan;
 use russmd_core::preferences;
 use russmd_core::resume::LastNote;
 use russmd_core::settings::{EditorStyle, SidebarRow};
-use russmd_core::template::{self, Template};
+use russmd_core::template::Template;
 use russmd_core::theme::Accent;
 use russmd_core::watch::{self, FolderWatcher};
 
@@ -136,7 +136,7 @@ pub use saved::{
 };
 pub use search::{KEEP_SEARCH_CONTEXT, SEARCH_FIELD_KEYS};
 pub use tagging::{ADD_TAG_CONTEXT, ADD_TAG_KEYS, TAG_PANEL_CONTEXT};
-pub use templates::TEMPLATES_CONTEXT;
+pub use templates::{TEMPLATES_CONTEXT, uses_of};
 
 /// The workspace of the main window, for what reaches it from outside the window: the
 /// system-wide shortcuts and the capture panel.
@@ -162,8 +162,13 @@ pub struct LibraryCounts {
     /// Every folder, as a path inside the notes folder, in the order of the sidebar's
     /// tree. Settings lists them to choose the ones kept from assistants.
     pub tree: Vec<PathBuf>,
-    /// The templates there are, by name. The File menu lists them too.
+    /// What was read. The templates are of it and of the settings, which change by themselves.
+    library: Arc<Library>,
+    /// The templates there are, by name, with the ready-made ones. The File menu lists them
+    /// too.
     pub templates: Vec<Template>,
+    /// The ready-made templates that are not offered any more, by name.
+    pub templates_missing: Vec<&'static str>,
 }
 
 impl Global for LibraryCounts {}
@@ -174,6 +179,23 @@ pub fn templates_of(root: &Path, cx: &App) -> Vec<Template> {
         .filter(|counts| counts.root == root)
         .map(|counts| counts.templates.clone())
         .unwrap_or_default()
+}
+
+/// The settings have changed, and with them perhaps which templates there are.
+fn templates_changed(cx: &mut App) {
+    let Some(counts) = cx.try_global::<LibraryCounts>() else {
+        return;
+    };
+    let settings = &Session::global(cx).settings;
+    let templates = settings.templates(&counts.library);
+    let missing = settings.ready_made_missing(&counts.library);
+    if counts.templates == templates && counts.templates_missing == missing {
+        return;
+    }
+    let counts = cx.global_mut::<LibraryCounts>();
+    (counts.templates, counts.templates_missing) = (templates, missing);
+    // The menu bar lists them.
+    cx.defer(crate::menu_bar::refresh);
 }
 
 /// How long the folder must be quiet before it is read again. A save is several events.
@@ -973,14 +995,25 @@ impl Workspace {
             .collect();
         self.days.are_stale();
         let previous = std::mem::replace(&mut self.library, Arc::new(library));
-        let templates = template::list(&self.library, &self.templates_folder);
+        // The user's own are remembered, so that a ready-made one of the same name does not
+        // come back when they go.
+        let mut settings = Session::global(cx).settings.clone();
+        if settings.keep_own_templates(&self.library) {
+            let library = self.library.clone();
+            Session::change(cx, move |session| {
+                session.settings.keep_own_templates(&library);
+            });
+        }
+        let templates = settings.templates(&self.library);
         if templates_of(&self.root, cx) != templates {
             // The menu bar lists them.
             cx.defer(crate::menu_bar::refresh);
         }
         // The Settings window shows these.
         cx.set_global(LibraryCounts {
+            library: self.library.clone(),
             templates,
+            templates_missing: settings.ready_made_missing(&self.library),
             root: self.root.clone(),
             notes: self.library.notes.len(),
             links: self.library.links.len(),
@@ -988,9 +1021,10 @@ impl Workspace {
             tree: preferences::folders_of(&self.library, &self.links_folder),
         });
 
-        // A selected or open folder may have gone.
+        // A selected or open folder may have gone, or be the templates' own by now, which the
+        // sidebar does not have.
         if let Selection::Folder(folder) = &self.selection
-            && !self.library.has_folder(folder)
+            && (!self.library.has_folder(folder) || self.is_template(folder))
         {
             self.selection = Selection::AllNotes;
         }
@@ -1297,6 +1331,7 @@ impl Workspace {
     /// changed with it. Nothing on the disk is renamed: the notes in the folder named
     /// before stay there, as ordinary notes.
     fn named_folders_changed(&mut self, cx: &mut Context<Self>) {
+        cx.defer(templates_changed);
         let named = Session::global(cx).settings.places();
         if named == self.places() {
             return;
@@ -1672,7 +1707,7 @@ impl Workspace {
             above = count;
             rows = rows.child(section);
         } else if !layout.folders_closed {
-            self.open_folders(&self.library.folders, 0, &mut folders);
+            folders = self.folder_rows();
             let (mut section, range) = section_rows(&self.tree_scroll, 0, folders.len());
             for id in range {
                 let (folder, depth) = folders[id];
@@ -1735,9 +1770,18 @@ impl Workspace {
             .child(self.render_foot(palette, cx))
     }
 
+    /// The rows of the sidebar's folders, each with how deep it is. The templates' own is
+    /// not among them (decision 94).
+    fn folder_rows(&self) -> Vec<(&Folder, usize)> {
+        let mut rows = Vec::new();
+        let folders = self.library.sidebar_folders(&self.templates_folder);
+        self.open_folders(folders, 0, &mut rows);
+        rows
+    }
+
     fn open_folders<'a>(
         &self,
-        folders: &'a [Folder],
+        folders: impl IntoIterator<Item = &'a Folder>,
         depth: usize,
         rows: &mut Vec<(&'a Folder, usize)>,
     ) {
@@ -3208,7 +3252,6 @@ impl Workspace {
             .on_action(cx.listener(Self::choose_template))
             .on_action(cx.listener(Self::close_templates))
             .on_action(cx.listener(Self::new_from_template))
-            .on_action(cx.listener(Self::new_from_starter))
             .on_action(cx.listener(Self::new_empty_note))
             .on_action(cx.listener(Self::save_as_template))
             .on_action(cx.listener(Self::save_open_note_as_template))
@@ -3216,7 +3259,6 @@ impl Workspace {
             .on_action(cx.listener(Self::set_folder_template))
             .on_action(cx.listener(Self::new_template))
             .on_action(cx.listener(Self::make_daily_template))
-            .on_action(cx.listener(Self::add_starter_template))
             .on_action(cx.listener(Self::new_folder))
             .on_action(cx.listener(Self::new_folder_in))
             .on_action(cx.listener(Self::trash_open_note))

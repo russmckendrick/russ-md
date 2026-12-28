@@ -67,7 +67,7 @@ use russmd_core::theme::Accent;
 use russmd_core::timeline;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::vault::Brought;
-use russmd_core::{address, daily, dates, due, lang, library, link, tags, todo};
+use russmd_core::{address, daily, dates, due, lang, library, link, tags, template, todo};
 
 use self::calendar::Calendars;
 pub use self::calendar::{At, Entry as OnDay, Page, Under, Which};
@@ -258,11 +258,6 @@ pub enum Ask {
     /// Make a note from a template, and go to it.
     FromTemplate {
         template: PathBuf,
-        folder: PathBuf,
-    },
-    /// The same from one of the ready-made ones, by its name.
-    FromStarter {
-        name: &'static str,
         folder: PathBuf,
     },
     /// Make a note in this folder, whose title is the first line of the text, and go to it.
@@ -1303,7 +1298,7 @@ impl App {
         // The Inbox has its own row above.
         let folders: Vec<&Folder> = library
             .iter()
-            .flat_map(|library| &library.folders)
+            .flat_map(|library| library.sidebar_folders(&self.templates))
             .filter(|folder| folder.rel != Path::new(INBOX_FOLDER))
             .collect();
         if !folders.is_empty() {
@@ -1535,11 +1530,12 @@ impl App {
             .as_ref()
             .is_some_and(|kept| kept.rel == rel && kept.width == width && kept.scan == self.scan);
         if !current {
+            let ready = self.ready_made(rel);
             let index = &self.found.as_ref()?.index;
             let binned = binned_in(&self.trash, rel);
             let text = match binned {
                 Some(binned) => binned.text.as_deref()?,
-                None => index.text(rel)?,
+                None => index.text(rel).or(ready)?,
             };
             let in_trash = binned.is_some();
             // Where it was is what the pictures in it are found from.
@@ -1599,7 +1595,11 @@ impl App {
             } => self.saved_outside(*saving, to, outcome),
             Told::Scanned(found) if self.file.is_some() => self.file_read(found),
             Told::Scanned(found) => {
+                let on = self.template_chosen();
+                // The file learns the same: see `Notes::keep_own_templates`.
+                self.settings.keep_own_templates(&found.library);
                 self.found = Some(found);
+                self.stay_on_template(on);
                 self.scan += 1;
                 if self.doing == Doing::Reading {
                     self.doing = Doing::Nothing;
@@ -1899,6 +1899,8 @@ impl App {
             return;
         };
         let there = match &self.place {
+            // The templates' own is not in the sidebar: Settings has what is in it.
+            Place::Folder(folder) if template::is_template(&self.templates, folder) => false,
             Place::Folder(folder) => {
                 folder == Path::new(INBOX_FOLDER) || is_folder(&found.library.folders, folder)
             }
@@ -2749,6 +2751,11 @@ impl App {
                     None
                 }
             };
+        }
+        // The app has no address for a template that has no file.
+        if self.ready_made(rel).is_some() {
+            self.a_note(Some(rel.to_path_buf()));
+            return None;
         }
         Some(Ask::Open(if self.has(rel) {
             address::of_note(rel)

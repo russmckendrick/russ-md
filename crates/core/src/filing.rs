@@ -436,7 +436,7 @@ impl Tools {
             }
             // A template's name is its file's, and its heading is left as it is.
             Act::Retitle { note, title } if template::is_template(&self.templates, &note) => {
-                let to = vault::rename_file(root, &note, &title)?;
+                let to = template::rename(root, &note, &title)?;
                 moved(note, to, false)
             }
             Act::Retitle { note, title } => {
@@ -520,7 +520,11 @@ impl Tools {
                 })
             }
             Act::Duplicate { note } => Some(Change::Arrived {
-                rel: vault::duplicate_note(root, &note)?,
+                rel: if template::is_template(&self.templates, &note) {
+                    template::duplicate(root, &note)?
+                } else {
+                    vault::duplicate_note(root, &note)?
+                },
                 folder: false,
             }),
             Act::Discard {
@@ -879,6 +883,60 @@ mod tests {
         let done = tools.run(vec![act], Some(&mut disk), None);
         assert_eq!(done.changes, [moved("Plan.md", "Work/Plan.md", false)]);
         assert_eq!(disk.rel, Path::new("Work/Plan.md"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_template_is_renamed_and_copied_by_its_files_name()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("notes");
+        std::fs::create_dir_all(root.join("Templates"))?;
+        std::fs::write(root.join("Templates/Trip.md"), "# {{title}}\n")?;
+        let tools = Tools {
+            root: root.clone(),
+            bin: Trash::new(&dir.path().join("data")),
+            index: Arc::default(),
+            open_text: None,
+            now: SystemTime::now(),
+            links: PathBuf::from("Links"),
+            templates: "Templates".to_owned(),
+        };
+        let retitle = |note: &str, title: &str| Act::Retitle {
+            note: note.into(),
+            title: title.into(),
+        };
+        let duplicate = |note: &str| Act::Duplicate { note: note.into() };
+        let done = tools.run(
+            vec![
+                duplicate("Templates/Trip.md"),
+                retitle("Templates/Trip.md", "Holiday"),
+                // Ready-made ones, which have no files.
+                duplicate("Templates/Project.md"),
+                retitle("Templates/Meeting.md", "Team meeting"),
+            ],
+            None,
+            None,
+        );
+        assert!(done.problems.is_empty());
+        let arrived = |rel: &str| Change::Arrived {
+            rel: rel.into(),
+            folder: false,
+        };
+        assert_eq!(
+            done.changes,
+            [
+                arrived("Templates/Trip copy.md"),
+                moved("Templates/Trip.md", "Templates/Holiday.md", false),
+                arrived("Templates/Project copy.md"),
+                moved("Templates/Meeting.md", "Templates/Team meeting.md", false),
+            ]
+        );
+        for own in ["Trip copy", "Holiday"] {
+            let written = std::fs::read_to_string(root.join(format!("Templates/{own}.md")))?;
+            assert_eq!(written, "# {{title}}\n");
+        }
+        assert!(!root.join("Templates/Project.md").exists());
         Ok(())
     }
 }

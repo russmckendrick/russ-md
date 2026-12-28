@@ -37,7 +37,7 @@ Add it to each of these that applies, from the top.
 | Place | What it has, in order |
 |-------|------------------------|
 | Top of the sidebar | The Settings button at the right, and nothing else |
-| Sidebar | Today, All notes, Inbox, Todo, Links, Explore. Then Folders (or Collections), and Searches and Tags once there are any. At the foot, the update row when there is one, then Trash |
+| Sidebar | Today, All notes, Inbox, Todo, Links, Explore. Then Folders (or Collections), and Searches and Tags once there are any. At the foot, the update row when there is one, then Trash. Folders leaves out `assets` and the templates' folder |
 | Top of the note list | The name of the place, which opens the order menu, and New note at the right. The search box is under them. Before New note there is an eye where the list leaves something out: the empty ones in the daily notes, and the daily notes in All notes. Todo and the Trash have a name without a menu, and the Trash has Empty in place of New note |
 | Page header | See below |
 | Above a note | Callouts, which are about that note only. What is about the app is a notification or an alert (design [7.15](design.md#715-notifications-alerts-and-the-update-row)) |
@@ -83,6 +83,8 @@ What can be dragged into something has Move To in its menu. The empty space belo
 - A new setting goes with what it is about. General is for the app as a whole.
 - A row is a name, a line that says what it does, and one control at the right.
 - Everything applies at once, and there is no Save button. A name that is typed applies with `↩` or on leaving the field.
+- **Templates are managed in Settings and nowhere else** (decision 94): made, renamed, copied, deleted, and given a use. Their folder is not in the sidebar. Where a template is chosen there is Manage Templates…, which opens the pane, and so does the path over an open one. Making one from there, Save as Template and the bar over an open template stay, because they are about the note in hand.
+- **What the app brings with it is listed with the user's own** and says that it is ready-made. It is a file only once it is changed. Nothing of the user's is written over, and what was removed does not come back until Put Back is pressed.
 
 ## 3. One icon, one meaning
 
@@ -101,7 +103,8 @@ The icons are the `Icon` enum in `crates/app/src/assets.rs`. If the meaning is h
 | `Compose` | A new note | The top of the note list only |
 | `Plus` | Add one of what it is beside | A link, a collection, a template, a todo on a day |
 | `Template` | A template | Its Settings pane, and wherever templates are offered |
-| `Settings`, `Keyboard`, `More` | Settings, keys, the menu of the page | The Settings button and two panes, the end of the note header |
+| `Settings`, `Keyboard` | Settings, keys | The Settings button and two panes |
+| `More` | The menu of what it is on | The end of the note header, a template in Settings |
 | `ChevronDown` | Opens a menu, or a part that is open | Pop-up buttons, headings that close |
 | `ChevronRight` | A part that is closed, the next one, or a command | Headings, arrows, the palette |
 | `ChevronLeft` | The one before, or the way back | Arrows, a saved page, a version |
@@ -200,7 +203,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **The keyboard** goes to the first field when a sheet or a bar opens, and back to what had it when it closes (`back_to`). A change that `⌘Z` takes back puts it in the sidebar, where that key does so.
 - **The buttons of a sheet** are at the right: Cancel, then a verb that says what will happen. Never OK, and no key written on a button (proposed).
 - **What can be undone does not ask.** Moving, renaming and Move to Trash happen at once. What cannot be undone asks first and says what will go: Empty Trash, Delete Now, Clear History.
-- **Choosing from many** is a sheet with a search field at the top and the choices under it, where the arrows move and `↩` chooses, as in the palette, the folder panel and the templates (`⌥⌘N`). What is done to one of the choices is in its own menu there, so that nobody has to look for it in Settings.
+- **Choosing from many** is a sheet with a search field at the top and the choices under it, where the arrows move and `↩` chooses, as in the palette, the folder panel and the templates (`⌥⌘N`). What is done to one of the choices is in its own menu there. Templates have that in Settings (section 2), and Manage Templates… at the foot goes there.
 - **What a kind of note needs while it is written** is in a bar over the note for as long as it is open, as on a template: what it is, at the left, and what can be done, at the right. It is not a callout, which is about something that happened.
 
 ## 7. Selected text
@@ -237,7 +240,10 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 | Move to Trash, Delete Now… | Deleting what can come back, deleting for good | Delete |
 | Add a Link… | Saving a web page to Links, from anywhere | Save a Link, Add Link |
 | Customise Folder…, Customise Collection… | The icon, colour and description of one | Icon and Description |
-| Remove | Taking one thing off another | Delete |
+| Remove | Taking one thing off another, or a ready-made template off the list. It has no file to put in the Trash | Delete |
+| Put Back | Bringing back what was deleted or removed: from the Trash, or the ready-made templates | Restore, which is for an earlier version |
+| Ready-made | A template that comes with the app and has not been changed | Default, example |
+| Manage Templates… | Settings → Templates, from wherever a template is chosen | Edit Templates |
 | Open in Browser | Opening a web address | Open |
 | Show in Finder | Showing a file in the Finder (proposed) | Reveal in Finder |
 | Quick Capture | The capture panel | New Capture |
@@ -324,6 +330,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | The Settings window, its panes at the left | `,`, in the place of the three columns. The same panes in the same order, and what is in the one that is chosen at the right. `→` or `↩` goes in, `esc` comes back and then closes it |
 | A switch, a slider, swatches, a menu | The word and `━●`, or what is chosen between `‹` and `›`. `←` and `→` go through what it can be, `↩` lists it, and one that is the app's own says so: "70%, the default" |
 | A field in Settings | Typed where it is. `↩` keeps it, and one that is refused stays there with the reason under its name |
+| The templates in Settings as small pages, each with its `⋯` | A row for each, with what the app has under the name. `↩` opens it and `.` has the same menu |
 | The calendar of what assistants changed | One day of it at a time, with the changes under it. `←` and `→` go to the day before and the one after that have any |
 | Double click | Nothing. A second click on the chosen row goes to the note |
 | Drag | A todo to another day of the calendar, or to those with no day. Words, while they are written or highlighted, the map of note info, and the map of Explore. Nothing else |
@@ -333,7 +340,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - `↩` opens or follows, `space` ticks or reads on, `tab` goes to the next link or box and then the next column, and the arrows or `h j k l` move.
 - **What is done to a note** has the app's keys as near as a terminal has them: `r` Rename, `⌫` Move to Trash, `⌃Z` and `⌃Y` undo and redo. `⌫` deletes only from the list. In a note it goes back, as it did before, and there the menu deletes.
 - **`#` is the tags of a note,** in a box that ticks those it has. Choosing one puts it on or takes it off and closes the box, as a menu does.
-- **A name is changed at the foot,** with the old one there to be changed. `↩` keeps it and `esc` does not.
+- **A name is changed at the foot,** with the old one there to be changed. `↩` keeps it and `esc` does not. A template's is changed in its row in Settings, as the other fields there are.
 - **What is saved outside the notes begins in Downloads,** and after that in the folder of the last one in the same run, as in the app. A folder is as good as a name in it. Show Last Export in Finder, behind `:`, is the button of the app's notification.
 - **A folder is named before it is made,** at the foot, as a note is. It is then the one that is chosen, with those it is in open.
 - **A menu of a folder is about that folder,** wherever the page is: New Note there makes one in it.

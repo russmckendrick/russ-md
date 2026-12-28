@@ -34,7 +34,7 @@ impl Run {
         run
     }
 
-    fn reading(&self) -> PathBuf {
+    pub(super) fn reading(&self) -> PathBuf {
         self.app.shown.as_ref().unwrap().rel.clone()
     }
 

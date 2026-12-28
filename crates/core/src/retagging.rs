@@ -559,7 +559,7 @@ pub fn notes_and_links(notes: usize, links: usize) -> String {
 }
 
 /// `a`, `a and b`, `a, b and c`; of more than four, the first three and how many more.
-fn in_a_row(names: &[String]) -> String {
+pub fn in_a_row(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [name] => name.clone(),

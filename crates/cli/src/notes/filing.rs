@@ -458,15 +458,8 @@ impl Notes {
                 if matches!(change, Change::Moved { folder: true, .. }) {
                     changed |= settings.folder_moved(from, to);
                 }
-                // The template of the days. One that is no longer among the templates is not
-                // one any more.
-                if from != to
-                    && let Some(template) = settings.daily_template()
-                    && let Some(now) = followed(&template, from, to)
-                {
-                    let within = now.strip_prefix(settings.templates_folder()).ok();
-                    settings.daily_template = within.map(Path::to_path_buf);
-                    changed = true;
+                if from != to {
+                    changed |= settings.template_moved(root, from, to);
                 }
             }
             changed

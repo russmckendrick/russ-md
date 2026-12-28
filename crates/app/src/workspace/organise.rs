@@ -186,8 +186,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Show the folder the note is in, if the list is showing another.
-        if !self.would_list(&note, cx) {
+        // Show the folder the note is in, if the list is showing another. The templates' is
+        // nowhere to go to, so with one of them the list stays.
+        if !self.would_list(&note, cx) && !self.is_template(&note) {
             self.selection = if folder == Path::new(INBOX_FOLDER) {
                 Selection::Inbox
             } else {
@@ -232,7 +233,7 @@ impl Workspace {
         }
     }
 
-    pub(super) fn trash_notes(
+    pub fn trash_notes(
         &mut self,
         action: &TrashNotes,
         window: &mut Window,
@@ -267,7 +268,7 @@ impl Workspace {
         }
     }
 
-    pub(super) fn duplicate_notes(
+    pub fn duplicate_notes(
         &mut self,
         action: &DuplicateNotes,
         window: &mut Window,
@@ -315,11 +316,7 @@ impl Workspace {
         }
         // The title is typed in the note's row, so the list must have it.
         if self.row_of(&note).is_none() {
-            // A template is found among the others.
-            self.selection = match note.parent() {
-                Some(folder) if self.is_template(&note) => Selection::Folder(folder.to_path_buf()),
-                _ => Selection::AllNotes,
-            };
+            self.selection = Selection::AllNotes;
             self.refresh_list(None, cx);
         }
         let Some(at) = self.row_of(&note) else {

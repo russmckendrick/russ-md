@@ -783,7 +783,7 @@ impl Workspace {
                     }
                     self.placeholder_follows(from, to, cx);
                     self.links_follow(from, to, cx);
-                    self.daily_template_follows(from, to, cx);
+                    self.template_follows(from, to, cx);
                     self.folder_templates_follow(from, to, cx);
                     notes.push((from.clone(), to.clone()));
                 }
@@ -858,6 +858,8 @@ impl Workspace {
             .into_iter()
             .next()
             .filter(|_| self.selection != Selection::Trash)
+            // A copy of a template that was made in Settings stays there.
+            .filter(|note| !self.is_template(note) || window.is_window_active())
             .or_else(|| next.filter(|_| self.open.is_none() && self.picked.notes.is_empty()));
         if let Some(note) = show {
             self.show_note(note, window, cx);

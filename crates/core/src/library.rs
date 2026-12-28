@@ -409,6 +409,14 @@ impl Library {
         find(&self.collections, rel)
     }
 
+    /// The folders at the top that the sidebar lists: all but `templates`, the templates'
+    /// own, which Settings has (decision 94).
+    pub fn sidebar_folders<'a>(&'a self, templates: &'a str) -> impl Iterator<Item = &'a Folder> {
+        self.folders
+            .iter()
+            .filter(move |folder| folder.rel != Path::new(templates))
+    }
+
     /// The daily note for `date`, if there is one.
     pub fn daily_note(&self, date: Date) -> Option<&Note> {
         self.notes

@@ -3,7 +3,7 @@
 //! It lives in `~/Library/Application Support/Russ.MD/settings.json`, never in the notes
 //! folder, so nothing of ours is synced or can conflict (the plan, section 3.4).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::AccessLevel;
 use crate::due;
-use crate::library::{Order, Scope, SortBy};
+use crate::library::{Library, Order, Scope, SortBy};
 use crate::shortcut::Shortcut;
+use crate::template::{self, Template};
 use crate::theme::{self, Accent, Appearance, Highlight, ThemeInfo, Themes};
 use crate::{Error, Result, lang};
 
@@ -493,6 +494,12 @@ pub struct Settings {
     /// The template new daily notes begin from, as a path inside the templates folder, or
     /// nothing for the app's own.
     pub daily_template: Option<PathBuf>,
+    /// The ready-made templates that are not offered any more, by notes folder and then by
+    /// name: the user has removed them, or has had one of their own by that name. So one
+    /// that is deleted does not come back (decision 94). Read it with
+    /// [`Settings::templates`].
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub ready_made_gone: BTreeMap<PathBuf, BTreeSet<String>>,
     /// Where the collections of links are shown. Read it with [`Settings::collections`].
     pub links_collections: String,
     /// What the links are in order of, and whether that is turned round. Read them with
@@ -653,6 +660,7 @@ impl Default for Settings {
             links_folder: crate::link::LINKS_FOLDER.to_owned(),
             templates_folder: crate::template::TEMPLATES_FOLDER.to_owned(),
             daily_template: None,
+            ready_made_gone: BTreeMap::new(),
             links_collections: Collections::default().id().to_owned(),
             links_sort: crate::link::SortBy::default().id().to_owned(),
             links_reversed: false,
@@ -1157,12 +1165,98 @@ impl Settings {
         Some(Path::new(self.templates_folder()).join(template))
     }
 
-    /// Where the daily notes are and what a new one begins from.
-    pub fn days(&self) -> crate::daily::Days {
+    /// Where the daily notes are and what a new one begins from, in the notes folder `root`.
+    pub fn days(&self, root: &Path) -> crate::daily::Days {
+        let template = self.daily_template();
         crate::daily::Days {
             folder: self.daily_folder().to_owned(),
-            template: self.daily_template(),
+            ready: template
+                .as_deref()
+                .and_then(|template| self.ready_made_at(root, template)),
+            template,
         }
+    }
+
+    /// The names of the ready-made templates that `root` has no more.
+    fn gone(&self, root: &Path) -> &BTreeSet<String> {
+        static NONE: BTreeSet<String> = BTreeSet::new();
+        self.ready_made_gone.get(root).unwrap_or(&NONE)
+    }
+
+    /// The templates there are, by name: the user's own and the ready-made ones.
+    pub fn templates(&self, library: &Library) -> Vec<Template> {
+        template::list(library, self.templates_folder(), self.gone(&library.root))
+    }
+
+    /// The text of the ready-made template that is offered at `rel`, where a file would be
+    /// if it had one.
+    pub fn ready_made_at(&self, root: &Path, rel: &Path) -> Option<&'static str> {
+        let (name, text) = template::starter_at(rel)?;
+        (template::is_template(self.templates_folder(), rel) && !self.gone(root).contains(name))
+            .then_some(text)
+    }
+
+    /// Remembers which of the ready-made templates the user has their own of, so that none
+    /// comes back when that is renamed or deleted, by whatever program. Says whether there
+    /// was one to remember.
+    pub fn keep_own_templates(&mut self, library: &Library) -> bool {
+        let templates = self.templates(library);
+        let mut changed = false;
+        for name in template::owned(&templates) {
+            changed |= self.ready_made_goes(&library.root, name);
+        }
+        changed
+    }
+
+    fn ready_made_goes(&mut self, root: &Path, name: &str) -> bool {
+        let gone = self.ready_made_gone.entry(root.to_path_buf()).or_default();
+        gone.insert(name.to_owned())
+    }
+
+    /// Takes the ready-made template at `rel` out of those that are offered.
+    pub fn remove_ready_made(&mut self, root: &Path, rel: &Path) {
+        if let Some((name, _)) = template::starter_at(rel) {
+            self.ready_made_goes(root, name);
+        }
+    }
+
+    /// The ready-made templates that have gone and that the user has none of their own by
+    /// the name of: what [`Settings::put_back_ready_made`] would bring back.
+    pub fn ready_made_missing(&self, library: &Library) -> Vec<&'static str> {
+        let own = template::owned(&self.templates(library));
+        let gone = self.gone(&library.root);
+        template::STARTERS
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| gone.contains(*name) && !own.contains(name))
+            .collect()
+    }
+
+    /// Offers every ready-made template again. The user's own stay as they are.
+    pub fn put_back_ready_made(&mut self, library: &Library) {
+        self.ready_made_gone.remove(&library.root);
+        self.keep_own_templates(library);
+    }
+
+    /// A note that may be a template, or the folder it is in, has another path. The daily
+    /// notes go on beginning from
+    /// it, unless it is not a template any more, and a ready-made one that was renamed does
+    /// not come back under its old name. Says whether anything changed.
+    pub fn template_moved(&mut self, root: &Path, from: &Path, to: &Path) -> bool {
+        let folder = self.templates_folder().to_owned();
+        let mut changed = false;
+        if let Some(template) = self.daily_template()
+            && let Some(now) = crate::filing::followed(&template, from, to)
+        {
+            self.daily_template = now.strip_prefix(&folder).ok().map(Path::to_path_buf);
+            changed = true;
+        }
+        if template::is_template(&folder, from)
+            && let Some((name, _)) = template::starter_at(from)
+        {
+            changed |= self.ready_made_goes(root, name);
+        }
+        changed
     }
 
     /// Where the collections of links are shown. A place this version does not know gives
@@ -2166,11 +2260,125 @@ mod tests {
         assert_eq!(settings.collections(), Collections::Top);
     }
 
+    /// The names of the templates of the notes in `root`, with a star after a ready-made one.
+    fn template_names(settings: &Settings, library: &Library) -> Vec<String> {
+        settings
+            .templates(library)
+            .into_iter()
+            .map(|had| had.name + if had.ready { "*" } else { "" })
+            .collect()
+    }
+
+    #[test]
+    fn a_ready_made_template_that_was_changed_or_removed_does_not_come_back() -> Result<()> {
+        let dir = temporary()?;
+        let root = dir.path();
+        let read = |settings: &Settings| crate::library::scan(root, settings.places());
+        let wrote = |done: std::io::Result<()>| done.map_err(|e| Error::io("write", root, e));
+        let mut settings = Settings::default();
+        let library = read(&settings)?;
+        assert_eq!(
+            template_names(&settings, &library),
+            ["Book notes*", "Meeting*", "Project*", "Weekly review*"]
+        );
+        assert!(settings.ready_made_missing(&library).is_empty());
+        assert!(!settings.keep_own_templates(&library));
+
+        // One is removed, and one is the user's own by now.
+        settings.remove_ready_made(root, Path::new("Templates/Project.md"));
+        wrote(std::fs::create_dir(root.join("Templates")))?;
+        wrote(std::fs::write(
+            root.join("Templates/meeting.md"),
+            "# Mine\n",
+        ))?;
+        let library = read(&settings)?;
+        assert!(settings.keep_own_templates(&library));
+        assert!(!settings.keep_own_templates(&library));
+        assert_eq!(
+            template_names(&settings, &library),
+            ["Book notes*", "meeting", "Weekly review*"]
+        );
+        assert_eq!(settings.ready_made_missing(&library), ["Project"]);
+
+        // Deleted by whatever program, it is gone, and the other notes folder has them all.
+        wrote(std::fs::remove_file(root.join("Templates/meeting.md")))?;
+        let library = read(&settings)?;
+        assert_eq!(
+            template_names(&settings, &library),
+            ["Book notes*", "Weekly review*"]
+        );
+        let other = Library {
+            root: "/other".into(),
+            ..Library::default()
+        };
+        assert_eq!(settings.templates(&other).len(), template::STARTERS.len());
+
+        // It is kept in the file, and they are put back only when that is asked for.
+        settings.save(&root.join("data"))?;
+        let mut settings = Settings::load(&root.join("data"))?;
+        assert_eq!(
+            settings.ready_made_missing(&library),
+            ["Meeting", "Project"]
+        );
+        wrote(std::fs::write(
+            root.join("Templates/Project.md"),
+            "# Mine\n",
+        ))?;
+        let library = read(&settings)?;
+        settings.put_back_ready_made(&library);
+        assert_eq!(
+            template_names(&settings, &library),
+            ["Book notes*", "Meeting*", "Project", "Weekly review*"]
+        );
+        wrote(std::fs::remove_file(root.join("Templates/Project.md")))?;
+        let library = read(&settings)?;
+        assert_eq!(settings.ready_made_missing(&library), ["Project"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_days_can_begin_from_a_ready_made_template_until_it_goes() {
+        let root = Path::new("/notes");
+        let meeting = Path::new("Templates/Meeting.md");
+        let mut settings = Settings {
+            daily_template: Some("Meeting.md".into()),
+            ..Settings::default()
+        };
+        assert_eq!(
+            settings.days(root).ready,
+            settings.ready_made_at(root, meeting)
+        );
+        assert!(settings.days(root).ready.is_some());
+        assert_eq!(
+            settings.ready_made_at(root, Path::new("Work/Meeting.md")),
+            None
+        );
+
+        // Renamed, it is the user's, and the days follow it.
+        let to = Path::new("Templates/Team meeting.md");
+        assert!(settings.template_moved(root, meeting, to));
+        assert_eq!(settings.daily_template, Some("Team meeting.md".into()));
+        assert_eq!(settings.ready_made_at(root, meeting), None);
+        assert_eq!(settings.days(root).ready, None);
+        // Out of the folder it is no template, and another note is not one at all.
+        assert!(settings.template_moved(root, to, Path::new("Work/Team meeting.md")));
+        assert_eq!(settings.daily_template, None);
+        assert!(!settings.template_moved(root, Path::new("A.md"), Path::new("B.md")));
+        // It goes with a folder that it is in.
+        settings.daily_template = Some("Days/Plain.md".into());
+        assert!(settings.template_moved(
+            root,
+            Path::new("Templates/Days"),
+            Path::new("Templates/Mine")
+        ));
+        assert_eq!(settings.daily_template, Some("Mine/Plain.md".into()));
+    }
+
     #[test]
     fn templates_have_a_folder_of_their_own_and_the_days_may_begin_from_one() {
         let mut settings = Settings::default();
         assert_eq!(settings.templates_folder(), "Templates");
-        assert_eq!(settings.days(), "Daily".into());
+        assert_eq!(settings.days(Path::new("")), "Daily".into());
         settings.daily_template = Some("Day.md".into());
         assert_eq!(settings.set_templates_folder("Stationery"), Ok(true));
         assert_eq!(

@@ -30,18 +30,18 @@ use crate::actions::{
     FocusNote, FocusNoteList, FocusSidebar, FoldAllHeadings, FoldHeading, FollowLink, HideApp,
     HideOtherApps, ImportFromBear, ImportLinks, IncreaseTextSize, InsertCallout, InsertDiagram,
     InsertTable, InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove,
-    InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight,
-    MoveTableRowDown, MoveTableRowUp, NewFolder, NewFromTemplate, NewNote, NewTemplate, NextDay,
-    OpenGuide, OpenMarkdownFile, OpenNoteWindow, OpenPalette, OpenReleaseNotes, OpenSettings,
-    OpenShortcutsGuide, OpenTroubleshooting, PreviousDay, PrintNote, Quit, RemoveLink,
-    RenameOpenNote, ReplaceInNote, ResetTextSize, SaveOpenNoteAsTemplate, SearchNotes,
-    SetHighlight, SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps,
-    ShowAllNotes, ShowDays, ShowExplore, ShowHistory, ShowInbox, ShowLinks, ShowMainWindow,
-    ShowToday, ShowTodo, ShowTrash, TidyTable, ToggleBlock, ToggleBold, ToggleCapture, ToggleCode,
-    ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleHighlight, ToggleItalic,
-    ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar,
-    ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, UnfoldAllHeadings,
-    UnfoldHeading, ZoomWindow,
+    InsertTableRowBelow, MakeLink, ManageTemplates, MinimiseWindow, MoveTableColumnLeft,
+    MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder, NewFromTemplate, NewNote,
+    NewTemplate, NextDay, OpenGuide, OpenMarkdownFile, OpenNoteWindow, OpenPalette,
+    OpenReleaseNotes, OpenSettings, OpenShortcutsGuide, OpenTroubleshooting, PreviousDay,
+    PrintNote, Quit, RemoveLink, RenameOpenNote, ReplaceInNote, ResetTextSize,
+    SaveOpenNoteAsTemplate, SearchNotes, SetHighlight, SetListReversed, SetNoteSort, ShareOpenNote,
+    ShowAbout, ShowAllApps, ShowAllNotes, ShowDays, ShowExplore, ShowHistory, ShowInbox, ShowLinks,
+    ShowMainWindow, ShowToday, ShowTodo, ShowTrash, TidyTable, ToggleBlock, ToggleBold,
+    ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleHighlight,
+    ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote,
+    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote,
+    UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::layout;
@@ -197,6 +197,11 @@ fn template_menu(templates: &[Template]) -> Menu {
     items.push(MenuItem::action(
         lang::common::save_note_as_template(),
         SaveOpenNoteAsTemplate,
+    ));
+    items.push(MenuItem::separator());
+    items.push(MenuItem::action(
+        lang::common::manage_templates(),
+        ManageTemplates,
     ));
     Menu {
         name: lang::menus::new_from_template().into(),

@@ -95,6 +95,30 @@ pub fn links_kept(count: usize) -> String {
     lang::settings::a_new_name_does_not_rename(&kept)
 }
 
+/// What the Templates pane says beside Put Back: the ready-made ones that are not listed.
+pub fn templates_not_listed(missing: &[&str]) -> String {
+    let names: Vec<String> = missing.iter().map(|name| (*name).to_owned()).collect();
+    lang::templates::not_listed(crate::retagging::in_a_row(&names))
+}
+
+/// What a template is used for, in a few words. `None` when it is only there to be chosen.
+/// `folders` are those whose new notes begin from it.
+pub fn template_used_for(daily: bool, folders: &[PathBuf]) -> Option<String> {
+    let folders = match folders {
+        [] => return daily.then(|| lang::common::for_daily_notes().to_owned()),
+        [folder] => {
+            let name = folder.file_name().unwrap_or_default();
+            name.to_string_lossy().into_owned()
+        }
+        several => lang::templates::folders(several.len()),
+    };
+    Some(if daily {
+        lang::templates::for_daily_notes_and(&folders)
+    } else {
+        lang::templates::for_it(&folders)
+    })
+}
+
 /// One folder, as the list of private folders shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Private {

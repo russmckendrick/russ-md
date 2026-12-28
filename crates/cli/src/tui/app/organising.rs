@@ -9,7 +9,6 @@ use russmd_core::lang;
 use russmd_core::library::{Folder, INBOX_FOLDER, Library, SavedLink};
 use russmd_core::link;
 use russmd_core::settings::SidebarRow;
-use russmd_core::template;
 use russmd_core::theme::{Accent, Highlight};
 
 use super::commands::Command;
@@ -282,11 +281,8 @@ impl App {
             ));
         } else {
             menu.push(item(lang::common::new_note(), "n", Do::NewNote));
-            // What is made in the templates' own folder is a template.
-            if !template::is_template(&self.templates, folder) {
-                let choose = lang::common::new_note_from_template();
-                menu.push(item(choose, "N", Do::ChooseTemplate));
-            }
+            let choose = lang::common::new_note_from_template();
+            menu.push(item(choose, "N", Do::ChooseTemplate));
             menu.push(item(
                 lang::common::new_folder(),
                 "",

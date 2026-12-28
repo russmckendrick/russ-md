@@ -58,12 +58,12 @@ impl Run {
         panic!("no row is called {name}");
     }
 
-    fn about(&self) -> String {
+    pub(super) fn about(&self) -> String {
         self.app.chosen_row().unwrap().about
     }
 
     /// Types something in place of what is in the row.
-    fn retype(&mut self, text: &str) -> Option<Ask> {
+    pub(super) fn retype(&mut self, text: &str) -> Option<Ask> {
         for _ in 0..40 {
             self.press(KeyCode::Backspace);
         }
@@ -71,12 +71,12 @@ impl Run {
         self.press(KeyCode::Enter)
     }
 
-    fn in_file(&self) -> Settings {
+    pub(super) fn in_file(&self) -> Settings {
         Settings::load(&self.notes.data_dir).unwrap()
     }
 
     /// Does what has been waiting to be asked for.
-    fn catch_up(&mut self) {
+    pub(super) fn catch_up(&mut self) {
         while let Some(ask) = self.app.due(Instant::now()) {
             let reads = !ask.leaves_notes();
             self.tell(Some(ask));
@@ -488,36 +488,6 @@ fn the_notes_can_be_in_another_folder() {
     assert!(matches!(told, Told::UsesFolder));
     assert!(other.is_dir());
     assert_eq!(run.in_file().notes_folder, Some(other));
-}
-
-#[test]
-fn a_template_is_changed_or_used_for_the_daily_notes_from_there() {
-    let mut run = notes();
-    run.settings(Pane::Templates);
-    run.row("Meeting");
-    run.press(KeyCode::Char('.'));
-    let screen = run.screen();
-    assert!(screen.contains("Use for Daily Notes"), "{screen}");
-    run.press(KeyCode::Down);
-    run.press(KeyCode::Down);
-    let ask = run.press(KeyCode::Enter);
-    run.tell(ask);
-    assert_eq!(run.in_file().daily_template, Some("Meeting.md".into()));
-    run.row("Meeting");
-    assert_eq!(run.about(), "For daily notes");
-    // The app's own again.
-    run.row("New daily notes start as");
-    let ask = run.press(KeyCode::Left);
-    run.tell(ask);
-    assert_eq!(run.in_file().daily_template, None);
-    // It is opened to be changed, which leaves Settings.
-    run.row("Meeting");
-    assert_eq!(run.press(KeyCode::Enter), None);
-    assert!(run.app.panes.is_none());
-    assert_eq!(
-        run.app.shown.as_ref().map(|shown| shown.rel.clone()),
-        Some("Templates/Meeting.md".into())
-    );
 }
 
 #[test]

@@ -10,7 +10,7 @@ The new note goes in the folder you are looking at. If you are looking at **Toda
 
 ## Templates
 
-A template is a note that others start as a copy of. You have four to begin with, Meeting, Project, Weekly review and Book notes, and can make your own.
+A template is a note that others start as a copy of. Four are ready-made, Meeting, Project, Weekly review and Book notes, and you can change them and make your own.
 
 To start a note from one, press `⌥⌘N`. Each template is shown as a small page. Click one, or type part of its name and press `↩`. The top of the panel says which folder the note will go in. A new note with nothing in it also offers a few: click one, or start typing and they go.
 
@@ -26,8 +26,8 @@ You can also right-click the **New note** button, right-click a folder and choos
 ### Making your own
 
 - **From a note you have.** Right-click it and choose **Save as Template**. You get a copy, ready to change, with the title left out and the todos unticked and without their dates. Your note stays as it is.
-- **From nothing.** Choose **New Template** at the foot of the panel.
-- **From a ready-made one.** Right-click it in the panel and choose **Add to Your Templates**.
+- **From nothing.** Choose **New Template** at the foot of the panel, or in **Settings → Templates**.
+- **From another.** In **Settings → Templates**, click a template to open it and change it. To keep the one you started from, choose **Duplicate** first.
 
 A bar at the top of a template has what you need while you write it:
 
@@ -35,7 +35,19 @@ A bar at the top of a template has what you need while you write it:
 - **Use For** makes new daily notes, or every new note in a folder, start from this template. Folders inside that folder are not affected.
 - **New Note** starts one, so you can see how it comes out.
 
-To rename, duplicate or delete a template, right-click it in the panel or in the `Templates` folder, where they are kept.
+### Managing your templates
+
+**Settings → Templates** has all of them, as small pages. **Manage Templates…** in the panel, and in **File → New from Template**, opens it. Click a template to change it, or click the three dots beside its name to:
+
+- start a note from it
+- choose what it is used for, with **Use For**
+- rename or duplicate it
+- show its file in the Finder
+- move it to the Trash
+
+A ready-made template is part of the app until you first change or rename it. It then becomes a file of yours, and the app never writes over it. **Remove** takes a ready-made one off the list. One that you remove or delete does not come back by itself. Click **Put Back** under the templates to list the missing ones again.
+
+Your own templates are files in the `Templates` folder in your notes folder. That folder is not in the sidebar. You can change which folder it is under **Where templates are kept**.
 
 ### Words that are filled in
 
@@ -49,7 +61,7 @@ To rename, duplicate or delete a template, right-click it in the panel or in the
 | `{{time}}` | The time, such as 14:32 |
 | `{{yesterday}}` and `{{tomorrow}}` | Those dates. `[[{{yesterday}}]]` links to the daily note before |
 
-A template is an ordinary note otherwise, so it is in **All notes** and in search. Its todos are left out of **Todo**, and renaming it changes its file and not its heading. The folder's name can be changed in **Settings → Templates**.
+A template of your own is an ordinary note otherwise, so it is in **All notes** and in search. Its todos are left out of **Todo**, and renaming it changes its file and not its heading.
 
 ### A layout for daily notes
 
