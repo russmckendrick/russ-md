@@ -70,6 +70,13 @@ impl Note {
     pub fn daily_date(&self) -> Option<Date> {
         self.daily
     }
+
+    /// Whether it is the note of a day that nothing was written on, which the list of the
+    /// daily notes leaves out unless [`crate::settings::Settings::show_empty_days`] is on
+    /// (the plan, section 3.1). Today is always one of the days, whatever is in its note.
+    pub fn is_empty_day(&self, today: Date) -> bool {
+        self.blank && self.daily.is_some_and(|day| day != today)
+    }
 }
 
 /// One folder in the sidebar tree.
@@ -1193,6 +1200,14 @@ mod tests {
             ["Saturday 26 December 2026", "Untitled"]
         );
         assert!(blank.iter().all(|note| note.snippet.is_empty()));
+        // Only a day's is one that its list leaves out, and not while it is today.
+        let empty = |today| {
+            let notes = library.notes.iter();
+            titles(notes.filter(|note| note.is_empty_day(today)))
+        };
+        let day = |day| Date::constant(2026, 12, day);
+        assert_eq!(empty(day(28)), ["Saturday 26 December 2026"]);
+        assert!(empty(day(26)).is_empty());
         // The daily notes have a list of their own.
         assert_eq!(library.count(&Scope::All), 5);
         assert_eq!(library.count(&Scope::Standalone), 3);

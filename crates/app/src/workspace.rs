@@ -383,7 +383,7 @@ pub struct Workspace {
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
     /// The order they are in and which notes the list is of, once they have been listed.
-    listed_in: Option<(Order, Scope)>,
+    listed_in: Option<sorting::Listed>,
     /// Several notes selected at once.
     picked: picking::Picked,
     /// What is being done to notes and folders, and what can be taken back.
@@ -1078,7 +1078,8 @@ impl Workspace {
             }
             return;
         }
-        let scope = self.scope(cx);
+        let listing = self.listing(cx);
+        let (order, scope) = (listing.order, &listing.scope);
         let tagged = match &self.selection {
             Selection::Tag(key) => Some(self.index.tagged(key)),
             _ => None,
@@ -1094,10 +1095,10 @@ impl Workspace {
                     .as_ref()
                     .is_none_or(|tagged| tagged.contains(&note.rel))
             })
+            .filter(|(_, note)| !(listing.no_empty_days && self.leaves_out(note, cx)))
             .collect();
-        let order = self.order(cx);
         order.arrange(&mut listed, |(_, note)| note);
-        self.listed_in = Some((order, scope));
+        self.listed_in = Some(listing);
         // The pinned ones first, each group in the list's own order.
         let (listed, pinned) = pins::with(cx, |pins| {
             pins.pinned_first(&self.root, listed, |(_, note)| note.rel.as_path())
@@ -1368,6 +1369,7 @@ impl Workspace {
         }
         self.leave_note(window, cx).detach();
         self.open = None;
+        self.relist_empty_days(cx);
         self.linked.set_note(None);
         self.sheet = self.empty_state();
         self.editor
@@ -1469,7 +1471,8 @@ impl Workspace {
             self.list_the_notes(&note, cx);
         }
         // It may have been chosen in the palette, a calendar or another note.
-        if let Some(at) = self.row_of(&note) {
+        let listed = self.row_of(&note);
+        if let Some(at) = listed {
             self.reveal_row(at);
         }
         self.going_to = None;
@@ -1488,6 +1491,10 @@ impl Workspace {
             .note_at(&note)
             .is_some_and(|listed| listed.cloud);
         self.open = Some(note);
+        self.relist_empty_days(cx);
+        if let Some(at) = self.open_row().filter(|_| listed.is_none()) {
+            self.reveal_row(at);
+        }
         self.sheet = if in_cloud {
             SheetState::Fetching
         } else {

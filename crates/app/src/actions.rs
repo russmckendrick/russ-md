@@ -1197,6 +1197,14 @@ pub struct SetDaysInAllNotes {
     pub on: bool,
 }
 
+/// Have the list of the daily notes show the days with nothing written in them, or leave
+/// them out.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetShowEmptyDays {
+    pub on: bool,
+}
+
 /// Begin a todo that is due on a day: a click on it in the Todo view's calendar.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -2035,6 +2043,10 @@ pub fn register(cx: &mut App) {
         let on = action.on;
         Session::change(cx, |session| session.settings.days_in_all_notes = on);
     });
+    cx.on_action(|action: &SetShowEmptyDays, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.show_empty_days = on);
+    });
     cx.on_action(|_: &ShowDays, cx| {
         main_window::show_and(cx, |workspace, window, cx| {
             workspace.show_days_page(window, cx);
@@ -2627,6 +2639,14 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (
             lang::commands::leave_daily_notes_out_of_all(),
             Box::new(SetDaysInAllNotes { on: false }),
+        ),
+        (
+            lang::commands::show_empty_daily_notes(),
+            Box::new(SetShowEmptyDays { on: true }),
+        ),
+        (
+            lang::commands::hide_empty_daily_notes(),
+            Box::new(SetShowEmptyDays { on: false }),
         ),
         (lang::common::previous_day(), Box::new(PreviousDay)),
         (lang::common::next_day(), Box::new(NextDay)),

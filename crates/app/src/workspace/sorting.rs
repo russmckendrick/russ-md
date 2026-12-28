@@ -6,14 +6,26 @@
 use std::path::Path;
 
 use gpui_kit::{App, Context, Window, point, px};
-use russmd_core::library::{INBOX_FOLDER, Order, SortBy};
+use russmd_core::lang;
+use russmd_core::library::{INBOX_FOLDER, Note, Order, Scope, SortBy};
 use russmd_core::settings::ListKey;
 
 use super::{Selection, Workspace};
-use crate::actions::{SetListReversed, SetNoteSort, ShowSortMenu};
+use crate::actions::{SetListReversed, SetNoteSort, SetShowEmptyDays, ShowSortMenu};
 use crate::menu_bar::{self, Told};
 use crate::menus::{self, Entry};
+use crate::pins;
 use crate::session::Session;
+
+/// What a list was made from. When this has changed, the list is made again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Listed {
+    pub(super) order: Order,
+    pub(super) scope: Scope,
+    /// The days with nothing written in them are left out, but for the ones that are open
+    /// or selected.
+    pub(super) no_empty_days: bool,
+}
 
 impl Workspace {
     /// Whether the list is of the days' folder, from Today or from its row in the tree.
@@ -22,6 +34,47 @@ impl Workspace {
             Selection::Today => true,
             Selection::Folder(folder) => folder == Path::new(&self.daily_folder),
             _ => false,
+        }
+    }
+
+    /// What the list on show is to be made from, as the settings are now.
+    pub(super) fn listing(&self, cx: &App) -> Listed {
+        Listed {
+            order: self.order(cx),
+            scope: self.scope(cx),
+            no_empty_days: self.lists_days() && !Session::global(cx).settings.show_empty_days,
+        }
+    }
+
+    // ----- The days with nothing written in them -----------------------------------------
+
+    /// Whether the list of the days leaves this note out until it is asked for. One that is
+    /// pinned was put there by the user, and stays.
+    fn is_empty_day(&self, note: &Note, cx: &App) -> bool {
+        note.is_empty_day(self.today) && !pins::is_pinned(&self.root, &note.rel, cx)
+    }
+
+    /// Whether such a note is left out now. While it is open or selected it is in the list
+    /// beside it, as any other is, and what is cleared does not go from under the caret.
+    pub(super) fn leaves_out(&self, note: &Note, cx: &App) -> bool {
+        self.open.as_ref() != Some(&note.rel)
+            && !self.picked.notes.contains(&note.rel)
+            && self.is_empty_day(note, cx)
+    }
+
+    /// Whether the list has the empty days in it, where it is of the days and there are any.
+    pub(super) fn empty_days(&self, cx: &App) -> Option<bool> {
+        let mut notes = self.library.notes.iter();
+        (self.lists_days() && notes.any(|note| self.is_empty_day(note, cx)))
+            .then(|| Session::global(cx).settings.show_empty_days)
+    }
+
+    /// Another note is open, or others are selected: the one that was, if it is an empty
+    /// day, leaves the list, and the one that is now comes into it.
+    pub(super) fn relist_empty_days(&mut self, cx: &App) {
+        if self.listing(cx).no_empty_days {
+            let library = self.library.clone();
+            self.refresh_list(Some(&library), cx);
         }
     }
 
@@ -86,16 +139,21 @@ impl Workspace {
         });
     }
 
-    /// The settings changed. If the order did, or which notes All notes lists, the list is
-    /// made again, with the open note in sight.
+    /// The settings changed. If the order did, or which notes All notes or the list of the
+    /// days has, the list is made again, with the open note in sight.
     pub(super) fn order_may_have_changed(&mut self, cx: &mut Context<Self>) {
-        let now = (self.order(cx), self.scope(cx));
-        if self.selection == Selection::Trash
-            || self.listed_in.as_ref().is_none_or(|was| *was == now)
-        {
+        let now = self.listing(cx);
+        let Some(was) = self.listed_in.as_ref().filter(|was| **was != now) else {
+            return;
+        };
+        if self.selection == Selection::Trash {
             return;
         }
-        self.refresh_list(None, cx);
+        // With the empty days shown or hidden it is the same list, and stays where it was
+        // scrolled to.
+        let same = was.order == now.order && was.scope == now.scope;
+        let library = same.then(|| self.library.clone());
+        self.refresh_list(library.as_deref(), cx);
         if let Some(at) = self.open_row() {
             self.reveal_row(at);
         }
@@ -123,6 +181,11 @@ impl Workspace {
                 }),
         );
         if let Some(days) = self.days_in_all_notes_item(cx) {
+            entries.extend([Entry::Separator, days]);
+        }
+        if let Some(on) = self.empty_days(cx) {
+            let name = lang::commands::show_empty_daily_notes();
+            let days = Entry::ticked(name, on, SetShowEmptyDays { on: !on });
             entries.extend([Entry::Separator, days]);
         }
         entries

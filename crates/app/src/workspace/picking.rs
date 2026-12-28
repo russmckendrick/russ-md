@@ -91,6 +91,8 @@ impl Workspace {
         self.going_to = None;
         if self.open.is_some() {
             self.close_note(window, cx);
+        } else {
+            self.relist_empty_days(cx);
         }
         self.sheet = SheetState::Several;
         if let Some(at) = self.picked.lead.clone().and_then(|lead| self.row_of(&lead)) {

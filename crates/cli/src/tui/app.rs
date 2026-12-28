@@ -902,6 +902,8 @@ pub struct App {
     /// Where a search was begun from, which it goes back to.
     searched_from: Option<Place>,
     pub hits: Vec<Hit>,
+    /// The empty days that are among them because they are chosen or selected.
+    kept_days: Vec<PathBuf>,
     pub matched: usize,
     /// What was searched for in place of a word with a slip in it.
     pub instead: Vec<String>,
@@ -1057,6 +1059,7 @@ impl App {
             searching: false,
             searched_from: None,
             hits: Vec::new(),
+            kept_days: Vec::new(),
             matched: 0,
             instead: Vec::new(),
             hit: 0,
@@ -1227,6 +1230,7 @@ impl App {
     /// Turns the third column to the note that is chosen. One that is there already stays
     /// where it was scrolled to, and so do those its links were followed to.
     fn aim(&mut self) {
+        self.tidy_days();
         self.aim_at_list();
         // A file has the page to itself.
         if self.file.is_some() {
@@ -1913,10 +1917,16 @@ impl App {
 
     /// Lists what is in the place, or what is searched for.
     fn search(&mut self) {
+        let chosen = self.hits.get(self.hit).map(|hit| hit.rel.clone());
+        self.search_at(chosen);
+    }
+
+    /// The same, with the row of this note for the one that is chosen.
+    fn search_at(&mut self, chosen: Option<PathBuf>) {
+        self.kept_days = self.days_to_keep(chosen.as_deref());
         let Some(found) = &self.found else {
             return;
         };
-        let chosen = self.hits.get(self.hit).map(|hit| hit.rel.clone());
         let typed = self.query.text();
         self.instead.clear();
         if typed.trim().is_empty() {
@@ -2123,7 +2133,9 @@ impl App {
             notes
         };
         if self.lists_days() {
-            return self.days(&in_order(&|note| note.rel.starts_with(&self.daily)));
+            return self.days(&in_order(&|note| {
+                note.rel.starts_with(&self.daily) && !self.leaves_out(note)
+            }));
         }
         match &self.place {
             Place::Links | Place::Unsorted | Place::Collection(_) | Place::DeadLinks => {
@@ -2444,6 +2456,10 @@ impl App {
                 return self.tick_chosen();
             }
             (Column::List, Char('c')) if self.place == Place::Todo => self.toggle_done(),
+            (Column::List, Char('c')) => {
+                let on = self.empty_days()?;
+                return self.set(Setting::ShowEmptyDays(!on));
+            }
             // Reads on in the note beside the list.
             (Column::List, Char(' ')) => self.scroll_note(self.whole_note()),
             (Column::List, Right | Char('l') | Enter) if self.shown.is_some() => {

@@ -697,6 +697,7 @@ impl App {
         let is_day = self.shown.is_some() && self.place != Place::Trash && link.is_none();
         let (can_fold, can_open) = self.can_fold();
         let (undo, redo) = self.step_names();
+        let empty_days = self.empty_days();
         let about = self.info_note().is_some();
         let version = self.past.change().is_some();
         let (comparing, conflict) = (self.comparing(), self.past.copy().is_some());
@@ -777,6 +778,16 @@ impl App {
                 lang::commands::show_daily_notes_by_month(),
                 "",
                 Do::DaysByWeek(false),
+            ),
+            (
+                empty_days.is_some(),
+                if empty_days == Some(true) {
+                    lang::commands::hide_empty_daily_notes()
+                } else {
+                    lang::commands::show_empty_daily_notes()
+                },
+                "c",
+                Do::Set(Setting::ShowEmptyDays(empty_days == Some(false))),
             ),
             (true, lang::common::previous_day(), "[", Do::PreviousDay),
             (true, lang::common::next_day(), "]", Do::NextDay),

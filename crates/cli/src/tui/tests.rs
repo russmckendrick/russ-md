@@ -193,6 +193,12 @@ fn all_notes_leaves_out_the_daily_ones_unless_the_app_lists_them() {
         "# Tuesday 22 December 2026\n\n## Todo\n\n",
     ));
     let mut run = Run::new(120, 20, &files);
+    // One with nothing written in it says so, once it is asked for.
+    assert!(!run.screen().contains("Nothing written yet"));
+    run.app.settings_are(Settings {
+        show_empty_days: true,
+        ..Settings::default()
+    });
     let screen = run.screen();
     assert!(screen.contains("Nothing written yet"), "{screen}");
     run.keys("3");

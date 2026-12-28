@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use russmd_core::library::{self, Order, SortBy};
+use russmd_core::library::{self, Note, Order, SortBy};
 use russmd_core::settings::{ListKey, Settings};
 use russmd_core::{lang, link};
 
@@ -87,6 +87,52 @@ impl App {
             Place::Today => true,
             Place::Folder(folder) => folder == Path::new(&self.daily),
             _ => false,
+        }
+    }
+
+    /// Whether the list of the days leaves this note out until it is asked for. One that is
+    /// pinned was put there by the user, and stays.
+    fn is_empty_day(&self, note: &Note) -> bool {
+        note.is_empty_day(self.today) && !self.is_pinned(&note.rel)
+    }
+
+    /// Whether the list has the empty days in it, where it is of the days and there are any.
+    pub fn empty_days(&self) -> Option<bool> {
+        let mut notes = self.found.iter().flat_map(|found| &found.library.notes);
+        (self.query.is_empty() && self.lists_days() && notes.any(|note| self.is_empty_day(note)))
+            .then_some(self.settings.show_empty_days)
+    }
+
+    /// Whether such a note is left out now.
+    pub(super) fn leaves_out(&self, note: &Note) -> bool {
+        !self.settings.show_empty_days
+            && self.is_empty_day(note)
+            && !self.kept_days.contains(&note.rel)
+    }
+
+    /// The empty days that are in the list though they are not asked for: the one that is
+    /// chosen, which is the note on the page, and those that are selected.
+    pub(super) fn days_to_keep(&self, chosen: Option<&Path>) -> Vec<PathBuf> {
+        if self.empty_days() != Some(false) {
+            return Vec::new();
+        }
+        let chosen = chosen.filter(|_| !self.unchosen);
+        let notes = self.found.iter().flat_map(|found| &found.library.notes);
+        notes
+            .filter(|note| self.is_empty_day(note))
+            .filter(|note| chosen == Some(&note.rel) || self.is_selected(&note.rel))
+            .map(|note| note.rel.clone())
+            .collect()
+    }
+
+    /// Something else is chosen: an empty day that was leaves the list.
+    pub(super) fn tidy_days(&mut self) {
+        let chosen = self.hits.get(self.hit).filter(|_| !self.unchosen);
+        let stays = |day: &PathBuf| {
+            self.is_selected(day) || chosen.is_some_and(|chosen| chosen.rel == *day)
+        };
+        if !self.kept_days.iter().all(stays) {
+            self.search();
         }
     }
 
@@ -176,6 +222,11 @@ impl App {
             let name = lang::calendar::show_daily_notes();
             menu.push(Offer::rule());
             menu.push(item(name, on, Setting::DaysInAllNotes(!on)));
+        }
+        if let Some(on) = self.empty_days() {
+            let name = lang::commands::show_empty_daily_notes();
+            menu.push(Offer::rule());
+            menu.push(item(name, on, Setting::ShowEmptyDays(!on)));
         }
         menu
     }

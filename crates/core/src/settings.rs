@@ -531,6 +531,9 @@ pub struct Settings {
     /// All notes lists the daily notes too, which have a list of their own under Today (the
     /// plan, section 3.1).
     pub days_in_all_notes: bool,
+    /// The list of the daily notes has the days with nothing written in them too (the plan,
+    /// section 3.1).
+    pub show_empty_days: bool,
     /// The order chosen for each list of notes, by [`ListKey`]. A list that is not here is
     /// in the usual order (the plan, section 3.1).
     pub list_orders: BTreeMap<String, ListOrder>,
@@ -666,6 +669,7 @@ impl Default for Settings {
             todos_by_week: true,
             days_by_week: true,
             days_in_all_notes: false,
+            show_empty_days: false,
             list_orders: BTreeMap::new(),
             searches: Vec::new(),
             check_for_updates: true,
@@ -1656,6 +1660,8 @@ mod tests {
         assert!(settings.hotkey_is_default(Hotkey::Todo));
         // The Todo view hides what is done until it is asked to show it.
         assert!(!settings.show_done_todos);
+        // So does the list of the days, of those with nothing in them.
+        assert!(!settings.show_empty_days);
         assert!(settings.todo_reminders);
         assert_eq!(settings.reminder_time(), (9, 0));
         let odd = Settings {

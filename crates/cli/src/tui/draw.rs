@@ -79,6 +79,7 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("x", lang::terminal::select_it_as_well_as_others()),
             ("⇧ ↑ ↓, J K", lang::terminal::select_more_or_fewer()),
             ("⌃A", lang::terminal::select_them_all()),
+            ("c", lang::terminal::show_the_empty_daily_notes()),
         ],
     ),
     (
@@ -1143,6 +1144,19 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[
                     ("↩", lang::terminal::read()),
                     ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::List, _) if app.empty_days().is_some() => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("/", lang::terminal::search()),
+                    ("n", lang::terminal::new()),
+                    ("e", lang::terminal::edit()),
+                    ("c", lang::terminal::empty_days()),
+                    (".", lang::terminal::menu()),
+                    ("o", lang::terminal::open_in_russ_md()),
                 ]
             }
         }

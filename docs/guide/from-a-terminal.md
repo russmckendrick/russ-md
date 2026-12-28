@@ -116,7 +116,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `e` | [Write in the note](#writing-in-a-note) |
 | `E` | Open the note in your own editor |
 | `o` | Open the note in the app, or a link in your browser |
-| `c` | On Todo, show the completed ones |
+| `c` | On Todo, show the completed ones. In the list of daily notes, show the empty ones |
 | `S` | Choose [the order of the list](#the-order-of-a-list) |
 | `x` | [Select the note](#several-notes-at-once) as well as others. `⇧↑` and `⇧↓`, or `K` and `J`, select more or fewer, and `⌃A` all of them |
 | `⌃S` | While you search, [keep the search](#keeping-a-search) |
@@ -262,7 +262,7 @@ Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **
 
 ### The order of a list
 
-Press `S`, or click the list's name, to choose what it is in order of: the date the notes were edited, the date they were made or their name, and which way round. Each folder and tag keeps its own order, as in the app, and it is the same order in both. The daily notes are always by day, and only their direction can be chosen. Links can be by the date they were saved, their title or their site.
+Press `S`, or click the list's name, to choose what it is in order of: the date the notes were edited, the date they were made or their name, and which way round. Each folder and tag keeps its own order, as in the app, and it is the same order in both. The daily notes are always by day, and only their direction can be chosen. Those with nothing written in them are left out, as in the app, until you press `c` or choose **Show Empty Daily Notes**. Links can be by the date they were saved, their title or their site.
 
 ### Several notes at once
 

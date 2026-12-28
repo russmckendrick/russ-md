@@ -38,7 +38,7 @@ Add it to each of these that applies, from the top.
 |-------|------------------------|
 | Top of the sidebar | The Settings button at the right, and nothing else |
 | Sidebar | Today, All notes, Inbox, Todo, Links, Explore. Then Folders (or Collections), and Searches and Tags once there are any. At the foot, the update row when there is one, then Trash |
-| Top of the note list | The name of the place, which opens the order menu, and New note at the right. The search box is under them. Todo and the Trash have a name without a menu, and the Trash has Empty in place of New note |
+| Top of the note list | The name of the place, which opens the order menu, and New note at the right. The search box is under them. The daily notes have an eye before New note while any of them is empty. Todo and the Trash have a name without a menu, and the Trash has Empty in place of New note |
 | Page header | See below |
 | Above a note | Callouts, which are about that note only. What is about the app is a notification or an alert (design [7.15](design.md#715-notifications-alerts-and-the-update-row)) |
 | Page | The content. What can be pressed for the whole page is in the header, not in a second bar |
@@ -113,6 +113,7 @@ The icons are the `Icon` enum in `crates/app/src/assets.rs`. If the meaning is h
 | `History`, `Compare`, `Spark` | An earlier version, two side by side, done by an AI assistant | Note info, a comparison |
 | `Update`, `Cloud`, `Repeat` | A new version of the app, a note not on this Mac yet, a todo that comes round again | Its row |
 | `Read`, `Copy` | Read it here, copy its address | A saved link |
+| `Eye` | Shows what a list leaves out, and leaves it out again. It has the selection tint while it is on | The empty daily notes, at the top of their list |
 | `Highlight`, `Image`, `Play` | Mark text, a picture, a film | Formatting bars, the image bar, a film in a note |
 | `Bulleted`, `Numbered`, `Quote` | A list, a numbered list, a quotation | The formatting bar |
 
@@ -246,6 +247,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 - **A new note with nothing in it** offers templates in the middle of its sheet, and they go with the first letter typed. Nothing else is offered on a note.
 - **Empty** is one line in `muted` in the middle that says what is not there, with the key that would begin something: "No note for Sunday 20 December 2026" and "↩ Start it". No picture. The one exception is the faint lines behind an empty sheet (design [7.9](design.md#79-other-surfaces)), which are for that sheet and nowhere else.
+- **Empty daily notes** are left out of their list, and the eye that shows them is there only while there are any. One that is open, selected or pinned stays in the list, and so does today.
 - **Nothing found** says so, and not in the words for an empty place. **No note selected** is not an error: the sheet has what its place has without a note: the calendar under Today, the page of Todo, Links or Explore, and otherwise the empty sheet.
 - **Loading** is said where the thing will be, only when it lasts long enough to notice. What is shown already stays until the new thing is ready.
 - **A failure** keeps what was typed. It is said where it happened, or in a callout above the note, or in an alert when it is the answer to something just asked for.
@@ -291,6 +293,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | The reader, in the place of the cards | The saved page's text, under the link's card and note in the third column. `e` goes to it, as `⌘E` does, and asks for it if it is not saved |
 | Selecting words with the pointer, and `⇧⌘H` | `=` puts a caret on a word of the saved page, `space` begins what is selected and `↩` highlights it. A drag selects too |
 | Sort menu under the list's name | The same, from `S` or a click on the name, which has `▾` after it while there is an order to choose |
+| The eye over the daily notes | `c` in their list, which the foot shows while any is empty. It is the key that shows the completed todos on Todo |
 | `⌘` click, `⇧` click, `⌘A` in the note list | `x` selects the note that is chosen as well as the others, `⇧↑` and `⇧↓` or `K` and `J` extend, `⌃A` selects them all. Also `⌥` click, and `⇧` click where the terminal passes it on |
 | Bookmark in the search field, and the sheet that names a search | `⌃S` while searching, and a line at the foot |
 | Note info, at the bottom right of the sheet (`⇧⌘I`) | The same four tabs in the same place, from `i`. It is whole while the keyboard is in it and is its map alone when that is somewhere else, as the app's is with the pointer. `→` or `tab` from the note goes in, `tab` goes back to the note |

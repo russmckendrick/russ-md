@@ -4,11 +4,11 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-Nothing yet.
+- An eye at the top of the list of daily notes shows the empty ones, and hides them again. It is there while there are any. The list's menu and the command palette have it too, as **Show Empty Daily Notes**, and in the terminal version it is `c`.
 
 ## Changed
 
-Nothing yet.
+- Daily notes with nothing written in them are left out of the list of daily notes. Today is always there, and so is one that is open or pinned. Nothing is deleted.
 
 ## Fixed
 

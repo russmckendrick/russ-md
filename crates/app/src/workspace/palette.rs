@@ -27,8 +27,8 @@ use russmd_core::template;
 use super::{Workspace, icon};
 use crate::actions::{
     self, AddLink, ClosePalette, CustomiseShownFolder, KeepSearch, NewFromTemplate, OpenNote,
-    OpenPalette, OpenSavedLink, RemoveShownTag, RenameShownTag, SetNoteSort, ShowSearch, ShowTag,
-    ToggleCapture, ToggleTodoCapture,
+    OpenPalette, OpenSavedLink, RemoveShownTag, RenameShownTag, SetNoteSort, SetShowEmptyDays,
+    ShowSearch, ShowTag, ToggleCapture, ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -115,6 +115,7 @@ impl Workspace {
         let sorts = self.can_sort();
         let folder = self.shown_folder().is_some();
         let tag = self.shown_tag().is_some();
+        let empty_days = self.empty_days(cx);
         let templates = template::list(&self.library, &self.templates_folder)
             .into_iter()
             .map(|template| {
@@ -146,6 +147,11 @@ impl Workspace {
             .filter(|(_, action)| sorts || !action.as_any().is::<SetNoteSort>())
             .filter(|(_, action)| searching || !action.as_any().is::<KeepSearch>())
             .filter(|(_, action)| folder || !action.as_any().is::<CustomiseShownFolder>())
+            // The one of the two that would change the list, where there are such days.
+            .filter(|(_, action)| {
+                let set = action.as_any().downcast_ref::<SetShowEmptyDays>();
+                set.is_none_or(|set| empty_days == Some(!set.on))
+            })
             .filter(|(_, action)| {
                 let action = action.as_any();
                 tag || !(action.is::<RenameShownTag>() || action.is::<RemoveShownTag>())

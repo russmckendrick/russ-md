@@ -86,7 +86,10 @@ fn the_chosen_note_has_the_accent_and_the_chosen_place_does_not() {
 #[test]
 fn notes_are_parted_by_when_they_were_changed_and_days_by_month() {
     let mut files = filed();
-    files.push(("Daily/2026-11-30.md", "# Monday 30 November 2026\n"));
+    files.push((
+        "Daily/2026-11-30.md",
+        "# Monday 30 November 2026\n\nRain.\n",
+    ));
     let mut run = Run::new(140, 50, &files);
     for (rel, days) in [
         ("Work/Plan.md", 0),

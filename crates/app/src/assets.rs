@@ -65,6 +65,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "repeat",
     "keep",
     "kept",
+    "eye",
 ];
 
 /// The asset path of the icon of a callout in a note. The drawings are in `core`, which
@@ -176,6 +177,8 @@ pub enum Icon {
     /// A bookmark, and one filled in: keep a search, and one that is kept.
     Keep,
     Kept,
+    /// An eye: shows what a list leaves out, or leaves it out again.
+    Eye,
 }
 
 impl Icon {
@@ -225,6 +228,7 @@ impl Icon {
             Icon::Repeat => "icons/repeat.svg",
             Icon::Keep => "icons/keep.svg",
             Icon::Kept => "icons/kept.svg",
+            Icon::Eye => "icons/eye.svg",
         }
     }
 }
@@ -329,6 +333,7 @@ mod tests {
             Icon::Quote,
             Icon::Template,
             Icon::Repeat,
+            Icon::Eye,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

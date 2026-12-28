@@ -425,6 +425,7 @@ The screen values above describe the Pro window. Printed pages and exported file
 ### 7.2 Note list
 
 - The 14-point semibold list title opens the sort menu. Compose is at its right. All notes has Show Daily Notes in its menu, after the orders. Search sits below with the ⌘K hint. Date groups follow the sort field. Pinned notes stay first. Daily lists use month dividers. Trash has Empty in place of Compose.
+- Daily lists have an eye before Compose, the same 28-point button, while any day before or after today has a note with nothing written in it (decision 93 of the plan). Those days are left out until it is pressed. While they are shown it has the selection tint, and pressing it again hides them. The list's menu has Show Empty Daily Notes after the directions.
 - A row has a one-line title, a short excerpt when available and a metadata row with folder and date. Keep the folder visible when titles match.
 - A note with nothing written in it has "Nothing written yet" in `muted` where the excerpt goes. Today has a row like this, without the folder, before it has a file.
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.

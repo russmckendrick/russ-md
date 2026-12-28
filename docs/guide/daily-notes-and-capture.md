@@ -25,7 +25,7 @@ Daily notes keep their date as their file name whatever you change the heading t
 
 On a day with no note the page says **No note for** that day, with a **Start it** button. Press `↩` or click the button to make it. Nothing is written until you do, so looking back through a week leaves no empty files behind.
 
-A daily note that is there but has nothing in it says **Nothing written yet** in the list. The app never deletes it.
+A daily note that is there but has nothing in it is left out of the list, so that you see only the days you wrote on. The app never deletes it. While there are any, an eye is beside the **New note** button at the top of the list. Click it to show them, each with **Nothing written yet** under its date, and click it again to hide them. **Show Empty Daily Notes** is also in the menu under the list's name and in the command palette. Today is always in the list, and so is a daily note you have open or have pinned.
 
 If the app is open at midnight, **Today**, the calendar and the shortcuts go by the new date. The note you have open is not changed under you: yesterday's stays open until you ask for today's.
 

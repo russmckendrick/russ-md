@@ -481,11 +481,7 @@ impl App {
         let from_calendar = self.calendar_kind() == Some(Which::Days);
         self.go(Place::Today, Column::Note);
         self.calendars.days.opened = from_calendar.then_some(day);
-        let at = self
-            .hits
-            .iter()
-            .position(|hit| self.day_of(&hit.rel) == Some(day));
-        match at {
+        match self.row_of_day(day) {
             Some(at) => (self.hit, self.unchosen, self.empty_day) = (at, false, None),
             None => (self.unchosen, self.empty_day) = (true, Some(day)),
         }
@@ -497,6 +493,24 @@ impl App {
         if let Some(shown) = self.shown.as_mut().filter(|_| from.is_some()) {
             shown.from = from;
         }
+    }
+
+    /// Where a day is in the list. One that was left out, with nothing written in it, is
+    /// brought into it to be chosen.
+    fn row_of_day(&mut self, day: Date) -> Option<usize> {
+        let row = |app: &App| {
+            let mut hits = app.hits.iter();
+            hits.position(|hit| app.day_of(&hit.rel) == Some(day))
+        };
+        let listed = row(self);
+        if listed.is_some() {
+            return listed;
+        }
+        let note = self.found.as_ref()?.library.daily_note(day);
+        let note = note.filter(|note| self.leaves_out(note))?.rel.clone();
+        self.unchosen = false;
+        self.search_at(Some(note));
+        row(self)
     }
 
     /// The day `by` days on from the one on the page, whether or not it has a note. From any
@@ -518,11 +532,7 @@ impl App {
         let Some(day) = self.empty_day.filter(|_| self.place == Place::Today) else {
             return;
         };
-        let at = self
-            .hits
-            .iter()
-            .position(|hit| self.day_of(&hit.rel) == Some(day));
-        if let Some(at) = at {
+        if let Some(at) = self.row_of_day(day) {
             (self.hit, self.unchosen, self.empty_day) = (at, false, None);
         }
     }

@@ -179,6 +179,117 @@ fn the_days_are_in_order_of_the_days_from_either_row() {
     assert_eq!(run.app.hits[run.app.hit].title, days[0]);
 }
 
+/// Four days before today, two of them with nothing written in them.
+fn with_empty_days() -> Run {
+    let empty = |day| format!("# {day} December 2026\n\n## Todo\n\n");
+    let (monday, tuesday) = (empty("Monday 21"), empty("Tuesday 22"));
+    let mut run = Run::new(
+        140,
+        40,
+        &[
+            (
+                "Daily/2026-12-20.md",
+                "# Sunday 20 December 2026\n\nQuiet.\n",
+            ),
+            ("Daily/2026-12-21.md", &monday),
+            ("Daily/2026-12-22.md", &tuesday),
+            (
+                "Daily/2026-12-23.md",
+                "# Wednesday 23 December 2026\n\nWet.\n",
+            ),
+            ("Work/Plan.md", PLAN),
+        ],
+    );
+    run.app.root = run.notes.root.clone();
+    run.scan();
+    run
+}
+
+const TODAYS: &str = "Thursday 24 December 2026";
+const WEDNESDAY: &str = "Wednesday 23 December 2026";
+const TUESDAY: &str = "Tuesday 22 December 2026";
+const MONDAY: &str = "Monday 21 December 2026";
+const SUNDAY: &str = "Sunday 20 December 2026";
+
+#[test]
+fn the_days_with_nothing_written_are_left_out_until_they_are_asked_for() {
+    let mut run = with_empty_days();
+    // Today is one of the days whatever is in its note.
+    for place in [Place::Today, Place::Folder("Daily".into())] {
+        run.list_of(&place);
+        assert_eq!(run.listed(), [TODAYS, WEDNESDAY, SUNDAY]);
+    }
+    assert!(run.screen().contains("c empty days"));
+    run.does(KeyCode::Char('c'));
+    let all = [TODAYS, WEDNESDAY, TUESDAY, MONDAY, SUNDAY];
+    assert_eq!(run.listed(), all);
+    assert!(run.kept().show_empty_days);
+    run.keys("S");
+    run.pick_named("✓ Show Empty Daily Notes");
+    assert_eq!(run.listed(), [TODAYS, WEDNESDAY, SUNDAY]);
+    run.keys(":show empty daily");
+    run.does(KeyCode::Enter);
+    assert_eq!(run.listed(), all);
+    run.keys(":hide empty daily");
+    run.does(KeyCode::Enter);
+    assert!(!run.kept().show_empty_days);
+
+    // One that is pinned stays, and no other list leaves any out.
+    run.does(KeyCode::Char('c'));
+    run.choose(MONDAY);
+    run.take_from_menu("Pin Note");
+    run.does(KeyCode::Char('c'));
+    run.choose(SUNDAY);
+    assert_eq!(run.listed(), [MONDAY, TODAYS, WEDNESDAY, SUNDAY]);
+    run.app.settings_are(Settings {
+        days_in_all_notes: true,
+        ..run.app.settings.clone()
+    });
+    run.list_of(&Place::All);
+    assert_eq!(run.app.hits.len(), 5);
+    run.keys("S");
+    assert!(!run.offered().iter().any(|name| name.contains("Empty")));
+}
+
+#[test]
+fn an_empty_day_is_in_the_list_for_as_long_as_it_is_the_one_on_the_page() {
+    let mut run = with_empty_days();
+    // Gone to by its date, it is a day with a note and not one without.
+    run.keys("[[");
+    assert_eq!(run.app.empty_day, None);
+    assert_eq!(run.listed(), [TODAYS, WEDNESDAY, TUESDAY, SUNDAY]);
+    assert_eq!(run.app.hits[run.app.hit].title, TUESDAY);
+    // The folder is read again with it there.
+    run.scan();
+    assert_eq!(run.app.hits[run.app.hit].title, TUESDAY);
+    run.keys("[");
+    assert_eq!(run.listed(), [TODAYS, WEDNESDAY, MONDAY, SUNDAY]);
+    run.app.column = Column::List;
+    run.keys("j");
+    assert_eq!(run.listed(), [TODAYS, WEDNESDAY, SUNDAY]);
+    assert_eq!(run.app.hits[run.app.hit].title, SUNDAY);
+
+    // What was on a day is deleted from it, and then something is written.
+    let sunday = run.notes.root.join("Daily/2026-12-20.md");
+    fs::write(&sunday, "# Sunday 20 December 2026\n").unwrap();
+    run.scan();
+    assert_eq!(run.app.hits[run.app.hit].title, SUNDAY);
+    run.keys("k");
+    assert_eq!(run.listed(), [TODAYS, WEDNESDAY]);
+    fs::write(&sunday, "# Sunday 20 December 2026\n\nBack.\n").unwrap();
+    run.scan();
+    assert_eq!(run.listed(), [TODAYS, WEDNESDAY, SUNDAY]);
+
+    // With nothing left out there is nothing to show, and `c` does nothing.
+    for day in [21, 22] {
+        fs::remove_file(run.notes.root.join(format!("Daily/2026-12-{day}.md"))).unwrap();
+    }
+    run.scan();
+    assert!(!run.screen().contains("empty days"));
+    run.keys("c");
+    assert!(!run.app.settings.show_empty_days);
+}
+
 #[test]
 fn all_notes_can_have_the_days_and_links_have_orders_of_their_own() {
     let mut run = notes();
