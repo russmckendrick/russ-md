@@ -65,7 +65,7 @@ def tour(app, today):
     app.drag((760, row(late(today), today)), (780, row(today, today)), seconds=0.9, after=1.4)
     # A note from a template.
     app.keys("secondary-alt-n", after=1.1)
-    app.click(878, 283, after=0.8)
+    app.click(381, 422, after=0.8)
     app.write("Supplier call", after=0.5)
     app.click(700, 412, after=0.3)
     app.write("Send the quote", after=1.0)
