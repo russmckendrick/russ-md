@@ -698,6 +698,7 @@ impl App {
         let (can_fold, can_open) = self.can_fold();
         let (undo, redo) = self.step_names();
         let empty_days = self.empty_days();
+        let days_in_all = self.settings.days_in_all_notes;
         let about = self.info_note().is_some();
         let version = self.past.change().is_some();
         let (comparing, conflict) = (self.comparing(), self.past.copy().is_some());
@@ -778,6 +779,16 @@ impl App {
                 lang::commands::show_daily_notes_by_month(),
                 "",
                 Do::DaysByWeek(false),
+            ),
+            (
+                true,
+                if days_in_all {
+                    lang::commands::leave_daily_notes_out_of_all()
+                } else {
+                    lang::commands::show_daily_notes_in_all_notes()
+                },
+                if self.place == Place::All { "c" } else { "" },
+                Do::Set(Setting::DaysInAllNotes(!days_in_all)),
             ),
             (
                 empty_days.is_some(),

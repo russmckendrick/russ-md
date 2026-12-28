@@ -103,6 +103,16 @@ impl App {
             .then_some(self.settings.show_empty_days)
     }
 
+    /// Whether All notes has the daily notes in it, where it is the list on show and there are
+    /// any.
+    pub fn days_in_all_notes(&self) -> Option<bool> {
+        let mut notes = self.found.iter().flat_map(|found| &found.library.notes);
+        (self.query.is_empty()
+            && self.place == Place::All
+            && notes.any(|note| note.daily.is_some()))
+        .then_some(self.settings.days_in_all_notes)
+    }
+
     /// Whether such a note is left out now.
     pub(super) fn leaves_out(&self, note: &Note) -> bool {
         !self.settings.show_empty_days

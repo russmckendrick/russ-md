@@ -2457,8 +2457,13 @@ impl App {
             }
             (Column::List, Char('c')) if self.place == Place::Todo => self.toggle_done(),
             (Column::List, Char('c')) => {
-                let on = self.empty_days()?;
-                return self.set(Setting::ShowEmptyDays(!on));
+                let empty = self.empty_days().map(|on| Setting::ShowEmptyDays(!on));
+                let days = || {
+                    self.days_in_all_notes()
+                        .map(|on| Setting::DaysInAllNotes(!on))
+                };
+                let setting = empty.or_else(days)?;
+                return self.set(setting);
             }
             // Reads on in the note beside the list.
             (Column::List, Char(' ')) => self.scroll_note(self.whole_note()),

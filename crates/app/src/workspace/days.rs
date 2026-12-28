@@ -551,6 +551,14 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// Whether All notes has the daily notes in it, where it is the list on show and there are
+    /// any.
+    pub(super) fn days_in_all_notes(&self, cx: &gpui_kit::App) -> Option<bool> {
+        let mut notes = self.library.notes.iter();
+        (self.selection == Selection::AllNotes && notes.any(|note| note.daily.is_some()))
+            .then(|| Session::global(cx).settings.days_in_all_notes)
+    }
+
     /// The item of All notes' menu that has it list the daily notes too.
     pub(super) fn days_in_all_notes_item(&self, cx: &gpui_kit::App) -> Option<Entry> {
         let on = Session::global(cx).settings.days_in_all_notes;

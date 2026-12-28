@@ -1,19 +1,19 @@
 //! The note list's header (the design document, section 7.2): the name of what the list
 //! is of, which opens the menu of its order, a button for the palette and one for a new
-//! note, with one before it for the empty days where the list is of the days. While a search
-//! is on, its field takes the place of all but the new note.
+//! note, with one before it that shows what the list leaves out, where it leaves something
+//! out. While a search is on, its field takes the place of all but the new note.
 
 use russmd_core::lang;
 use std::path::Path;
 
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    Action, AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window,
     div, prelude::FluentBuilder, px,
 };
 
 use super::{Selection, Workspace, icon};
-use crate::actions::{NewNote, OpenPalette, SetShowEmptyDays, ShowSortMenu};
+use crate::actions::{NewNote, OpenPalette, SetDaysInAllNotes, SetShowEmptyDays, ShowSortMenu};
 use crate::assets::Icon;
 use crate::theme::Palette;
 use crate::tip;
@@ -86,7 +86,7 @@ impl Workspace {
                 .child(self.render_search_field(search, palette, window, cx)),
             None => header
                 .child(self.render_place(palette))
-                .children(self.render_empty_days(palette, cx)),
+                .children(self.render_eye(palette, cx)),
         };
         let header = header.child(
             button("new-note", lang::notes::new_note(), Icon::Compose, palette)
@@ -141,23 +141,35 @@ impl Workspace {
             })
     }
 
-    /// The button that shows the days with nothing written in them, or hides them again. It
-    /// is there while there are any.
-    fn render_empty_days(&self, palette: &Palette, cx: &App) -> Option<AnyElement> {
-        let on = self.empty_days(cx)?;
+    /// The button that shows what the list leaves out, or hides it again: the daily notes in
+    /// All notes, and in the list of the days those with nothing written in them. It is there
+    /// while there are any.
+    fn render_eye(&self, palette: &Palette, cx: &App) -> Option<AnyElement> {
         // It is another button once it is pressed, so that a tooltip that is waiting to come up
         // does not come with the words of the one before.
-        let (id, label) = if on {
-            ("hide-empty-days", lang::notes::hide_empty_daily_notes())
-        } else {
-            ("show-empty-days", lang::notes::show_empty_daily_notes())
-        };
+        let (on, id, label, action): (_, _, _, Box<dyn Action>) =
+            if let Some(on) = self.empty_days(cx) {
+                let (id, label) = if on {
+                    ("hide-empty-days", lang::notes::hide_empty_daily_notes())
+                } else {
+                    ("show-empty-days", lang::notes::show_empty_daily_notes())
+                };
+                (on, id, label, Box::new(SetShowEmptyDays { on: !on }))
+            } else {
+                let on = self.days_in_all_notes(cx)?;
+                let (id, label) = if on {
+                    ("hide-days", lang::notes::hide_daily_notes())
+                } else {
+                    ("show-days", lang::notes::show_daily_notes())
+                };
+                (on, id, label, Box::new(SetDaysInAllNotes { on: !on }))
+            };
         let tint = palette.selection;
         let button = button(id, label, Icon::Eye, palette)
             .when(on, |button| button.bg(tint))
             .tooltip(tip::plain(label))
             .on_click(move |_, window, cx| {
-                window.dispatch_action(Box::new(SetShowEmptyDays { on: !on }), cx);
+                window.dispatch_action(action.boxed_clone(), cx);
             });
         Some(button.into_any_element())
     }

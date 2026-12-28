@@ -298,6 +298,25 @@ fn all_notes_can_have_the_days_and_links_have_orders_of_their_own() {
     run.pick_named("  Show Daily Notes");
     assert_eq!(run.app.hits.len(), 7);
     assert!(run.kept().days_in_all_notes);
+    // `c` is the same, and so is the command, from any list.
+    assert!(run.screen().contains("c daily notes"));
+    run.does(KeyCode::Char('c'));
+    assert_eq!(run.app.hits.len(), 5);
+    assert!(!run.kept().days_in_all_notes);
+    run.work();
+    run.keys("c:show daily notes in all");
+    run.does(KeyCode::Enter);
+    assert!(run.kept().days_in_all_notes);
+    run.keys("3");
+    assert_eq!(run.app.hits.len(), 7);
+    run.keys(":leave daily notes out");
+    run.does(KeyCode::Enter);
+    assert_eq!(run.app.hits.len(), 5);
+    // What is searched for is in every note, and has nothing left out of it.
+    run.keys("/week");
+    run.press(KeyCode::Enter);
+    run.keys("c");
+    assert!(!run.app.settings.days_in_all_notes);
 
     run.keys("4");
     assert_eq!(run.listed(), ["Ants", "Zebras"]);
