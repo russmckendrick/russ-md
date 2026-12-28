@@ -83,7 +83,7 @@ What can be dragged into something has Move To in its menu. The empty space belo
 - A new setting goes with what it is about. General is for the app as a whole.
 - A row is a name, a line that says what it does, and one control at the right.
 - Everything applies at once, and there is no Save button. A name that is typed applies with `↩` or on leaving the field.
-- **Templates are managed in Settings and nowhere else** (decision 94): made, renamed, copied, deleted, and given a use. Their folder is not in the sidebar or in Move To, and they are not in All notes, search or the palette, but for the command that begins a note from one. Where a template is chosen there is Manage Templates…, which opens the pane, and so does the path over an open one. Making one from there, Save as Template and the bar over an open template stay, because they are about the note in hand.
+- **Templates are managed in Settings and nowhere else** (decision 94): made, renamed, copied, deleted, and given a use. Their folder is not in the sidebar or in Move To, and they are not in All notes. Search and the palette find them. Where a template is chosen there is Manage Templates…, which opens the pane, and so does the path over an open one. Making one from there, Save as Template and the bar over an open template stay, because they are about the note in hand.
 - **What the app brings with it is listed with the user's own** and says that it is ready-made. It is a file only once it is changed. Nothing of the user's is written over, and what was removed does not come back until Put Back is pressed.
 
 ## 3. One icon, one meaning

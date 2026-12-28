@@ -241,8 +241,18 @@ fn the_folder_of_the_templates_is_not_in_the_sidebar_whatever_it_is_called() {
 }
 
 #[test]
-fn a_template_is_not_among_the_notes_nor_found_nor_a_place_to_move_to() {
-    let mut run = notes();
+fn a_template_is_found_but_is_not_among_the_notes_nor_a_place_to_move_to() {
+    let mut run = Run::new(
+        140,
+        44,
+        &[
+            ("Daily/2026-12-24.md", TODAY),
+            ("Work/Plan.md", PLAN),
+            ("Work/Pay/Wages.md", "# Wages\n"),
+            ("Templates/Trip.md", "# {{title}}\n\nA rucksack\n"),
+            ("Templates/Work/Visit.md", "# {{title}}\n\nA map\n"),
+        ],
+    );
     run.go_to(&Place::All);
     let mut listed = run.paths();
     listed.sort();
@@ -263,12 +273,22 @@ fn a_template_is_not_among_the_notes_nor_found_nor_a_place_to_move_to() {
         ..Settings::default()
     });
     assert_eq!(run.paths().len(), 3);
-    // Neither its name nor its words find it.
-    for words in ["Trip", "Where"] {
+    // Its name and its words find it, and it opens. The list is without it again after that.
+    for (words, found) in [
+        ("Trip", "Templates/Trip.md"),
+        ("rucksack", "Templates/Trip.md"),
+        ("map", "Templates/Work/Visit.md"),
+    ] {
         run.keys("/");
         run.keys(words);
-        assert!(run.paths().is_empty(), "{words}");
+        assert_eq!(run.paths(), [found], "{words}");
+        run.press(KeyCode::Enter);
+        run.press(KeyCode::Enter);
+        assert_eq!(run.reading(), Path::new(found), "{words}");
         run.press(KeyCode::Esc);
+        run.press(KeyCode::Esc);
+        assert_eq!(run.app.place, Place::All, "{words}");
+        assert_eq!(run.paths().len(), 3, "{words}");
     }
     run.choose("Plan");
     run.take_from_menu("Move To");
@@ -281,6 +301,15 @@ fn a_template_is_not_among_the_notes_nor_found_nor_a_place_to_move_to() {
     assert_eq!(run.reading(), Path::new("Templates/Trip.md"));
     assert_eq!(run.app.place, Place::All);
     assert_eq!(run.paths().len(), 3);
+}
+
+#[test]
+fn a_folder_with_only_templates_in_it_has_no_notes_yet() {
+    let mut run = Run::new(120, 24, &[("Templates/Trip.md", "# {{title}}\n")]);
+    run.go_to(&Place::All);
+    assert!(run.paths().is_empty());
+    let screen = run.screen();
+    assert!(screen.contains("There are no notes yet"), "{screen}");
 }
 
 #[test]

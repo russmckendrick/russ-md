@@ -1945,10 +1945,7 @@ impl App {
             let mut results = if of.is_some() {
                 found.index.search_links(&typed, limits)
             } else {
-                let files = &self.file_texts;
-                found
-                    .index
-                    .search_notes(&self.templates, &typed, limits, files)
+                found.index.search_with(&typed, limits, &self.file_texts)
             };
             if let Some(of) = of.filter(|of| *of != link::Place::All) {
                 results.found.retain(|result| {

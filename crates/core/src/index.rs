@@ -578,21 +578,6 @@ impl Index {
         self.search_in(self.notes(), typed, limits, files)
     }
 
-    /// The same without the templates, which Settings has (decision 94): the search of the app
-    /// and the terminal version. `templates` is the folder they are in.
-    pub fn search_notes(
-        &self,
-        templates: &str,
-        typed: &str,
-        limits: Limits,
-        files: &Texts,
-    ) -> Results {
-        let notes = self
-            .notes()
-            .filter(|entry| !crate::template::is_template(templates, &entry.rel));
-        self.search_in(notes, typed, limits, files)
-    }
-
     /// The same search of the saved web pages. They are apart, so that one never stands
     /// among notes unless whoever shows them says which it is.
     pub fn search_links(&self, typed: &str, limits: Limits) -> Results {
@@ -2003,31 +1988,6 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["New.md", "Plan.md", "Work"]);
-    }
-
-    #[test]
-    fn a_search_of_the_notes_leaves_the_templates_out() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        fs::create_dir_all(root.join("Stationery/Work")).unwrap();
-        fs::create_dir_all(root.join("Work")).unwrap();
-        for note in [
-            "Stationery/Trip.md",
-            "Stationery/Work/Visit.md",
-            "Work/Rome.md",
-        ] {
-            fs::write(root.join(note), "# {{title}}\n\nPack a rucksack #travel\n").unwrap();
-        }
-        let library = library::scan(root, crate::library::Places::default()).unwrap();
-        let index = Index::build(&library);
-        let limits = Limits::default();
-        // A word that is nearly right finds no more than the word does.
-        for typed in ["rucksack", "#travel", "ruckasck"] {
-            assert_eq!(index.search(typed, limits).notes, 3, "{typed}");
-            let found = index.search_notes("Stationery", typed, limits, &Texts::default());
-            assert_eq!(rels(&found), ["Work/Rome.md"], "{typed}");
-            assert_eq!(found.notes, 1, "{typed}");
-        }
     }
 
     #[test]
