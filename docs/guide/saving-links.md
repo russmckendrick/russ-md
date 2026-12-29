@@ -36,6 +36,8 @@ A bookmark can send the page you are looking at.
 
 The box opens with the page's address and title. If you had selected some words, they are put in the note. Nothing is saved until you press Save. The browser may ask whether it can open Russ.MD.
 
+Safari shows a globe for the bookmark and not the Russ.MD icon. A bookmark like this belongs to no website, so Safari has no icon to give it.
+
 The bookmark has not yet been tried in Safari or Chrome. Some sites may not let a bookmark like this run. Copy the address and press `⌃⌥L` on those.
 
 ### From a browser or Raindrop
