@@ -38,7 +38,7 @@ The box opens with the page's address and title. If you had selected some words,
 
 Safari shows a globe for the bookmark and not the Russ.MD icon. A bookmark like this belongs to no website, so Safari has no icon to give it.
 
-The bookmark has not yet been tried in Safari or Chrome. Some sites may not let a bookmark like this run. Copy the address and press `⌃⌥L` on those.
+The bookmark works in Safari and has not yet been tried in Chrome. Some sites may not let a bookmark like this run. Copy the address and press `⌃⌥L` on those.
 
 ### From a browser or Raindrop
 

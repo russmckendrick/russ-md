@@ -180,7 +180,7 @@ Russ.MD works as described above, and the format check, clippy and the tests pas
 
 - The inline style with an input method or a writing tool such as LanguageTool. Typing in it is also slow in a very long note.
 - VoiceOver on formulas, on the calendar of todos and when editing a diagram.
-- The bookmark that saves a page to Links, in Safari and Chrome.
+- The bookmark that saves a page to Links, in Chrome. It works in Safari.
 
 The [development plan](docs/development/plan.md) has the whole picture: what is built, what has been checked, and what comes next.
 

@@ -55,4 +55,4 @@ Russ.MD is new. It works as this guide describes, but some parts have so far bee
 
 - The inline editor. It has not been tried with an input method or a writing tool such as LanguageTool, and typing in it is slow in a very long note.
 - VoiceOver on formulas, on the calendar of todos and when editing a diagram.
-- The bookmark that saves a page to Links, which has not been tried in Safari or Chrome.
+- The bookmark that saves a page to Links, which works in Safari and has not been tried in Chrome.
