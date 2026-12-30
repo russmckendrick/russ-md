@@ -2,14 +2,40 @@
 <html lang="en-GB">
 <meta charset="utf-8">
 <title>Russ.MD social card</title>
-<style>body { margin:0 } svg { display:block }</style>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<style>
+  * { box-sizing:border-box }
+  body {
+    margin:0; width:1200px; height:630px; position:relative; overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+    background:linear-gradient(122deg,#e3eefb,#fbfdff 37%,#c7d2ff); color:#1c2026;
+  }
+  .wave { position:absolute; inset:0; opacity:.84 }
+  header { position:absolute; left:72px; top:48%; transform:translateY(-50%) }
+  img { display:block; width:492px }
+  p { margin:26px 0 0 9px; color:#283d58; font-size:42px; font-weight:500; line-height:1.25; letter-spacing:-1.3px }
+  article {
+    position:absolute; left:634px; top:50%; transform:translateY(-50%); width:493px;
+    background:white; border-radius:29px; overflow:hidden;
+    box-shadow:0 30px 60px -14px #18245342,0 3px 12px #1d285b1f,0 0 0 1.5px #25396b18;
+  }
+  .bar {
+    display:grid; place-items:center; height:77px; color:#283d58; font-weight:600; font-size:26px;
+    background:#f5f7fa; border-bottom:1.5px solid #dfe3eb;
+  }
+  .bar::before {
+    content:""; position:absolute; left:26px; width:17px; height:17px; border-radius:50%;
+    background:#ff6059; box-shadow:27px 0 #ffbe37,54px 0 #2ec942;
+  }
+  section { padding:30px 40px 38px; font-size:37px; letter-spacing:-.65px }
+  h1 { font-weight:720; font-size:54px; letter-spacing:-1.7px; margin:0 0 23px }
+  section div { display:flex; align-items:center; margin-top:18px; line-height:1.18 }
+  .box { margin:1px 18px 0 0; width:34px; height:34px; border:3px solid #9ba3af; border-radius:9px }
+  .done { background:#0879ed; border-color:#0879ed; display:grid; place-items:center }
+  .latency { margin-top:31px; font-size:33px; font-variant-numeric:tabular-nums }
+  .latency span { color:#066acb }
+</style>
+<svg class="wave" width="1200" height="630" viewBox="0 0 1200 630" aria-hidden="true">
   <defs>
-    <linearGradient id="sky" x2="1" y2="0.45">
-      <stop stop-color="#e3ecf8"/>
-      <stop offset=".45" stop-color="#fff"/>
-      <stop offset="1" stop-color="#c2cbff"/>
-    </linearGradient>
     <linearGradient id="lines">
       <stop stop-color="#1dbee2"/>
       <stop offset=".45" stop-color="#b4d6ff"/>
@@ -24,7 +50,6 @@
       <use href="#line" y="20"/>
     </g>
   </defs>
-  <rect width="1200" height="630" fill="url(#sky)"/>
   <g stroke="url(#lines)" stroke-width="1.5" fill="none" opacity=".7">
     <use href="#bundle"/>
     <use href="#bundle" transform="rotate(2 750 470) translate(0 15)"/>
@@ -33,11 +58,24 @@
     <use href="#bundle" transform="rotate(8 750 470) translate(0 60)"/>
     <use href="#bundle" transform="rotate(10 750 470) translate(0 75)"/>
   </g>
-  <image href="wordmark.svg" x="78" y="114" width="524" height="204"/>
-  <g fill="#273c58" font-family="Helvetica Neue, Arial, sans-serif" font-size="38">
-    <text x="85" y="374">Markdown notes for the Mac.</text>
-    <text x="85" y="427">Plain files in a folder you choose.</text>
-  </g>
-  <image href="../icon/icon-default.svg" x="708" y="86" width="458" height="458"/>
 </svg>
+<header>
+  <img src="wordmark.svg" alt="Russ.MD">
+  <p>Markdown notes for Mac</p>
+</header>
+<article>
+  <div class="bar">Release.md</div>
+  <section>
+    <h1>Search API v1.8</h1>
+    <div>
+      <span class="box done">
+	<svg width="26" height="26" viewBox="0 0 24 24">
+	  <path d="m4 12 5 5 11-12" stroke="white" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+	</svg>
+      </span>Run smoke tests
+    </div>
+    <div><span class="box"></span>Trace slow queries</div>
+    <div class="latency"><span>p99</span>&nbsp; 380 ms → 760 ms</div>
+  </section>
+</article>
 </html>

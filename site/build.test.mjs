@@ -49,6 +49,12 @@ test('static pages have working internal links, section anchors and assets', () 
     for (const name of ['og:title', 'og:description', 'description']) assert.ok(says(name)?.trim(), url + ' has no ' + name);
     assert.equal(says('og:url'), 'https://russ.md' + url);
     assert.equal(says('og:image'), 'https://russ.md/social-card.png');
+    assert.equal(says('og:image:width'), '1200');
+    assert.equal(says('og:image:height'), '630');
+    assert.match(says('og:image:alt'), /Release\.md.*Search API/);
+    assert.equal(says('twitter:card'), 'summary_large_image');
+    assert.equal(says('twitter:image'), says('og:image'));
+    assert.equal(says('twitter:image:alt'), says('og:image:alt'));
     for (const [,link] of html.matchAll(/(?:href|src)="([/#][^"]*)"/g)) {
       const [path,id] = link.split('#');
       if (path && path !== '/' && statSync('target/site' + path, {throwIfNoEntry:false})?.isFile()) continue;
@@ -87,6 +93,13 @@ test('the picture a link is shown with is the size the pages say', () => {
   const png = readFileSync('target/site/social-card.png');
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
   assert.ok(png.length < 600_000);
+});
+
+test('both Explore profile banners are 1500 by 500', () => {
+  for (const mode of ['light', 'dark']) {
+    const png = readFileSync(`assets/brand/website/social-banner-${mode}.png`);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1500, 500]);
+  }
 });
 
 test('only the diagram page may run WebAssembly, under a policy that is otherwise the same', () => {

@@ -8,6 +8,8 @@ interface Props {
 }
 const { title, description, path } = Astro.props;
 const at = (path: string) => new URL(path, Astro.site).href;
+const image = at('/social-card.png');
+const alt = 'Russ.MD, Markdown notes for Mac. Release.md shows the Search API v1.8 checklist. Smoke tests are done. Tracing slow queries is next as p99 latency rose from 380 ms to 760 ms.';
 ---
 <meta name="description" content={description}>
 <meta property="og:type" content="website">
@@ -15,8 +17,10 @@ const at = (path: string) => new URL(path, Astro.site).href;
 <meta property="og:title" content={title}>
 <meta property="og:description" content={description}>
 <meta property="og:url" content={at(path)}>
-<meta property="og:image" content={at('/social-card.png')}>
+<meta property="og:image" content={image}>
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Russ.MD. Markdown notes for the Mac. Plain files in a folder you choose. A grey notebook with small drawings round it.">
+<meta property="og:image:alt" content={alt}>
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content={image}>
+<meta name="twitter:image:alt" content={alt}>

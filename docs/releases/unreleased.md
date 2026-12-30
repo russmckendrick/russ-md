@@ -8,7 +8,7 @@ Nothing yet.
 
 ## Changed
 
-Nothing yet.
+- Link previews for russ.md now show a sample Markdown note with a Search API release checklist.
 
 ## Fixed
 

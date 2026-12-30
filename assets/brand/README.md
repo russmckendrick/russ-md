@@ -12,4 +12,10 @@ The README uses [banner.svg](website/banner.svg) and [banner-dark.svg](website/b
 
 Use [the Graphite notebook](website/notebook-tilted.svg) above the download and in About. [The upright version](website/notebook.svg) is available for layouts that supply their own tilt. The [app icon](icon/README.md) includes the system tile. Graphite is the default. The menu bar uses the separate 18-point [template](mark.svg).
 
-The [social card](website/social-card.html) combines the wordmark with the app icon. [Site build notes](../../docs/development/site.md) describe how to refresh the PNG. The interactive examples use the drawings in [Examples.astro](../../site/src/Examples.astro). The earlier loose illustrations and underline in the website folder are retained for older material.
+The interactive examples use the drawings in [Examples.astro](../../site/src/Examples.astro). The earlier loose illustrations and underline in the website folder are retained for older material.
+
+## Link previews and social profiles
+
+The [link preview](../../site/public/social-card.png) pairs the wordmark with a sample note, `Release.md`. The 1500 × 500 profile banners show how the Search API notes connect in Explore. Use the [light banner](website/social-banner-light.png) or the [dark banner](website/social-banner-dark.png). Keep the app icon off all three.
+
+The [site build notes](../../docs/development/site.md#social-artwork) explain how to refresh the images.

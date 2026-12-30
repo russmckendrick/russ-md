@@ -10,12 +10,6 @@ The [notebook](../../site/src/Notebook.astro) opens from the cover, the Open me 
 
 The [artwork guide](../../assets/brand/README.md) covers the wordmark, README banners and Graphite notebook. The download section and footer share a second contour drawing that fades into the page.
 
-`site/src/Social.astro` writes the description and the Open Graph tags of every page, which a search engine, a chat or a card in Russ.MD shows a link with. A guide page is described by its opening paragraph. The picture is the same for all of them: `site/public/social-card.png`, 1200 by 630, made from `social-card.html` beside the artwork. After changing that file or the drawings in it, make the picture again with Chrome, look at it, and commit both:
-
-```sh
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir="$PWD/target/chrome" --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --screenshot="$PWD/site/public/social-card.png" "file://$PWD/assets/brand/website/social-card.html"
-```
-
 `site/src/Contours.astro` draws two families of curves. CSS moves each drawing as one layer. `scenes.js` pauses each layer out of view. Reduce Motion leaves both still. Each load randomly chooses Contour, Tide or Prism for the header and footer before the drawing appears. When session storage is available the same design never appears twice running in a tab. Without scripts the page uses Contour. The home page asks for the whole screen (`viewport-fit=cover`), so on a phone held sideways the background goes to the edges, and the safe area keeps the words out of them. The front screen of an iPhone Duo is another matter. Safari has its buttons in a strip at the right, 84 points wide, which the page is not given and which has no safe area. Safari fills it with the colour of the page's body, unless the page is wider than the space it has: then the strip shows what is there. `scenes.js` finds the strip, as the screen being wider than the page on an iPhone, and `home.css` makes the page that much wider with nothing but background in it. Safari 27.1 to 27.3 have no documented way to do this, so look at it again when WebKit has one.
 
 The saved links at `/#saved-links` use four technical excerpts in `site/src/links.js`. The controls in `site/public/links.js` filter the list by collection and show the selected article, code and highlight beside it.
@@ -27,6 +21,19 @@ The app icon is reserved for browser and device metadata. The About page fans ou
 `site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a small Explore map whose notes can be clicked to look closer at them and their links, three saved pages that open at a highlight, two changes to a note with their lines and words marked, a Mermaid flowchart with its Markdown source, the default Instructions.md text from `crates/core/src/assistant.rs`, a daily note and a page of general Markdown, with a callout, and its source. The flowchart is a fixed illustration of the example. The ground of the map is worked out when the site is built, in `site/src/atlas.mjs`, as the app does it in `core::terrain`, and the stylesheet moves its lines. The places of its notes are there and in `style.css`, and a test compares the two. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
 On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release and uses the same version for the label, release notes and both downloads. It checks that the matching Apple silicon disk image has finished uploading. The result is cached for five minutes at each Cloudflare location. If GitHub is unavailable or the release is incomplete, the Worker keeps the previous version while cached, with the version from the site build as a fallback. No browser script or GitHub credentials are needed for this.
+
+## Social artwork
+
+`site/src/Social.astro` gives every page its description and the same 1200 × 630 picture for Open Graph and Twitter cards. The description of a guide page comes from its opening paragraph. The [card](../../assets/brand/website/social-card.html) shows the Search API release note. Keep the image description in `Social.astro` in step with the note.
+
+The light and dark profile banners use the notes, links and contours from `site/src/atlas.mjs`. They are 1500 × 500 PNGs, separate from the README wordmarks.
+
+Run `node scripts/social-artwork.mjs` on a Mac with Chrome. Review the three PNGs in `target/social-artwork/`, then copy the approved pictures and commit them with their sources.
+
+```sh
+cp target/social-artwork/social-card.png site/public/
+cp target/social-artwork/social-banner-*.png assets/brand/website/
+```
 
 ## Guide and releases
 
