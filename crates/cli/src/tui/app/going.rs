@@ -72,10 +72,10 @@ impl App {
         while let Some(before) = self.trail.pop() {
             let there = before.as_ref().is_none_or(|was| self.is_there(&was.rel));
             if there {
-                if before.is_none() {
+                self.shown = before;
+                if self.shown.is_none() && !self.is_on_note_board() {
                     self.column = Column::List;
                 }
-                self.shown = before;
                 return true;
             }
         }

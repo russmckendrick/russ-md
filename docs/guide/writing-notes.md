@@ -446,13 +446,13 @@ You are then back at the place you were in: the calendar under **Today**, the pa
 
 ## Undoing a change to notes
 
-`⌘Z` takes back the last move, rename, duplicate or move to the Trash, of a note, several notes or a folder. It also takes back what you did last on the **Todo** page: a tick, another day, a repeat or another column. `⇧⌘Z` does it again. The **Edit** menu says what it would take back, such as **Undo Move**.
+`⌘Z` takes back the last move, rename, duplicate or move to the Trash, of a note, several notes or a folder, and a move to another column of a [board](#notes-as-a-board). It also takes back what you did last on the **Todo** page: a tick, another day, a repeat or another column. `⇧⌘Z` does it again. The **Edit** menu says what it would take back, such as **Undo Move**.
 
 - The sidebar, the note list or the Todo page must have the keyboard. Click in one of them first if you have been typing. Inside a note, `⌘Z` undoes your typing.
 - A todo goes back even if you have written elsewhere in its note since. If its own line has changed, it is left as it is and Russ.MD says so.
 - Links that were rewritten are rewritten back. Now and then one comes back written another way, such as `../Reading/Plan.md` for `Plan.md`. It still goes to the same note.
 - What you typed in a note after moving it is kept.
-- **Delete Now…**, **Empty Trash…**, and changes to pins and to a folder's icon, colour or description, cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.
+- **Delete Now…**, **Empty Trash…**, and changes to pins, to the columns of a board and to a folder's icon, colour or description, cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.
 - The app keeps the last 50 changes and forgets them when it quits.
 
 ## The order of the list
@@ -464,6 +464,36 @@ Click the name at the top of the note list, or choose **View → Sort Notes By**
 - Pinned notes come first in every order.
 
 A note saved by version 0.0.5 or earlier may show the date it was last saved then as its date created, because those versions did not keep the original.
+
+## Notes as a board
+
+A folder can be shown as a board, with a column for each status its notes have. So can a tag. Use it for articles on their way to being published, applications you are waiting to hear about, or anything else that goes through stages.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/statuses-dark.png">
+    <img src="../images/statuses-light.png" alt="A folder called Writing as a board, with the columns No status, idea, draft and published">
+  </picture>
+</p>
+
+Choose a folder or a tag, then click the board button beside **New note**, or choose **View → Show Notes as a Board**. Do the same again to go back to the list. Each folder and tag remembers which you chose.
+
+- Drag a note to another column, or right-click it and choose from **Status**. You can drag it from the list too.
+- To move several, `⌘`-click them on the board or in the list, and drag any of them. `⌘Z` takes back the whole move.
+- Click a note to open it. `esc` goes back to the board.
+- **New Column** adds a column. Drag a column by its name to put it somewhere else, or right-click the name. A column with nothing in it can be removed.
+
+The columns are whatever your notes say. A note's status is in its front matter, so it stays with the note and any app can read it:
+
+```yaml
+---
+status: draft
+---
+```
+
+Moving a note changes that line and nothing else in the note. A note with no front matter is given some. If the status is written in a way Russ.MD cannot change safely, such as a list, the note is left as it is and a message says so.
+
+The order of the columns, and any that are empty, are kept in the app's own folder on this Mac, not in the notes.
 
 ## Pinning
 

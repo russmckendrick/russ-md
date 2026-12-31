@@ -966,9 +966,14 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
         }
         let found = notes.scan(&index).map(|found| {
             index = found.index.clone();
-            let retag = moved.as_ref().and_then(|filed| filed.retag.as_ref());
-            if let Some(Err(problem)) = retag.map(|retag| notes.order_follows(retag, &index)) {
-                let _ = tell.send(Told::Failed(problem));
+            if let Some(filed) = &mut moved
+                && let Some(retag) = &filed.retag
+            {
+                let order = notes.order_follows(retag, &index);
+                let board = notes.board_follows(retag, &index);
+                if let Err(problem) = order.and(board.map(|folders| filed.folders = folders)) {
+                    let _ = tell.send(Told::Failed(problem));
+                }
             }
             if let Err(problem) = notes.keep_own_templates(&found.library) {
                 let _ = tell.send(Told::Failed(problem));
@@ -1065,7 +1070,8 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 | To::Folder { .. }
                 | To::Search { .. }
                 | To::File(_)
-                | To::Path => (lang::terminal::made(), notes.add_note(&text, "")),
+                | To::Path
+                | To::Column => (lang::terminal::made(), notes.add_note(&text, "")),
             };
             match added {
                 Ok(Some(rel)) => {
@@ -1080,6 +1086,14 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         Ask::Move { rel, item, to } => {
             return Told::Changed(notes.put_in_column(&rel, &item, &to));
         }
+        Ask::SetStatus { notes: which, to } => {
+            let (step, problems) = notes.set_statuses(&which, to.as_deref());
+            return Told::StatusSet { step, problems };
+        }
+        Ask::KeepBoard { place, board } => match notes.keep_board(&place, board) {
+            Ok(folders) => return Told::Folders(folders),
+            Err(problem) => Err(problem),
+        },
         Ask::Make(new) => return made(notes.make(&new)),
         Ask::FromTemplate { template, folder } => {
             return made(notes.note_from(&template, &folder));

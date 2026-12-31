@@ -151,6 +151,31 @@ export function writeDays(dest) {
   }
 }
 
+// Pieces of writing that say how far on they are, for a folder shown as a board.
+export function writeArticles(dest) {
+  writePlans(dest);
+  mkdirSync(dest + '/Writing', {recursive:true});
+  const now = new Date();
+  [
+    ['A month without tabs', 'draft', 'Thirty days with one window. What I missed, what I did not, and what I kept.'],
+    ['The dull choice wins', 'idea', 'Hosting, tables and shoes. Three times the plain one was the right one.'],
+    ['What nine calls taught us', 'draft', 'People want to find their last order. Everything else comes second.'],
+    ['Letters to the harbour office', '', 'A piece about tides, tables and good manners.'],
+    ['Reading the weather', 'published', 'Eight kinds of cloud, and what comes after each of them.'],
+    ['Naming things badly', '', 'A list of names I have regretted, with dates.'],
+    ['The second rehearsal', 'idea', 'The first shows what is wrong. The second shows whether you listened.'],
+    ['Why paper has edges', 'published', 'You know how much is left. A screen never says.'],
+    ['A checklist for one', 'idea', 'Do they still work when nobody reads them aloud?'],
+  ].forEach(([title, status, text], i) => {
+    const file = `${dest}/Writing/${title}.md`;
+    writeFileSync(file, `${status && `---\nstatus: ${status}\n---\n`}# ${title}\n\n${text}\n`);
+    const when = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i * 3 - 1, 9, 30);
+    utimesSync(file, when, when);
+  });
+}
+// That folder as the app keeps it (crates/core/src/folders.rs).
+export const boards = {Writing: {icon: 'pen-line', colour: 'red', board: {shown: true, columns: ['idea', 'draft', 'published']}}};
+
 // Two headings of The garden year, folded, as the app keeps them (crates/core/src/folds.rs).
 export const folds = {'Ideas/The garden year.md': ['Autumn', 'Spring', 'Winter'].map(text => ({level: 2, text}))};
 

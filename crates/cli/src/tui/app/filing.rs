@@ -101,6 +101,14 @@ impl App {
         self.asks.extend(next);
     }
 
+    /// Notes were given a status, and some may not have been.
+    pub(super) fn statuses_set(&mut self, step: Option<Step>, problems: Vec<String>) {
+        self.changed(Ok(step));
+        if let Some(problem) = problems.into_iter().next() {
+            self.told(Told::Failed(problem));
+        }
+    }
+
     /// The next job, if none is being done.
     pub(super) fn next_job(&mut self) -> Option<Ask> {
         if self.doing != Doing::Nothing || self.changing > 0 {
@@ -347,6 +355,7 @@ impl App {
         let all = self.hits.len();
         self.hits.retain(|hit| !gone(&hit.rel));
         self.matched = self.matched.saturating_sub(all - self.hits.len());
+        self.lay_out_note_board();
         let last = self.hits.len().saturating_sub(1);
         self.hit = self.hit.saturating_sub(before).min(last);
         self.trail

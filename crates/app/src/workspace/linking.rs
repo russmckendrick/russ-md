@@ -314,6 +314,7 @@ impl Workspace {
             let library = self.library.clone();
             self.refresh_list(Some(&library), cx);
         }
+        self.board_from_index(cx);
         if let Selection::Links(Place::Tag(key)) = &self.selection
             && !self.tags.iter().any(|tag| &tag.key == key)
         {

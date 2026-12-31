@@ -45,8 +45,10 @@ pub enum Spot {
     },
     /// A day of a calendar, something on it or a row under the days.
     On(At),
-    /// A column of the board of todos, a card in one, and its box.
+    /// A column of a board, its name where that can be held, a card in one, and the box of a
+    /// todo.
     Lane(usize),
+    LaneName(usize),
     Card(usize, usize),
     CardBox(usize, usize),
     FindBar,
@@ -183,6 +185,10 @@ impl App {
             return None;
         }
         if free && let Some(ask) = self.lanes_mouse(&event) {
+            self.aim();
+            return ask;
+        }
+        if free && let Some(ask) = self.note_board_mouse(&event) {
             self.aim();
             return ask;
         }
@@ -340,7 +346,7 @@ impl App {
                 return self.run(Command::Sort);
             }
             // The board has had its clicks before this.
-            Spot::Lane(_) | Spot::Card(..) | Spot::CardBox(..) => {}
+            Spot::Lane(_) | Spot::LaneName(_) | Spot::Card(..) | Spot::CardBox(..) => {}
             Spot::Search => self.begin_search(),
             // Many terminals keep a click with `⇧` for selecting text, and none has `⌘`.
             Spot::Hit(hit) if held.contains(KeyModifiers::SHIFT) => self.select_to(hit),
@@ -449,7 +455,9 @@ impl App {
             Some(Column::Note) if self.calendar_kind().is_some() => {
                 self.scroll_calendar(by * TURN);
             }
-            Some(Column::Note) if self.is_on_board() => self.scroll_lane(at, by),
+            Some(Column::Note) if self.is_on_board() || self.is_on_note_board() => {
+                self.scroll_lane(at, by);
+            }
             Some(Column::Note) if self.comparing() => self.scroll_comparison(by * TURN),
             Some(Column::Note) => self.scroll_note(by * TURN),
             None => {}

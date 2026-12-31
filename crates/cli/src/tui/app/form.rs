@@ -202,6 +202,7 @@ impl Form {
         Details::new(icon.as_deref(), &description.unwrap_or_default())
             .coloured(colour)
             .begun_from(template)
+            .with_board_of(Some(had))
     }
 
     /// Whether a click beside it loses nothing.

@@ -1,5 +1,6 @@
 //! Draws the todos as a board (the design document, section 7.24): as many of its columns as
-//! there is room for, each with its cards, and a mark at the side where there are more.
+//! there is room for, each with its cards, and a mark at the side where there are more. The
+//! board of notes is drawn with the same ([`super::note_board`]).
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -15,7 +16,7 @@ use unicode_width::UnicodeWidthStr;
 use super::{AIRY, cut_to, inside, line_end, over, put, row, wrapped};
 use crate::look::Look;
 use crate::notes::clean;
-use crate::tui::app::{App, Do, Grip, Lane, Spot, TodoCard as Card};
+use crate::tui::app::{Along, App, Do, Grip, Spot, TodoCard as Card};
 
 /// The least that a column is wide and the most, and the cells between two.
 const LEAST: usize = 24;
@@ -40,21 +41,90 @@ pub(super) fn board(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &L
         width: column.width.saturating_sub(2),
         height: column.height.saturating_sub(from),
     };
-    let (width, height) = (usize::from(area.width), usize::from(area.height));
-    app.note_height = height;
-    if lanes.is_empty() || height < 4 {
-        return;
-    }
+    app.note_height = usize::from(area.height);
 
-    let fit = ((width + BETWEEN) / (LEAST + BETWEEN)).clamp(1, lanes.len());
+    let (lane, card) = app.at_on_board(&lanes);
+    let heads = lanes.iter().map(|lane| Head {
+        name: clean(&lane.name),
+        count: lane.count,
+        cards: lane.cards.len(),
+        why: if lane.column == Status::Done && lane.count > 0 {
+            lang::todos::completed_todos_are_not_shown()
+        } else {
+            lang::todos::nothing_in_this_column()
+        },
+    });
+    let (today, held_at) = (app.today, app.held_card());
+    let of = |lane: usize, card: usize, width: usize| {
+        let card = lanes.get(lane).and_then(|lane| lane.cards.get(card));
+        card.map_or_else(Vec::new, |card| written(card, width, today, look))
+    };
+    let sheet = Sheet {
+        heads: heads.collect(),
+        at: (lane, card),
+        keyboard: app.lanes_have_keys(),
+        written: &of,
+        picked: &|_, _| false,
+        away: &|lane, card| held_at.is_some_and(|(from, _)| from == (lane, card)),
+        has_boxes: true,
+        has_names: false,
+    };
+    let along = std::mem::take(&mut app.lanes.along);
+    let (along, wide) = lay_out(app, frame, area, &sheet, along, look);
+    app.lanes.along = along;
+    if let Some(((lane, card), grip)) = held_at {
+        let lines = of(lane, card, wide.saturating_sub(1));
+        held(frame, (area, wide), lines, grip, look);
+    }
+}
+
+/// What is over the cards of a column.
+pub(super) struct Head {
+    pub name: String,
+    pub count: usize,
+    /// How many of those have a card, and what is said when none has.
+    pub cards: usize,
+    pub why: &'static str,
+}
+
+/// A board as it is drawn, of todos or of notes.
+pub(super) struct Sheet<'a> {
+    pub heads: Vec<Head>,
+    /// Where the keys are: a column, and a card in it unless they are at its name.
+    pub at: (usize, Option<usize>),
+    pub keyboard: bool,
+    /// The lines of a card, by its column and its number, in so many cells.
+    pub written: &'a dyn Fn(usize, usize, usize) -> Vec<Line<'static>>,
+    /// Whether one is selected with others, and whether it is being dragged.
+    pub picked: &'a dyn Fn(usize, usize) -> bool,
+    pub away: &'a dyn Fn(usize, usize) -> bool,
+    /// Whether the cards have boxes to tick, and the columns names to hold.
+    pub has_boxes: bool,
+    pub has_names: bool,
+}
+
+/// Draws as many of the columns as there is room for. This gives back how far along it is now
+/// and how wide a column was.
+pub(super) fn lay_out(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    sheet: &Sheet<'_>,
+    mut along: Along,
+    look: &Look,
+) -> (Along, usize) {
+    let (width, count) = (usize::from(area.width), sheet.heads.len());
+    if count == 0 || area.height < 4 {
+        return (along, 0);
+    }
+    let fit = ((width + BETWEEN) / (LEAST + BETWEEN)).clamp(1, count);
     let wide = ((width + BETWEEN) / fit).saturating_sub(BETWEEN).min(MOST);
-    let (at, card) = app.at_on_board(&lanes);
-    let keyboard = app.lanes_have_keys();
-    app.lanes.tops.resize(lanes.len(), 0);
-    let first = app.lanes.first.clamp((at + 1).saturating_sub(fit), at);
-    let first = first.min(lanes.len() - fit);
-    app.lanes.first = first;
-    for (nth, lane) in lanes.iter().enumerate().skip(first).take(fit) {
+    let (at, card) = sheet.at;
+    along.tops.resize(count, 0);
+    let first = along.first.clamp((at + 1).saturating_sub(fit), at);
+    along.first = first.min(count - fit);
+    let first = along.first;
+    for nth in first..first + fit {
         let place = Rect {
             x: area.x + u16::try_from((nth - first) * (wide + BETWEEN)).unwrap_or(0),
             width: u16::try_from(wide).unwrap_or(area.width).min(area.width),
@@ -63,38 +133,33 @@ pub(super) fn board(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &L
         app.drew(place, Spot::Lane(nth));
         // What is out of sight at either side is at the side of the names.
         let more = (
-            (nth == first && first > 0).then_some(nth.wrapping_sub(1)),
-            (nth + 1 == first + fit && nth + 1 < lanes.len()).then_some(nth + 1),
+            (nth == first && first > 0).then(|| first - 1),
+            (nth + 1 == first + fit && nth + 1 < count).then_some(nth + 1),
         );
-        name(app, frame, place, lane, at == nth && keyboard, more, look);
+        name(app, frame, place, sheet, nth, more, look);
         let cards = Rect {
             y: place.y + 2,
             height: place.height - 2,
             ..place
         };
         let chosen = card.filter(|_| at == nth);
-        draw_cards(app, frame, cards, (nth, lane), chosen, look);
-        if app.lanes.over == Some(nth) {
+        draw_cards(app, frame, cards, (nth, chosen), sheet, &mut along, look);
+        if along.over == Some(nth) {
             frame.buffer_mut().set_style(place, look.chosen);
         }
     }
-    if let Some(((lane, card), grip)) = app.held_card()
-        && let Some(card) = lanes.get(lane).and_then(|lane| lane.cards.get(card))
-    {
-        held(frame, (area, wide), (card, grip), app.today, look);
-    }
+    (along, wide)
 }
 
-/// The card of a todo that is being dragged, over everything else and held where it was picked
-/// up. It is no place to press on, so that what is under the pointer is what is under the card.
+/// The card that is being dragged, over everything else and held where it was picked up. It is
+/// no place to press on, so that what is under the pointer is what is under the card.
 pub(super) fn held(
     frame: &mut Frame<'_>,
     (area, wide): (Rect, usize),
-    (card, grip): (&Card, Grip),
-    today: Date,
+    lines: Vec<Line<'static>>,
+    grip: Grip,
     look: &Look,
 ) {
-    let lines = written(card, wide.saturating_sub(1), today, look);
     let width = u16::try_from(wide + 1).unwrap_or(area.width);
     let height = u16::try_from(lines.len()).unwrap_or(area.height);
     // What was picked up can be larger than the card, which is under the pointer all the same.
@@ -209,31 +274,36 @@ fn name(
     app: &mut App,
     frame: &mut Frame<'_>,
     place: Rect,
-    lane: &Lane,
-    keyboard: bool,
+    sheet: &Sheet<'_>,
+    nth: usize,
     (before, after): (Option<usize>, Option<usize>),
     look: &Look,
 ) {
+    let head = &sheet.heads[nth];
     let line = Rect {
         x: place.x + 1,
         width: place.width.saturating_sub(1),
         ..row(place, 0)
     };
-    let count = lang::grouped(lane.count);
+    let count = lang::grouped(head.count);
     let marks = 2 * (usize::from(before.is_some()) + usize::from(after.is_some()));
     let room = usize::from(line.width).saturating_sub(count.width() + 2 + marks);
     let mut spans = Vec::new();
     if before.is_some() {
         spans.push(Span::styled("‹ ", look.secondary));
     }
-    let style = if keyboard && lane.cards.is_empty() {
+    // The keys are at the name of a column that has no cards.
+    let style = if sheet.keyboard && sheet.at == (nth, None) {
         look.strong.patch(look.chosen)
     } else {
         look.strong
     };
-    spans.push(Span::styled(cut_to(&clean(&lane.name), room), style));
+    spans.push(Span::styled(cut_to(&head.name, room), style));
     spans.push(Span::styled(format!("  {count}"), look.muted));
     put(frame, line, Line::from(spans));
+    if sheet.has_names {
+        app.drew(line, Spot::LaneName(nth));
+    }
     if let Some(before) = before {
         app.drew(Rect { width: 1, ..line }, Spot::Lane(before));
     }
@@ -250,36 +320,36 @@ fn name(
     put(frame, under, Line::styled(rule, look.rule));
 }
 
+/// The cards of a column, from the first of them that is in sight.
 fn draw_cards(
     app: &mut App,
     frame: &mut Frame<'_>,
     area: Rect,
-    (nth, lane): (usize, &Lane),
-    chosen: Option<usize>,
+    (nth, chosen): (usize, Option<usize>),
+    sheet: &Sheet<'_>,
+    along: &mut Along,
     look: &Look,
 ) {
+    let head = &sheet.heads[nth];
     let (width, height) = (usize::from(area.width), usize::from(area.height));
-    if lane.cards.is_empty() {
-        let why = if lane.column == Status::Done && lane.count > 0 {
-            lang::todos::completed_todos_are_not_shown()
-        } else {
-            lang::todos::nothing_in_this_column()
-        };
-        let lines = wrapped(&[(why.to_owned(), look.muted)], width.saturating_sub(1));
+    if head.cards == 0 {
+        let lines = wrapped(
+            &[(head.why.to_owned(), look.muted)],
+            width.saturating_sub(1),
+        );
         for (at, line) in lines.into_iter().take(height).enumerate() {
             let line = std::iter::once(Span::raw(" ")).chain(line.spans);
             put(frame, row(area, at), Line::from_iter(line));
         }
         return;
     }
-    let today = app.today;
-    let drawn = |card: &Card| written(card, width.saturating_sub(1), today, look);
-    let mut top = app.lanes.tops[nth].min(lane.cards.len() - 1);
-    if let Some(chosen) = chosen.filter(|_| !app.lanes.loose) {
+    let drawn = |card: usize| (sheet.written)(nth, card, width.saturating_sub(1));
+    let mut top = along.tops[nth].min(head.cards - 1);
+    if let Some(chosen) = chosen.filter(|_| !along.loose) {
         // The first from which there is room for the whole of the chosen one.
         let (mut least, mut used) = (chosen, 0);
-        for (at, card) in lane.cards[..=chosen].iter().enumerate().rev() {
-            used += drawn(card).len();
+        for at in (0..=chosen).rev() {
+            used += drawn(at).len();
             if used > height && at != chosen {
                 break;
             }
@@ -287,17 +357,15 @@ fn draw_cards(
         }
         top = top.clamp(least, chosen);
     }
-    app.lanes.tops[nth] = top;
-    let keyboard = app.lanes_have_keys();
-    let away = app.held_card().map(|(from, _)| from);
+    along.tops[nth] = top;
     let mut at = 0;
     let mut last = top;
-    for (number, card) in lane.cards.iter().enumerate().skip(top) {
+    for number in top..head.cards {
         if at >= height {
             break;
         }
         last = number;
-        let lines = drawn(card);
+        let lines = drawn(number);
         let tall = lines.len().min(height - at);
         let place = Rect {
             height: u16::try_from(tall).unwrap_or(1),
@@ -307,12 +375,15 @@ fn draw_cards(
             let line = std::iter::once(Span::raw(" ")).chain(line.spans);
             put(frame, row(place, nth), Line::from_iter(line));
         }
-        if away == Some((nth, number)) {
+        let is_chosen = chosen == Some(number);
+        if (sheet.away)(nth, number) {
             // It is under the pointer, and this is only where it was.
             frame.buffer_mut().set_style(place, look.muted);
-        } else if chosen == Some(number) {
-            frame.buffer_mut().set_style(place, look.chosen);
-            if keyboard {
+        } else {
+            if is_chosen || (sheet.picked)(nth, number) {
+                frame.buffer_mut().set_style(place, look.chosen);
+            }
+            if is_chosen && sheet.keyboard {
                 let bar = Rect {
                     width: 1,
                     ..row(place, 0)
@@ -321,16 +392,18 @@ fn draw_cards(
             }
         }
         app.drew(place, Spot::Card(nth, number));
-        let check = Rect {
-            x: place.x + 1,
-            width: 2,
-            ..row(place, 0)
-        };
-        app.drew(check, Spot::CardBox(nth, number));
+        if sheet.has_boxes {
+            let check = Rect {
+                x: place.x + 1,
+                width: 2,
+                ..row(place, 0)
+            };
+            app.drew(check, Spot::CardBox(nth, number));
+        }
         at += tall + 1;
     }
     // That there are more is said over the hairline, which is where the eye is.
-    let more = (top > 0, last + 1 < lane.cards.len() || at > height + 1);
+    let more = (top > 0, last + 1 < head.cards || at > height + 1);
     let marks = match more {
         (true, true) => "↑↓",
         (true, false) => "↑",
@@ -350,7 +423,7 @@ fn draw_cards(
 }
 
 /// A card: its box and its words, and under them its note with the day it is due.
-fn written(card: &Card, width: usize, today: Date, look: &Look) -> Vec<Line<'static>> {
+pub(super) fn written(card: &Card, width: usize, today: Date, look: &Look) -> Vec<Line<'static>> {
     let item = &card.item;
     let (mark, mark_style, style) = if item.done {
         ("☑ ", look.ticked, look.done)

@@ -2,10 +2,13 @@
 //! column for each status, from To do to Done, with the todos in it as cards. A card is put in
 //! another column by dragging it there or from its menu.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui_kit::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
-    prelude::FluentBuilder, px,
+    Action, AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, Pixels, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px,
 };
 use russmd_core::board::{self, Column, Lane};
 use russmd_core::calendar::name_of;
@@ -21,12 +24,165 @@ use crate::theme::Palette;
 use crate::workspace::Workspace;
 
 /// The least a column is wide, and the most.
-const LEAST: f32 = 208.;
+pub(in crate::workspace) const LEAST: f32 = 208.;
 const MOST: f32 = 420.;
 /// The cards of a column that are drawn before the rest are asked for.
-const CARDS: usize = 100;
+pub(in crate::workspace) const CARDS: usize = 100;
 /// The space at either side of a column's cards.
 const BESIDE: f32 = 8.;
+
+/// The columns of a board, side by side under what is over them.
+pub(in crate::workspace) fn columns(columns: Vec<AnyElement>, scroll: &ScrollHandle) -> AnyElement {
+    div()
+        .id("board-columns")
+        .track_scroll(scroll)
+        .flex_1()
+        .min_h_0()
+        .mt(px(16.))
+        // It scrolls out to the edges of the sheet.
+        .mx(px(-28.))
+        .px(px(28.))
+        .overflow_x_scroll()
+        // Up and down is for the column under the pointer.
+        .restrict_scroll_to_axis()
+        .flex()
+        .gap(px(12.))
+        .children(columns)
+        .into_any_element()
+}
+
+/// The page that a board is on.
+pub(in crate::workspace) fn page(id: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_1()
+        .min_h_0()
+        .px(px(28.))
+        .py(px(20.))
+        .flex()
+        .flex_col()
+}
+
+/// A column with nothing in it yet. They are all as wide as the first, whose cards' width goes
+/// in `width`.
+pub(in crate::workspace) fn frame(
+    at: usize,
+    width: &Rc<Cell<Pixels>>,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let measured = (at == 0).then(|| {
+        let width = width.clone();
+        let measure = canvas(
+            move |bounds, _, _| width.set(bounds.size.width - px(2. * BESIDE)),
+            |_, (), _, _| (),
+        );
+        measure.absolute().inset_0().size_full()
+    });
+    div()
+        .id(("board-column", at))
+        .relative()
+        .role(Role::Group)
+        .flex_1()
+        .min_w(px(LEAST))
+        .max_w(px(MOST))
+        .h_full()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .rounded(px(10.))
+        .bg(palette.field)
+        .children(measured)
+}
+
+/// The name of a column, and how many are in it.
+pub(in crate::workspace) fn heading(name: String, count: usize, palette: &Palette) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .items_baseline()
+        .gap(px(7.))
+        .px(px(14.))
+        .pt(px(11.))
+        .pb(px(7.))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(palette.fg)
+                .child(name),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(12.))
+                .text_color(palette.muted)
+                .child(lang::grouped(count)),
+        )
+}
+
+/// The cards of a column, or what is said when it has none, and the way to those that are not
+/// drawn yet, if there are any.
+pub(in crate::workspace) fn body(
+    at: usize,
+    cards: Vec<AnyElement>,
+    nothing: &'static str,
+    rest: Option<AnyElement>,
+    palette: &Palette,
+) -> AnyElement {
+    let nothing = cards.is_empty().then(|| {
+        div()
+            .px(px(6.))
+            .py(px(10.))
+            .text_size(px(12.))
+            .text_color(palette.muted)
+            .child(nothing)
+    });
+    div()
+        .id(("board-cards", at))
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .px(px(BESIDE))
+        .pb(px(8.))
+        .flex()
+        .flex_col()
+        .children(cards)
+        .children(nothing)
+        .children(rest)
+        .into_any_element()
+}
+
+/// What lists all of a column of `count`, or only the first of them.
+pub(in crate::workspace) fn rest<A: Action>(
+    at: usize,
+    count: usize,
+    whole: bool,
+    palette: &Palette,
+    toggle: A,
+) -> Option<AnyElement> {
+    let label = match (count > CARDS, whole) {
+        (false, _) => return None,
+        (true, true) => lang::calendar::show_less().to_owned(),
+        (true, false) => lang::calendar::show_more(count - CARDS),
+    };
+    let fg = palette.fg;
+    let rest = div()
+        .id(("board-more", at))
+        .role(Role::Button)
+        .aria_label(SharedString::from(label.clone()))
+        .flex_none()
+        .px(px(6.))
+        .py(px(4.))
+        .text_size(px(13.))
+        .text_color(palette.secondary)
+        .hover(move |style| style.text_color(fg).underline())
+        .child(label)
+        .on_click(move |_, window, cx| window.dispatch_action(toggle.boxed_clone(), cx));
+    Some(rest.into_any_element())
+}
+
 impl Workspace {
     pub(in crate::workspace) fn toggle_whole_column(
         &mut self,
@@ -64,36 +220,11 @@ impl Workspace {
         let body = if groups.is_empty() {
             self.render_no_todos(palette)
         } else {
-            div()
-                .id("board-columns")
-                .flex_1()
-                .min_h_0()
-                .mt(px(16.))
-                // It scrolls out to the edges of the sheet.
-                .mx(px(-28.))
-                .px(px(28.))
-                .overflow_x_scroll()
-                // Up and down is for the column under the pointer.
-                .restrict_scroll_to_axis()
-                .flex()
-                .gap(px(12.))
-                .children(
-                    lanes
-                        .iter()
-                        .enumerate()
-                        .map(|(at, lane)| self.render_lane(at, lane, with_done, palette, cx))
-                        .collect::<Vec<_>>(),
-                )
-                .into_any_element()
+            let lanes = lanes.iter().enumerate();
+            let lanes = lanes.map(|(at, lane)| self.render_lane(at, lane, with_done, palette, cx));
+            columns(lanes.collect(), &self.todos.across)
         };
-        div()
-            .id("todo-board")
-            .flex_1()
-            .min_h_0()
-            .px(px(28.))
-            .py(px(20.))
-            .flex()
-            .flex_col()
+        page("todo-board")
             .child(span_title(lang::common::todo().to_owned(), palette))
             .child(field)
             .child(body)
@@ -129,117 +260,29 @@ impl Workspace {
             })
             .collect();
         // An empty one says so, and Done why.
-        let nothing = cards.is_empty().then(|| {
-            div()
-                .px(px(6.))
-                .py(px(10.))
-                .text_size(px(12.))
-                .text_color(palette.muted)
-                .child(if hides_done && count > 0 {
-                    lang::todos::completed_todos_are_not_shown()
-                } else {
-                    lang::todos::nothing_in_this_column()
-                })
-        });
-        let fg = palette.fg;
-        let rest = (lane.items.len() > CARDS).then(|| {
-            let label = if whole {
-                lang::calendar::show_less().to_owned()
-            } else {
-                lang::calendar::show_more(lane.items.len() - CARDS)
-            };
-            let column = lane.column.clone();
-            div()
-                .id(("board-more", at))
-                .role(Role::Button)
-                .aria_label(SharedString::from(label.clone()))
-                .flex_none()
-                .px(px(6.))
-                .py(px(4.))
-                .text_size(px(13.))
-                .text_color(palette.secondary)
-                .hover(move |style| style.text_color(fg).underline())
-                .child(label)
-                .on_click(move |_, window, cx| {
-                    let column = column.clone();
-                    window.dispatch_action(Box::new(ToggleWholeColumn { column }), cx);
-                })
-        });
+        let nothing = if hides_done && count > 0 {
+            lang::todos::completed_todos_are_not_shown()
+        } else {
+            lang::todos::nothing_in_this_column()
+        };
+        let column = lane.column.clone();
+        let toggle = ToggleWholeColumn { column };
+        let rest = rest(at, lane.items.len(), whole, palette, toggle);
         let said = match count {
             1 => lang::calendar::one_todo(&lane.name),
             count => lang::calendar::todos(count, &lane.name),
         };
         let (tint, ring) = (palette.selection, palette.drop_ring_shadow());
         let to = lane.column.clone();
-        // They are all as wide as the first.
-        let width = self.todos.card_width.clone();
-        let measured = (at == 0).then(|| {
-            let measure = canvas(
-                move |bounds, _, _| width.set(bounds.size.width - px(2. * BESIDE)),
-                |_, (), _, _| (),
-            );
-            measure.absolute().inset_0().size_full()
-        });
-        div()
-            .id(("board-column", at))
-            .relative()
-            .role(Role::Group)
+        frame(at, &self.todos.card_width, palette)
             .aria_label(SharedString::from(said))
             .aria_description(lang::todos::moves_a_todo_here())
-            .flex_1()
-            .min_w(px(LEAST))
-            .max_w(px(MOST))
-            .h_full()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .rounded(px(10.))
-            .bg(palette.field)
             .drag_over::<DraggedTodo>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
             .on_drop(move |dragged: &DraggedTodo, window, cx| {
                 window.dispatch_action(Box::new(dragged.to(to.clone())), cx);
             })
-            .children(measured)
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_baseline()
-                    .gap(px(7.))
-                    .px(px(14.))
-                    .pt(px(11.))
-                    .pb(px(7.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(palette.fg)
-                            .child(lane.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(12.))
-                            .text_color(palette.muted)
-                            .child(lang::grouped(count)),
-                    ),
-            )
-            .child(
-                div()
-                    .id(("board-cards", at))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .px(px(BESIDE))
-                    .pb(px(8.))
-                    .flex()
-                    .flex_col()
-                    .children(cards)
-                    .children(nothing)
-                    .children(rest),
-            )
+            .child(heading(lane.name.clone(), count, palette))
+            .child(body(at, cards, nothing, rest, palette))
             .into_any_element()
     }
 

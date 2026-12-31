@@ -163,7 +163,7 @@ fn a_card_is_dragged_and_its_menu_has_the_columns() {
     assert_eq!(run.at_card(), "Sort the loft");
     let over = Spot::Lane(1);
     assert_eq!(run.aim_at(MouseEventKind::Drag(left), &over), None);
-    assert_eq!(run.app.lanes.over, Some(1));
+    assert_eq!(run.app.lanes.along.over, Some(1));
     // The card goes with the pointer, and its old place is still there.
     let screen = run.screen();
     assert_eq!(screen.matches("Sort the loft").count(), 2, "{screen}");

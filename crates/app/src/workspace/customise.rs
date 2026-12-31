@@ -81,6 +81,7 @@ impl FolderPanel {
         )
         .coloured(self.colour)
         .begun_from(self.template.clone())
+        .with_board_of(Some(&self.had))
     }
 
     fn at(&self) -> Option<usize> {

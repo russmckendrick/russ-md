@@ -112,6 +112,18 @@ impl Step {
             changes: vec![Change::Lines { rel, lines }],
         }
     }
+
+    /// The step that changed some lines of several notes.
+    pub fn of_notes(name: &'static str, notes: Vec<(PathBuf, Lines)>) -> Step {
+        let changes = notes.into_iter();
+        Step {
+            name,
+            retag: None,
+            changes: changes
+                .map(|(rel, lines)| Change::Lines { rel, lines })
+                .collect(),
+        }
+    }
 }
 
 impl Steps {

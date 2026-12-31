@@ -19,7 +19,7 @@ use russmd_core::library::Places;
 use russmd_core::lines::Lines;
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
-use russmd_core::{Result, lang, note, outside};
+use russmd_core::{Result, lang, note, note_board, outside};
 use russmd_core::{clip, daily, todo};
 
 use crate::session::Session;
@@ -273,6 +273,56 @@ pub fn change_todo_in_file(
             brief(&error)
         });
         drop(write);
+        let _ = told.try_send(done);
+    })
+    .detach();
+    outcome
+}
+
+/// How giving each of some notes a status ended.
+pub type Statuses = Vec<(PathBuf, TodoChanged)>;
+
+/// Gives notes that are not open a status, or takes it away, off the main thread and one after
+/// another.
+pub fn set_statuses(
+    root: PathBuf,
+    notes: Vec<PathBuf>,
+    to: Option<String>,
+    cx: &mut App,
+) -> async_channel::Receiver<Statuses> {
+    let (told, outcome) = async_channel::bounded(1);
+    let history = versions::of(&root, cx);
+    let jobs: Vec<_> = notes
+        .into_iter()
+        .map(|rel| {
+            let path = vault::resolve(&root, &rel).map_err(|error| brief(&error));
+            let begun = path.map(|path| {
+                let before = InFlight::settled(&path, cx);
+                let write = InFlight::begin(path.clone(), cx);
+                (path, before, write)
+            });
+            (rel, begun)
+        })
+        .collect();
+    cx.background_spawn(async move {
+        let mut done = Statuses::new();
+        for (rel, begun) in jobs {
+            let set = match begun {
+                Ok((path, before, write)) => {
+                    before.await;
+                    let set = history::writing(&history, By::You, || {
+                        note_board::set_status(&path, to.as_deref())
+                    });
+                    drop(write);
+                    set.map_err(|error| {
+                        eprintln!("russmd: {error}");
+                        brief(&error)
+                    })
+                }
+                Err(problem) => Err(problem),
+            };
+            done.push((rel, set));
+        }
         let _ = told.try_send(done);
     })
     .detach();

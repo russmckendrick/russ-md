@@ -17,8 +17,8 @@ use std::time::Instant;
 
 use gpui_kit::{
     Action, AnyElement, App, AppContext, Context, Div, Entity, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Role, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, Subscription, Window, canvas,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Role, ScrollHandle,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Window, canvas,
     component::checkbox::Checkbox,
     component::input::{Input, InputEvent, InputState},
     div,
@@ -54,8 +54,8 @@ use crate::session::Session;
 use crate::theme::{NoteType, Palette, SANS};
 use crate::tip;
 
-mod board;
-mod card;
+pub(super) mod board;
+pub(super) mod card;
 pub(super) mod month;
 
 const COMPLETE_MS: u64 = 360;
@@ -206,6 +206,8 @@ pub(super) struct Todos {
     whole: HashSet<Column>,
     /// How wide a card on it is, and the note and line of the todo that was dragged last.
     card_width: Rc<Cell<Pixels>>,
+    /// How far along the board is.
+    across: ScrollHandle,
     held: Rc<RefCell<Option<(PathBuf, usize)>>>,
     /// Where the button went down on it.
     pressed: Rc<Cell<Point<Pixels>>>,
@@ -239,6 +241,7 @@ impl Todos {
             scope: TodoScope::All,
             scope_at: Rc::default(),
             card_width: Rc::default(),
+            across: ScrollHandle::new(),
             held: Rc::default(),
             pressed: Rc::default(),
             columns: settings.board_columns(),
@@ -684,7 +687,7 @@ impl Workspace {
 
     /// Changes an item in the open note through its editor, so that `⌘Z` in the note takes it
     /// back too and the save is the note's own.
-    fn change_in_editor(
+    pub(super) fn change_in_editor(
         &mut self,
         name: &'static str,
         before: &str,

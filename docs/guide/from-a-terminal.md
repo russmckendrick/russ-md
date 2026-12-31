@@ -119,6 +119,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `o` | Open the note in the app, or a link in your browser |
 | `c` | On Todo, show the completed ones. In the list of daily notes, show the empty ones, and in All notes the daily notes |
 | `S` | Choose [the order of the list](#the-order-of-a-list) |
+| `B` | Show the notes of a folder or a tag as [a board](#notes-as-a-board), or as a list |
 | `x` | [Select the note](#several-notes-at-once) as well as others. `⇧↑` and `⇧↓`, or `K` and `J`, select more or fewer, and `⌃A` all of them |
 | `⌃S` | While you search, [keep the search](#keeping-a-search) |
 | `s` | Go to the next search you have kept, and after the last to every note |
@@ -169,6 +170,25 @@ The [board of your todos](daily-notes-and-capture.md#the-board) has as many colu
 | `t` | Add a todo to today's note |
 
 **Status** in a todo's menu, `.`, has every column. With the mouse, drag a todo to another column, or click its box to tick it.
+
+### Notes as a board
+
+Press `B` in a folder or a tag to see its notes [as a board](writing-notes.md#notes-as-a-board), with a column for each status. `B` again goes back to the list. Each folder and tag opens as you left it, here or in the app.
+
+| Keys | What it does |
+|------|--------------|
+| `←` `→` `↑` `↓` | Go from column to column and from note to note |
+| `<` and `>` | Put the note in the column before or after. `⇧←` and `⇧→` do the same in terminals that pass them on |
+| `x` or `space` | Select the note as well as others. `⌃A` selects them all and `esc` lets go of them. `<` and `>` move all that are selected |
+| `↩` | Read the note. `esc` comes back |
+| `n` | Make a note in the folder |
+| `+` | Add a column |
+| `⌫` | Move the note to the Trash |
+| `⌃Z` | Take back the last move |
+
+Press `↑` from the first note of a column to go to the column's name. There `<` and `>` move the column, `⌫` removes it if it is empty, and `.` opens its menu.
+
+**Status** in a note's menu, `.`, has every column. With the mouse, drag a note to another column, or a column by its name.
 
 ### Explore
 

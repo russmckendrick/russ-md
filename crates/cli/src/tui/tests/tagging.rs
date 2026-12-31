@@ -136,6 +136,7 @@ fn a_tag_is_renamed_everywhere_once_what_changes_has_been_seen() {
     assert_eq!(run.app.place, Place::Tag("job".to_owned()));
     let retag = Retag::rename("work", "job").unwrap();
     run.notes.order_follows(&retag, &run.index()).unwrap();
+    run.notes.board_follows(&retag, &run.index()).unwrap();
     let now = Settings::load(&run.notes.data_dir).unwrap();
     let ordered: Vec<&String> = now.list_orders.keys().collect();
     assert_eq!(ordered, ["tag/job"]);

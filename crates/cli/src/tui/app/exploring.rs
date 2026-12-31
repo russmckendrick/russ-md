@@ -125,7 +125,9 @@ impl App {
 
     /// Whether the place has the page to itself, with no list beside it.
     pub fn is_whole_page(&self) -> bool {
-        self.place == Place::Explore || self.todo_view().is_some_and(|view| view != TodoView::List)
+        self.place == Place::Explore
+            || self.todo_view().is_some_and(|view| view != TodoView::List)
+            || self.is_on_note_board()
     }
 
     fn explore_has_keys(&self) -> bool {

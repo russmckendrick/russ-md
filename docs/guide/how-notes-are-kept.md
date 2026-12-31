@@ -6,7 +6,7 @@ Your notes are ordinary files in an ordinary folder. This page says what is on d
 
 - A note is a `.md` file. Files ending `.markdown` are listed as notes too. Other files are ignored, and so are files and folders whose names start with a full stop. Symbolic links are not followed.
 - Notes are UTF-8. Whatever line endings a file uses are kept. A byte order mark at the start and a missing line break at the end are kept too.
-- YAML front matter, the block between `---` lines at the top of a note, is never changed by the app.
+- YAML front matter, the block between `---` lines at the top of a note, is changed only by what you do: adding, renaming or removing a [tag](finding-and-linking.md#tags-in-front-matter), moving a note on a [board](writing-notes.md#notes-as-a-board), or putting back an earlier version.
 - Nothing is kept in a database.
 - Tags are the `#tag` words in a note's text, and the names under `tags:` in its front matter. The app reads them and keeps no list of its own on disk. A note has a tag only because its file says so. See [Finding and linking](finding-and-linking.md#tags).
 
@@ -91,7 +91,7 @@ The app's own state is never in your notes folder. No index, cache or hidden fil
 
 | Place | What is in it |
 |-------|---------------|
-| `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `folds.json`, the headings you have folded. `window.json`, the window's size, place and column widths, and whether note info is shown. `pins.json`, which notes are pinned. `folders.json`, the icons, colours and descriptions you have given folders. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect. `Trash/`, what you have deleted, until you empty it. `History/`, [earlier versions](finding-and-linking.md#earlier-versions-of-a-note) of your notes, each a compressed copy you can open from the Finder |
+| `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `folds.json`, the headings you have folded. `window.json`, the window's size, place and column widths, and whether note info is shown. `pins.json`, which notes are pinned. `folders.json`, the icons, colours and descriptions you have given folders, and which folders and tags are shown as boards, with their columns. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect. `Trash/`, what you have deleted, until you empty it. `History/`, [earlier versions](finding-and-linking.md#earlier-versions-of-a-note) of your notes, each a compressed copy you can open from the Finder |
 | `~/Library/Caches/Russ.MD/` | A PDF while it is being made, in `exports/`, and what the PDFs and pictures in your notes say, in `File text/`, so that a [search](finding-and-linking.md#in-pdfs-and-pictures) can look in them. Only your account on the Mac can open that folder |
 
 **Settings → Notes folder** shows both folders, and has a **Show in Finder** button for each.

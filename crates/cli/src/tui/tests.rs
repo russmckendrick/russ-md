@@ -20,6 +20,7 @@ mod importing;
 mod listing;
 mod mentioning;
 mod moving_text;
+mod note_board;
 mod organising;
 mod outside;
 mod over;

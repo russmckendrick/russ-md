@@ -107,7 +107,7 @@ Click **Folders** or **Tags** to open or close the section. Choosing a tag in a 
 
 The middle column shows the selected notes. Each row can include a title, a short excerpt, a folder and a date. A cloud marks a note waiting to download. Your selected note keeps its accent tint while you type.
 
-Click the list title to change the [sort order](writing-notes.md#the-order-of-the-list). The compose button makes a note. Click **Search** below the title or press `⌘K` to [find a note or run a command](finding-and-linking.md).
+Click the list title to change the [sort order](writing-notes.md#the-order-of-the-list). The compose button makes a note. In a folder or a tag, the button beside it shows the notes [as a board](writing-notes.md#notes-as-a-board). Click **Search** below the title or press `⌘K` to [find a note or run a command](finding-and-linking.md).
 
 Pinned notes stay at the top. When sorting by date, look for groups such as **Today**, **Yesterday** and **Previous 7 days**. Daily notes are grouped by month in their own list.
 

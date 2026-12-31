@@ -389,6 +389,15 @@ actions!(
         /// be closed first: `esc`. It is not `ShowDays`, which is in a menu: a menu that
         /// showed `esc` would take the key from everything else in the app.
         BackToDays,
+        /// Show the notes of the folder or the tag that is selected as a board, or as their
+        /// list alone.
+        ToggleBoard,
+        /// Leave a note for the board that it is on: `esc`, as `BackToDays` is.
+        BackToBoard,
+        /// Type the name of a new column of that board.
+        NewColumn,
+        /// Put that field away.
+        CancelColumn,
         /// Go to the month or the week before in that calendar, the one after, or the one
         /// that has today in it.
         PreviousDays,
@@ -1241,6 +1250,36 @@ pub struct SetTodoColumn {
     pub line: usize,
     pub text: SharedString,
     pub to: russmd_core::board::Column,
+}
+
+/// Give notes a status, which is the column of the board that they are in, or take it away.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetNotesStatus {
+    pub notes: Vec<PathBuf>,
+    pub to: Option<String>,
+}
+
+/// Put a column of the board of notes in another place among the ones that are a status.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct PutColumn {
+    pub name: String,
+    pub to: usize,
+}
+
+/// Take a column with no notes in it off that board.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RemoveColumn {
+    pub name: String,
+}
+
+/// List all the notes in a column of that board, or only the first of them.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ToggleWholeLane {
+    pub status: Option<String>,
 }
 
 /// List all the todos in a column of the board, or only the first of them.
@@ -2494,6 +2533,7 @@ pub fn register(cx: &mut App) {
         // From a daily note. What is in the window has its own uses for the key, and they
         // come first: the editor, the list with several notes selected, a panel.
         KeyBinding::new("escape", BackToDays, Some(workspace::DAY_CONTEXT)),
+        KeyBinding::new("escape", BackToBoard, Some(workspace::OVER_BOARD_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-o", OpenMarkdownFile, None),
         KeyBinding::new("cmd-h", HideApp, None),
@@ -2836,6 +2876,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
             lang::common::customise_folder(),
             Box::new(CustomiseShownFolder),
         ),
+        (lang::board::show_notes_as_a_board(), Box::new(ToggleBoard)),
+        (lang::board::show_notes_as_a_list(), Box::new(ToggleBoard)),
+        (lang::board::new_column(), Box::new(NewColumn)),
         (lang::common::rename_tag(), Box::new(RenameShownTag)),
         (lang::common::remove_tag(), Box::new(RemoveShownTag)),
         (lang::commands::go_to_today(), Box::new(ShowToday)),

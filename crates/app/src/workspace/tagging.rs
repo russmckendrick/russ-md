@@ -16,6 +16,7 @@ use gpui_kit::{
     prelude::FluentBuilder,
     px,
 };
+use russmd_core::folders::Folders;
 use russmd_core::link::Place;
 use russmd_core::retagging::{self, Ready, Row, Sheet};
 use russmd_core::theme::Status;
@@ -32,6 +33,7 @@ use crate::assets::Icon;
 use crate::motion;
 use crate::session::Session;
 use crate::settings_window::button_labelled;
+use crate::shared;
 use crate::theme::{NoteType, Palette, SANS};
 
 mod adding;
@@ -289,8 +291,8 @@ impl Workspace {
         }
     }
 
-    /// A tag that was on show, open in the sidebar or had an order chosen for its notes
-    /// goes on so under the name it has been given, once no note has the old one.
+    /// A tag that was on show, open in the sidebar, shown as a board or had an order chosen
+    /// for its notes goes on so under the name it has been given, once no note has the old one.
     pub(super) fn follow_renamed_tag(&mut self, cx: &mut Context<Self>) {
         let Some(retag) = self.filing.retagged() else {
             return;
@@ -304,6 +306,8 @@ impl Workspace {
             .collect();
         let mut settings = Session::global(cx).settings.clone();
         let sorted = settings.tags_renamed(now);
+        let root = self.root.clone();
+        shared::change::<Folders>(cx, |folders| folders.tags_renamed(&root, now));
         if let Some(key) = shown {
             for above in tags::with_parents(&key).filter(|above| *above != key) {
                 self.expanded_tags.insert(above.to_owned());

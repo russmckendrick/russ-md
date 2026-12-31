@@ -37,11 +37,11 @@ use crate::actions::{
     ResetTextSize, SaveOpenNoteAsTemplate, SearchNotes, SetHighlight, SetListReversed, SetNoteSort,
     ShareOpenNote, ShowAbout, ShowAllApps, ShowAllNotes, ShowDays, ShowExplore, ShowHistory,
     ShowInbox, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, ShowTrash, TidyTable, ToggleBlock,
-    ToggleBold, ToggleCapture, ToggleCode, ToggleDimming, ToggleEditRead, ToggleFocusMode,
-    ToggleFullWidth, ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo,
-    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
-    ToggleTodoCapture, ToggleTypewriter, TrashOpenNote, UnfoldAllHeadings, UnfoldHeading,
-    ZoomWindow,
+    ToggleBoard, ToggleBold, ToggleCapture, ToggleCode, ToggleDimming, ToggleEditRead,
+    ToggleFocusMode, ToggleFullWidth, ToggleHighlight, ToggleItalic, ToggleLinkCapture,
+    ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
+    ToggleTaskAtCaret, ToggleTodoCapture, ToggleTypewriter, TrashOpenNote, UnfoldAllHeadings,
+    UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::actions::{PasteWithFormatting, SetNoteMode};
@@ -94,6 +94,8 @@ pub struct Told {
     pub redo: Option<&'static str>,
     /// The order of the list on show. The Todo view and the Trash have none to choose.
     pub order: Option<Order>,
+    /// Whether the list on show is also a board, if it can be.
+    pub board: Option<bool>,
 }
 
 impl Global for Told {}
@@ -522,6 +524,14 @@ fn menus(shown: Shown) -> Vec<Menu> {
                     ToggleFocusMode,
                 ),
                 MenuItem::submenu(sort_menu(shown.told.order)),
+                MenuItem::action(
+                    if shown.told.board == Some(true) {
+                        lang::board::show_notes_as_a_list()
+                    } else {
+                        lang::board::show_notes_as_a_board()
+                    },
+                    ToggleBoard,
+                ),
                 MenuItem::separator(),
                 MenuItem::action(
                     show_or_hide(shown.info, lang::menus::note_info()),
@@ -940,6 +950,7 @@ mod tests {
                 "Hide Note List",
                 "Enter Focus Mode",
                 "Sort Notes By ▸",
+                "Show Notes as a Board",
                 "-",
                 "Show Note Info",
                 "Show Earlier Versions",
@@ -975,6 +986,7 @@ mod tests {
                 "Show Note List",
                 "Exit Focus Mode",
                 "Sort Notes By ▸",
+                "Show Notes as a Board",
                 "-",
                 "Hide Note Info",
                 "Show Earlier Versions",
@@ -995,6 +1007,7 @@ mod tests {
                 undo: Some("Move"),
                 redo: None,
                 order: None,
+                board: None,
             },
             ..Shown::default()
         };

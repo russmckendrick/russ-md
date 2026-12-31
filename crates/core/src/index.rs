@@ -52,6 +52,8 @@ struct Entry {
     folded_title: String,
     /// The other names its front matter gives it, as written.
     aliases: Vec<String>,
+    /// What its front matter says its status is, for the board of notes.
+    status: Option<String>,
     /// Its title and those, in lower case: a search for what it is called finds it first.
     folded_names: String,
     has_links: bool,
@@ -630,6 +632,19 @@ impl Index {
             .map_or(&[], |entry| entry.whole_note_keys.as_slice())
     }
 
+    /// What one note says its status is.
+    pub fn status(&self, rel: &Path) -> Option<&str> {
+        self.entry(rel)?.status.as_deref()
+    }
+
+    /// What each note says its status is ([`crate::note_board`]), for those that say it.
+    pub fn statuses(&self) -> HashMap<&Path, &str> {
+        let notes = self.entries.iter().filter(|entry| !entry.link);
+        notes
+            .filter_map(|entry| Some((entry.rel.as_path(), entry.status.as_deref()?)))
+            .collect()
+    }
+
     // ----- Todos ---------------------------------------------------------------------------
 
     /// Every note's checkbox items, a group to a note, in the order the Todo view shows
@@ -801,6 +816,7 @@ impl Index {
 impl Entry {
     fn new(rel: &Path, title: &str, modified: SystemTime, text: String) -> Self {
         let aliases = front_matter::aliases(&text);
+        let status = front_matter::status(&text);
         let names = std::iter::once(title).chain(aliases.iter().map(String::as_str));
         let folded_names = names.map(fold).collect::<Vec<_>>().join("\n");
         let tags = tags::of_note(&text);
@@ -818,6 +834,7 @@ impl Entry {
             folded: fold(&text),
             folded_title: fold(title),
             aliases,
+            status,
             folded_names,
             has_links: text.contains("[[") || text.contains("]("),
             tags,

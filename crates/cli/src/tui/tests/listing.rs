@@ -108,6 +108,8 @@ fn a_list_is_put_in_order_from_the_menu_under_its_name() {
         "-",
         "✓ Newest First",
         "  Oldest First",
+        "-",
+        "  Show Notes as a Board",
     ];
     assert_eq!(run.offered(), all);
     run.pick_named("  Name");
@@ -115,7 +117,7 @@ fn a_list_is_put_in_order_from_the_menu_under_its_name() {
     assert_eq!(run.listed(), ["Alpha", "Week 9", "Week 10"]);
     assert!(run.groups().is_empty());
     run.click_with("Work ▾", KeyModifiers::NONE);
-    assert_eq!(run.offered()[4..], ["✓ A to Z", "  Z to A"]);
+    assert_eq!(run.offered()[4..6], ["✓ A to Z", "  Z to A"]);
     run.pick_named("  Z to A");
     assert_eq!(run.listed(), ["Week 10", "Week 9", "Alpha"]);
     // It is the app's too, and of this list alone.
@@ -165,7 +167,7 @@ fn the_days_are_in_order_of_the_days_from_either_row() {
         assert_eq!(run.groups(), ["December 2026", "Other notes"]);
         run.screen();
         run.keys("S");
-        assert_eq!(run.offered().len(), 2);
+        assert_eq!(run.offered()[..2], ["✓ Newest First", "  Oldest First"]);
         run.press(KeyCode::Esc);
     }
     run.keys("S");

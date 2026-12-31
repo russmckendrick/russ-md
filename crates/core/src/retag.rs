@@ -393,7 +393,7 @@ fn shape(text: &str) -> Vec<String> {
 
 /// Whether YAML would take a name, written without quotes, for something that is not
 /// text: true, nothing, or a number. Names have letters, so only some can be.
-fn misread(name: &str) -> bool {
+pub(crate) fn misread(name: &str) -> bool {
     let name = name.to_lowercase();
     if matches!(
         name.as_str(),

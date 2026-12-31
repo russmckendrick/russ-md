@@ -34,7 +34,9 @@ use russmd_core::pasted::{self, Keep, Pasted, Picture};
 use russmd_core::settings::{self, Settings};
 use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
-use russmd_core::{APP_NAME, Error, daily, images, lang, link, shared, template, vault};
+use russmd_core::{
+    APP_NAME, Error, daily, images, lang, link, note_board, shared, template, vault,
+};
 
 pub use self::adding::{file_typed, files_typed};
 pub use self::filing::{Binned, Filed, Job};
@@ -287,6 +289,36 @@ impl Notes {
         self.change_todo(lang::todos::change_status(), rel, |path| {
             todo::set_column(path, &item.text, item.line, to, self.clock.today())
         })
+    }
+
+    /// Gives notes a status, as a column of their board does, or takes it away. What was
+    /// changed is one step to take back, and what could not be is said.
+    pub fn set_statuses(&self, notes: &[PathBuf], to: Option<&str>) -> (Option<Step>, Vec<String>) {
+        let (mut changed, mut problems) = (Vec::new(), Vec::new());
+        for rel in notes {
+            let set = vault::resolve(&self.root, rel).and_then(|path| {
+                history::writing(&self.history(), By::You, || {
+                    note_board::set_status(&path, to)
+                })
+            });
+            match set {
+                Ok(lines) => changed.extend(lines.map(|lines| (rel.clone(), lines))),
+                // Its whole path would hide why.
+                Err(Error::Io { action, source, .. }) => {
+                    let path = rel.clone();
+                    let problem = Error::Io {
+                        action,
+                        path,
+                        source,
+                    };
+                    problems.push(problem.to_string());
+                }
+                Err(problem) => problems.push(problem.to_string()),
+            }
+        }
+        let name = lang::todos::change_status();
+        let step = (!changed.is_empty()).then(|| Step::of_notes(name, changed));
+        (step, problems)
     }
 
     fn change_todo(

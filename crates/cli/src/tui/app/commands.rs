@@ -69,6 +69,14 @@ pub enum Command {
     /// Choose the column of the board that a todo is in, or put it in this one.
     Status,
     PutIn(Status),
+    /// Give a note the status of a column of its board, or take it away.
+    SetStatus(Option<String>),
+    /// Show the notes of the place as a board, or as its list alone.
+    NotesAsBoard,
+    /// Make a column of it, put one in another's place, or take an empty one away.
+    NewColumn,
+    MoveLane(usize, usize),
+    RemoveLane(usize),
     /// Choose which todos the Todo page shows, or show those in here.
     FilterTodos,
     ShowTodosIn(TodoScope),
@@ -233,6 +241,21 @@ impl Command {
         )
     }
 
+    /// Whether it is done where the note is read.
+    fn is_done_on_the_page(&self) -> bool {
+        use Command as Do;
+        matches!(
+            self,
+            Do::Edit
+                | Do::EditElsewhere
+                | Do::Export(_)
+                | Do::LinksHere
+                | Do::NoteInfo
+                | Do::ShowHistory
+                | Do::Find
+        )
+    }
+
     /// What a letter or a mark asks for, wherever the keyboard is.
     pub(super) fn of_key(key: char) -> Option<Command> {
         Some(match key {
@@ -263,6 +286,7 @@ impl Command {
             '#' => Command::Tags,
             'L' => Command::LinksHere,
             '=' => Command::Highlight,
+            'B' => Command::NotesAsBoard,
             'i' => Command::NoteInfo,
             'p' => Command::Pictures,
             'm' => Command::Mouse,
@@ -370,7 +394,9 @@ impl App {
             return self.all_selected().into_iter().next();
         }
         let shown = self.shown.as_ref().map(|shown| shown.rel.clone());
-        shown.or_else(|| self.explored())
+        shown
+            .or_else(|| self.explored())
+            .or_else(|| self.note_at_keys())
     }
 
     /// Does what a key asks for.
@@ -409,6 +435,10 @@ impl App {
         if self.file.is_some() && !command.is_for_a_file() {
             self.say(lang::terminal::that_is_for_your_notes().to_owned(), false);
             return None;
+        }
+        // The note of a card is on the page for what is done there.
+        if command.is_done_on_the_page() && self.is_on_note_board() {
+            self.open_note_card();
         }
         match command {
             Command::OpenPath => self.ask_for_file(),
@@ -536,7 +566,13 @@ impl App {
             Command::RenameSearch(words) => self.begin_keeping(words),
             Command::RemoveSearch(words) => return self.set(Setting::DropSearch(words)),
             Command::Tick => return self.tick_chosen(),
+            Command::Status if self.shows_notes_as_board() => self.offer_statuses(on),
             Command::Status => self.offer_columns(),
+            Command::SetStatus(to) => return self.set_statuses(on, to),
+            Command::NotesAsBoard => return self.toggle_note_board(),
+            Command::NewColumn => self.begin_column(),
+            Command::MoveLane(from, to) => return self.move_note_lane(from, to),
+            Command::RemoveLane(at) => return self.remove_note_lane(at),
             Command::PutIn(to) => return self.put_in_column(to),
             Command::FilterTodos => self.offer_todo_scopes(),
             Command::ShowTodosIn(scope) => return self.show_todos_in(scope),
@@ -753,6 +789,7 @@ impl App {
         // `D` goes from each way of showing the todos to the next.
         let view = self.todo_view();
         let key_to = |from| if view == Some(from) { "D" } else { "" };
+        let is_board = self.shows_notes_as_board();
         let customise = if matches!(self.place, Place::Collection(_)) {
             lang::links::customise_collection()
         } else {
@@ -1114,6 +1151,17 @@ impl App {
                 "",
                 Do::ShowTodosIn(TodoScope::All),
             ),
+            (
+                self.board_place().is_some() && self.query.is_empty(),
+                if is_board {
+                    lang::board::show_notes_as_a_list()
+                } else {
+                    lang::board::show_notes_as_a_board()
+                },
+                "B",
+                Do::NotesAsBoard,
+            ),
+            (is_board, lang::board::new_column(), "+", Do::NewColumn),
             (true, lang::common::show_links(), "4", Do::Go(Place::Links)),
             (true, lang::common::add_a_link(), "u", Do::AddLink),
             (
@@ -1643,6 +1691,10 @@ impl App {
                 Some((thing, spot)) => (Some(thing), spot),
                 None => (None, Spot::Search),
             },
+            Column::Note if self.is_on_note_board() => {
+                let (thing, spot) = self.note_board_menu();
+                (Some(thing), spot)
+            }
             Column::Note if self.is_exploring() => {
                 (self.explored().map(Thing::File), self.explored_spot())
             }
@@ -1688,6 +1740,7 @@ impl App {
             Thing::Table => (String::new(), App::table_menu(), None),
             Thing::Diagram => (String::new(), self.board_menu(), None),
             Thing::List => (String::new(), self.sort_menu(), None),
+            Thing::Lane(at) => (String::new(), self.note_lane_menu(at), None),
             Thing::File(rel) if self.is_selected(&rel) && self.has_selected() => {
                 let notes = self.all_selected();
                 let title = lang::common::notes(notes.len());
@@ -1762,8 +1815,9 @@ impl App {
         if !is_template {
             menu.push(item(lang::moving_text::merge_into(), "", Do::MergeInto));
         }
+        menu.extend([item(lang::common::tags(), "#", Do::Tags)]);
+        menu.extend(self.status_in_menu());
         menu.extend([
-            item(lang::common::tags(), "#", Do::Tags),
             Offer::rule(),
             item(lang::folders::explore_links(), "", Do::ExploreNote),
             item(lang::mentions::link_mentions(), "", Do::LinkMentions),
@@ -1860,15 +1914,24 @@ impl App {
         } else {
             lang::folders::pin_notes()
         };
-        vec![
+        let mut menu = vec![
             item(pin, "", Do::Pin(!pinned)),
             Offer::rule(),
             item(lang::common::duplicate(), "", Do::Duplicate),
             item(lang::common::move_to(), "▸", Do::MoveTo),
             item(lang::common::tags(), "#", Do::Tags),
-            Offer::rule(),
-            item(lang::common::move_to_trash(), "⌫", Do::MoveToTrash),
-        ]
+        ];
+        menu.extend(self.status_in_menu());
+        menu.push(Offer::rule());
+        menu.push(item(lang::common::move_to_trash(), "⌫", Do::MoveToTrash));
+        menu
+    }
+
+    /// The way to another column of the board, while the notes are one.
+    fn status_in_menu(&self) -> Option<Offer> {
+        let name = lang::todos::status().to_owned();
+        self.shows_notes_as_board()
+            .then(|| Offer::new(name, "▸", Choice::Do(Command::Status)))
     }
 
     /// The notes that the commands are about.
@@ -1877,6 +1940,7 @@ impl App {
             return self.all_selected();
         }
         let shown = self.shown.as_ref().map(|shown| shown.rel.clone());
+        let shown = shown.or_else(|| self.note_at_keys());
         shown.filter(|rel| self.has(rel)).into_iter().collect()
     }
 
@@ -1961,6 +2025,8 @@ pub(super) enum Thing {
     Todo,
     /// The list itself, whose menu is its order.
     List,
+    /// A column of the board of notes, by its number.
+    Lane(usize),
     /// What is at the caret of the note that is written in, and the table that it is in.
     Text,
     Table,

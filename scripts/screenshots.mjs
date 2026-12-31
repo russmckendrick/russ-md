@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { collections, folders, folds, writeDays, writeHistory, writeLinks, writeNotes, writePlans } from './screenshot-notes.mjs';
+import { boards, collections, folders, folds, writeArticles, writeDays, writeHistory, writeLinks, writeNotes, writePlans } from './screenshot-notes.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('cargo', ['build', '--locked', '-p', 'russmd-app', '--features', 'driver'], {stdio:'inherit'});
@@ -41,6 +41,8 @@ writePlans(plans);
 // Typed in, so it has notes of its own for each of its runs.
 const typed = run + '/typed';
 for (const mode of ['light', 'dark']) writePlans(typed + mode);
+const articles = run + '/articles';
+writeArticles(articles);
 const diary = run + '/diary';
 writeDays(diary);
 
@@ -94,6 +96,9 @@ const sets = [
   { notes: plans, last: 'Daily/' + day + '.md', settings: {todos_as_board: true, show_done_todos: true, board_columns: ['Doing', 'Waiting']}, shots: {
     board: ['wait 1200', ...open('Show Todo'), 'wait 600', ...open('Show or Hide Note List'), 'wait 600'],
   } },
+  { notes: articles, last: 'Daily/' + day + '.md', shots: {
+    statuses: ['wait 1200', ...open('Show or Hide Note List'), 'click 75 487', 'wait 900'],
+  } },
   { notes: diary, last: 'Daily/' + day + '.md', settings: {days_by_week: false}, shots: {
     days: ['wait 1200', ...open('Show Daily Notes as a Calendar'), 'wait 600'],
     'days-week': [...open('Show Daily Notes by Week'), 'wait 600'],
@@ -120,7 +125,7 @@ async function capture(mode, set) {
   if (set === 0) writeFileSync(data + '/settings.json', JSON.stringify({editor_style: 'inline'}));
   if (settings) writeFileSync(data + '/settings.json', JSON.stringify(settings));
   if (set > 0) {
-    writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders: {...folders, ...(notes === kept && collections)}}}}));
+    writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders: {...folders, ...(notes === kept && collections), ...(notes === articles && boards)}}}}));
     writeHistory(data, resolve(notes));
     if (notes === plans || notes.startsWith(typed)) writeFileSync(data + '/folds.json', JSON.stringify({folders: {[resolve(notes)]: folds}}));
   }

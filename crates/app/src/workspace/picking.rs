@@ -65,7 +65,8 @@ impl Workspace {
         self.picked = Picked::default();
     }
 
-    /// Selects `notes`. One is opened, and with several the sheet says how many.
+    /// Selects `notes`. One is opened, and with several the sheet says how many. On a board
+    /// one is only selected, so that others can be selected with it and dragged.
     fn pick(
         &mut self,
         notes: HashSet<PathBuf>,
@@ -74,7 +75,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if notes.len() < 2 {
+        let on_board = matches!(self.sheet, SheetState::Board);
+        if notes.len() < 2 && !(on_board && !notes.is_empty()) {
             self.forget_picked();
             match notes.into_iter().next() {
                 Some(note) => self.show_note(note, window, cx),
@@ -94,7 +96,11 @@ impl Workspace {
         } else {
             self.relist_empty_days(cx);
         }
-        self.sheet = SheetState::Several;
+        // The board shows which they are, and they can be dragged on it.
+        self.sheet = match self.is_board() {
+            Some(true) => SheetState::Board,
+            _ => SheetState::Several,
+        };
         if let Some(at) = self.picked.lead.clone().and_then(|lead| self.row_of(&lead)) {
             self.reveal_row(at);
         }
@@ -232,6 +238,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match self.picked.lead.clone() {
+            // The board is what there is without a note.
+            Some(_) if matches!(self.sheet, SheetState::Board) => {
+                self.forget_picked();
+                cx.notify();
+            }
             Some(lead) => self.pick(HashSet::from([lead]), None, None, window, cx),
             None if self.search.is_none() && self.has_note_selected() => {
                 self.deselect_note(&DeselectNote, window, cx);

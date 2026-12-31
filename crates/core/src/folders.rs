@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::note_board::{Board, Place};
 use crate::theme::Accent;
 use crate::{Error, Result, lang};
 
@@ -49,6 +50,10 @@ pub struct Details {
     /// folder ([`crate::template`]). It is for this folder and not for those in it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template: Option<PathBuf>,
+    /// How its notes are shown as a board ([`crate::note_board`]). It is not in the panel that
+    /// the rest is given in.
+    #[serde(skip_serializing_if = "Board::is_plain")]
+    pub board: Board,
 }
 
 fn known_colour<'de, D: Deserializer<'de>>(
@@ -69,7 +74,14 @@ impl Details {
             colour: None,
             description: (!cut.is_empty()).then(|| cut.to_owned()),
             template: None,
+            board: Board::default(),
         }
+    }
+
+    /// The same, with the board that `had` has.
+    pub fn with_board_of(self, had: Option<&Details>) -> Details {
+        let board = had.map(|had| had.board.clone()).unwrap_or_default();
+        Details { board, ..self }
     }
 
     /// The same, with new notes begun from `template`.
@@ -99,6 +111,9 @@ struct Kept {
     /// folder itself is the empty path.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     trashed: BTreeMap<String, ByPath>,
+    /// The boards of the notes with a tag, by its key.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    tags: BTreeMap<String, Board>,
 }
 
 /// What is said about the folders of every notes folder the app has been pointed at.
@@ -180,6 +195,57 @@ impl Folders {
                 kept.folders.remove(folder);
             } else {
                 kept.folders.insert(folder.to_owned(), details);
+            }
+        })
+    }
+
+    /// How the notes of a place are shown as a board. `None` when nothing is kept of it.
+    pub fn board(&self, root: &Path, place: &Place) -> Option<&Board> {
+        match place {
+            Place::Folder(folder) => self.get(root, folder).map(|details| &details.board),
+            Place::Tag(key) => self.roots.get(root)?.tags.get(key),
+        }
+    }
+
+    /// Changes what is kept of the board of a place.
+    pub fn change_board(
+        &mut self,
+        root: &Path,
+        place: &Place,
+        change: impl FnOnce(&mut Board),
+    ) -> bool {
+        self.change(root, |kept| match place {
+            Place::Folder(folder) => {
+                let details = kept.folders.entry(folder.clone()).or_default();
+                change(&mut details.board);
+                if details.is_plain() {
+                    kept.folders.remove(folder);
+                }
+            }
+            Place::Tag(key) => {
+                let board = kept.tags.entry(key.clone()).or_default();
+                change(board);
+                if board.is_plain() {
+                    kept.tags.remove(key);
+                }
+            }
+        })
+    }
+
+    /// Keeps the board of a tag when the tag is given another name. `now` gives the one that
+    /// a tag has become, by key, and nothing for one that is still what it was. One that there
+    /// was before keeps its own board.
+    pub fn tags_renamed(&mut self, root: &Path, now: impl Fn(&str) -> Option<String>) -> bool {
+        self.change(root, |kept| {
+            let moved: Vec<(String, String)> = kept
+                .tags
+                .keys()
+                .filter_map(|key| Some((key.clone(), now(key)?)))
+                .collect();
+            for (from, to) in moved {
+                if let Some(board) = kept.tags.remove(&from) {
+                    kept.tags.entry(to).or_insert(board);
+                }
             }
         })
     }
@@ -402,5 +468,56 @@ mod tests {
             Details::new(Some("star"), "")
         );
         Ok(())
+    }
+
+    fn columns(folders: &Folders, place: &Place) -> Vec<String> {
+        let board = folders.board(root(), place).cloned();
+        board.unwrap_or_default().columns
+    }
+
+    #[test]
+    fn the_board_of_a_folder_goes_where_the_folder_does() {
+        let mut folders = sample();
+        let plain = folders.clone();
+        let place = |folder: &str| Place::Folder(folder.into());
+        assert!(folders.change_board(root(), &place("Work/Plans"), |board| {
+            board.shown = true;
+            board.columns = vec!["draft".to_owned()];
+        }));
+        folders.moved(root(), "Work".as_ref(), "Jobs".as_ref());
+        assert_eq!(columns(&folders, &place("Jobs/Plans")), ["draft"]);
+        assert_eq!(icon(&folders, "Jobs").as_deref(), Some("briefcase"));
+        // The panel that gives the rest does not take it away.
+        let had = folders.get(root(), "Jobs/Plans".as_ref()).cloned();
+        let given = Details::new(None, "Plans").with_board_of(had.as_ref());
+        folders.set(root(), "Jobs/Plans".as_ref(), given);
+        assert_eq!(columns(&folders, &place("Jobs/Plans")), ["draft"]);
+        // One with nothing kept of it is as if it had never been.
+        folders.set(root(), "Jobs/Plans".as_ref(), Details::default());
+        folders.moved(root(), "Jobs".as_ref(), "Work".as_ref());
+        assert_eq!(folders, plain);
+    }
+
+    #[test]
+    fn the_board_of_a_tag_goes_with_its_name() {
+        let mut folders = Folders::default();
+        let place = |key: &str| Place::Tag(key.to_owned());
+        for (key, column) in [("work", "a"), ("work/plans", "b"), ("workshop", "c")] {
+            folders.change_board(root(), &place(key), |board| {
+                board.columns = vec![column.to_owned()];
+            });
+        }
+        let now = |key: &str| {
+            let under = crate::tags::is_under(key, "work");
+            under.then(|| format!("jobs{}", &key["work".len()..]))
+        };
+        assert!(folders.tags_renamed(root(), now));
+        assert!(!folders.tags_renamed(root(), now));
+        assert_eq!(columns(&folders, &place("jobs")), ["a"]);
+        assert_eq!(columns(&folders, &place("jobs/plans")), ["b"]);
+        assert_eq!(columns(&folders, &place("workshop")), ["c"]);
+        assert!(folders.board(root(), &place("work")).is_none());
+        let text = serde_json::to_string(&folders).unwrap_or_default();
+        assert_eq!(serde_json::from_str::<Folders>(&text).ok(), Some(folders));
     }
 }

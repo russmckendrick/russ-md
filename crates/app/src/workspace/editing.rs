@@ -1352,6 +1352,7 @@ impl Workspace {
             super::SheetState::Trashed
                 | super::SheetState::Todo
                 | super::SheetState::Days
+                | super::SheetState::Board
                 | super::SheetState::Explore
                 | super::SheetState::Links
         ) {

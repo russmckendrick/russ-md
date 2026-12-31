@@ -10,6 +10,7 @@ mod importing;
 mod info;
 mod lanes;
 mod mentioning;
+mod note_board;
 mod over;
 mod past;
 mod picker;
@@ -79,10 +80,10 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
         lang::terminal::a_list(),
         &[
             ("S", lang::terminal::sort_it()),
-            ("x", lang::terminal::select_it_as_well_as_others()),
+            ("x, ⌃A", lang::terminal::select_it_as_well_as_others()),
             ("⇧ ↑ ↓, J K", lang::terminal::select_more_or_fewer()),
-            ("⌃A", lang::terminal::select_them_all()),
             ("c", lang::terminal::show_what_it_leaves_out()),
+            ("B, +", lang::terminal::show_it_as_a_board_and_add_a()),
         ],
     ),
     (
@@ -999,6 +1000,19 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
+        _ if app.note_board_has_keys() => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("< >", lang::terminal::move_it()),
+                    ("x", lang::terminal::select()),
+                    ("n", lang::terminal::new()),
+                    ("+", lang::terminal::column()),
+                    ("B", lang::terminal::as_a_list()),
+                    (".", lang::terminal::menu()),
+                ]
+            }
+        }
         _ if app.calendar_has_keys().is_some() => {
             let kind = app.calendar_has_keys();
             kind.map_or(&[], |kind| keys_of_calendar(app, kind))
@@ -1894,6 +1908,9 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
     if app.found.is_none() {
         say(frame, page, lang::terminal::reading_your_notes(), look);
         return;
+    }
+    if app.is_on_note_board() {
+        return note_board::board(app, frame, column, look);
     }
     if app.has_selected() {
         return several(app, frame, page, look);

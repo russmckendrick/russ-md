@@ -194,7 +194,8 @@ pub(super) fn calendar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look:
     if let Some((_, card, mut grip)) = held {
         // It hangs under the pointer, so that the day it is over has its number.
         (grip.at.y, grip.into.1) = (grip.at.y + 1, 0);
-        lanes::held(frame, (area, HELD), (&card, grip), app.today, look);
+        let lines = lanes::written(&card, HELD.saturating_sub(1), app.today, look);
+        lanes::held(frame, (area, HELD), lines, grip, look);
     }
 }
 

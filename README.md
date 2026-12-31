@@ -47,6 +47,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
 - Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. Week gives each day room for its todos. Month shows a calendar with the full agenda below. A board has them in columns of your own, and dragging one writes `status:doing` in its line.
+- A folder or a tag can be shown as a board too, with a column for each `status` in its notes' front matter.
 
 <p align="center">
   <picture>
@@ -169,8 +170,8 @@ In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves 
 - A note is a `.md` file. Its title is its first heading, and the file is named after it.
 - Daily notes go in `Daily/`, captures in `Inbox/` and images in `assets/`. The daily folder's name can be changed.
 - The app keeps nothing of its own in your notes folder: no index, no database, no settings. Its settings are in `~/Library/Application Support/Russ.MD/` and its caches in `~/Library/Caches/Russ.MD/`.
-- Every save writes the new version to a hidden temporary file beside the note and then renames it over the original, so a crash cannot leave half a note. A temporary file left behind by a crash is moved to the Trash the next time the app starts. YAML front matter is never changed, and a file's line endings are kept.
-- Tags are read from a note's text and its front matter each time the folder is read, and kept only in memory. A tag is added by typing it in the note. The front matter is changed only when you rename or remove a tag, and then only the tag.
+- Every save writes the new version to a hidden temporary file beside the note and then renames it over the original, so a crash cannot leave half a note. A temporary file left behind by a crash is moved to the Trash the next time the app starts. A file's line endings are kept.
+- Tags are read from a note's text and its front matter each time the folder is read, and kept only in memory. A tag is added by typing it in the note. The front matter is changed only by what you do: adding, renaming or removing a tag, or moving a note on a board, and then only the tag or the status.
 - Changes made by other programs show straight away. If a note changes on disk while it has unsaved edits in the app, both versions are kept.
 - A note that iCloud Drive or another sync service has not downloaded yet is marked with a cloud and fetched when you open it.
 

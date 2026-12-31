@@ -298,6 +298,8 @@ people:
 
 This note shows `#garden` as a chip, and under it "author", "due" and "people" with what each one says. Names and values are shown as you wrote them, without quotes, and a list has commas between its items. Something more involved, such as a field with other fields inside it, is shown as it is written.
 
+A note's `status` is also its column when its folder is shown [as a board](writing-notes.md#notes-as-a-board).
+
 The fields are there to read. To change one, click it in the inline style, which shows the front matter as text, or use the source style. Exports leave the front matter out.
 
 ### Where tags appear

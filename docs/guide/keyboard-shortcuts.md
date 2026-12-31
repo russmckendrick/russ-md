@@ -84,9 +84,9 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | Letters | Go to the row whose name begins with what you type |
 | `⇧↓` and `⇧↑` | In the note list, select the next or previous note as well |
 | `⌘A` | In the note list, select every note |
-| `esc` | Go back to one selected note, and press again to select none |
+| `esc` | Go back to one selected note, and press again to select none. From a note on a [board](writing-notes.md#notes-as-a-board), go back to the board |
 | `⌘⌫` | Move the open or selected notes to the Trash |
-| `⌘Z` | Undo the last move, rename, duplicate or move to the Trash, or the last change on the Todo page |
+| `⌘Z` | Undo the last move, rename, duplicate or move to the Trash, or the last change on the Todo page or a board of notes |
 | `⇧⌘Z` | Redo it |
 
 ### Looking
@@ -132,7 +132,7 @@ These work in the inline style, with a diagram selected.
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Remove Link**, **Heading 1** to **Heading 3**, **Bulleted List**, **Numbered List**, **Quotation**, **Insert Table…**, **Convert to Table** and the **Highlight Colour**, **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image or File…**, **Add Image from Address…** and **Move to New Note…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Export as Word Document…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note**, **Link Mentions…**, **Merge Into…** and **Empty Trash…** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** folding or opening every heading, and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Remove Link**, **Heading 1** to **Heading 3**, **Bulleted List**, **Numbered List**, **Quotation**, **Insert Table…**, **Convert to Table** and the **Highlight Colour**, **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image or File…**, **Add Image from Address…** and **Move to New Note…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Export as Word Document…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note**, **Link Mentions…**, **Merge Into…** and **Empty Trash…** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By**, **Show Notes as a Board**, folding or opening every heading, and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

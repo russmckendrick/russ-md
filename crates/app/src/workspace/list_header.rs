@@ -52,7 +52,7 @@ pub(super) fn button(
 
 impl Workspace {
     /// What the list is of, as the sidebar names it.
-    fn list_name(&self) -> SharedString {
+    pub(super) fn list_name(&self) -> SharedString {
         match &self.selection {
             Selection::Today => lang::common::daily_notes().into(),
             Selection::AllNotes => lang::common::all_notes().into(),
@@ -86,7 +86,8 @@ impl Workspace {
                 .child(self.render_search_field(search, palette, window, cx)),
             None => header
                 .child(self.render_place(palette))
-                .children(self.render_eye(palette, cx)),
+                .children(self.render_eye(palette, cx))
+                .children(self.render_board_button(palette)),
         };
         let header = header.child(
             button("new-note", lang::notes::new_note(), Icon::Compose, palette)

@@ -4,12 +4,14 @@
 //! This is not a YAML parser. It reads the shapes that people write by hand, a word, a
 //! number, a date, a sentence or a list, and gives back as [`Value::Source`] whatever is
 //! more than that, so that nothing in the front matter is shown as something it is not.
-//! Nothing here changes a note.
+//!
+//! The one thing here that changes a note is [`with_status`], for the board of notes: it gives
+//! a note a status, or takes it away, and leaves every other byte as it is.
 
 use std::borrow::Cow;
 
 use crate::links::fold;
-use crate::passage;
+use crate::{passage, retag, tags};
 
 /// One field of a note's front matter.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,6 +116,132 @@ pub fn aliases(note: &str) -> Vec<String> {
         }
     }
     names
+}
+
+/// The field that says which column of a board a note is in ([`crate::note_board`]).
+const STATUS: &str = "status";
+
+fn is_status(name: &str) -> bool {
+    name.eq_ignore_ascii_case(STATUS)
+}
+
+/// What a note says its status is, on one line. `None` when it says nothing.
+pub fn status(note: &str) -> Option<String> {
+    let field = fields(note)
+        .into_iter()
+        .find(|field| is_status(&field.name));
+    let shown = field?.value.shown().into_owned();
+    let line = shown.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!line.is_empty()).then_some(line)
+}
+
+/// The front matter of the note is written in a way that this cannot change without changing
+/// more than was asked for, so the note is left alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotExactly;
+
+/// `note`, which has plain line endings, with its status as `to`, or with none. `Ok(None)` when
+/// it says so already. A note with no front matter is given some, and one whose front matter
+/// was only its status loses it.
+pub fn with_status(note: &str, to: Option<&str>) -> Result<Option<String>, NotExactly> {
+    if status(note).as_deref() == to {
+        return Ok(None);
+    }
+    let changed = put_status(note, to).ok_or(NotExactly)?;
+    let others = |note: &str| {
+        let mut others = fields(note);
+        others.retain(|field| !is_status(&field.name));
+        others
+    };
+    let body = |note: &str| {
+        let front = passage::front_matter(note).map_or(0, |front| front.end);
+        note[front..].to_owned()
+    };
+    let is_exact = status(&changed).as_deref() == to
+        && others(&changed) == others(note)
+        && tags::front_matter(&changed) == tags::front_matter(note)
+        && body(&changed) == body(note);
+    is_exact.then_some(Some(changed)).ok_or(NotExactly)
+}
+
+fn put_status(note: &str, to: Option<&str>) -> Option<String> {
+    let Some(front) = passage::front_matter(note) else {
+        return to.map(|to| format!("---\n{STATUS}: {}\n---\n{note}", in_yaml(to, false)));
+    };
+    let all = fields(note);
+    // Something in it belongs to no field, so it is not a list of fields.
+    if all.iter().any(|field| field.name.is_empty()) {
+        return None;
+    }
+    let mut lines: Vec<&str> = note[front.clone()].split_inclusive('\n').collect();
+    let at = lines
+        .iter()
+        .position(|line| named(line.trim_end()).is_some_and(|(name, _)| is_status(name)));
+    let line: String;
+    match (at, to) {
+        (Some(at), to) => {
+            let is_plain = all.iter().find(|field| is_status(&field.name));
+            if !matches!(is_plain?.value, Value::Plain(_)) {
+                return None;
+            }
+            match to {
+                Some(to) => {
+                    line = valued(lines[at], to)?;
+                    lines[at] = &line;
+                }
+                None => {
+                    lines.remove(at);
+                    // The rules are left, and nothing between them.
+                    let inside = &lines[1..lines.len() - 1];
+                    if inside.iter().all(|line| line.trim().is_empty()) {
+                        lines.clear();
+                    }
+                }
+            }
+        }
+        (None, Some(to)) => {
+            line = format!("{STATUS}: {}\n", in_yaml(to, false));
+            lines.insert(lines.len() - 1, &line);
+        }
+        (None, None) => return None,
+    }
+    Some(lines.concat() + &note[front.end..])
+}
+
+/// The line of a field with another value on it. What is around the value stays.
+fn valued(line: &str, to: &str) -> Option<String> {
+    let (_, value) = named(line.trim_end())?;
+    let (name, rest) = line.split_at(line.find(':')? + 1);
+    if value.is_empty() {
+        let after = if rest.trim().is_empty() { "\n" } else { rest };
+        return Some(format!("{name} {}{after}", in_yaml(to, false)));
+    }
+    let start = rest.len() - rest.trim_start().len();
+    let quoted = value.starts_with(['"', '\'']);
+    Some(format!(
+        "{name}{}{}{}",
+        &rest[..start],
+        in_yaml(to, quoted),
+        &rest[start + value.len()..]
+    ))
+}
+
+/// A value as YAML has it: in quotes where it would be read as something else without them, or
+/// where they are wanted.
+fn in_yaml(value: &str, quoted: bool) -> String {
+    let is_word = value.starts_with(char::is_alphanumeric)
+        && !value.ends_with(':')
+        && !value.contains(": ")
+        && !value.contains(" #")
+        && value.parse::<f64>().is_err()
+        && !retag::misread(value);
+    if is_word && !quoted {
+        value.to_owned()
+    } else if value.contains(['"', '\\']) {
+        format!("'{}'", value.replace('\'', "''"))
+    } else {
+        format!("\"{value}\"")
+    }
 }
 
 /// The name of the field a line begins, and what follows it on the line.
@@ -450,5 +578,108 @@ mod tests {
         assert!(named("aliases:").is_empty());
         assert!(named("aliases:\n  first: Kick").is_empty());
         assert!(aliases("# Title\n\naliases: Kick\n").is_empty());
+    }
+
+    // ----- The status -------------------------------------------------------------------
+
+    const BODY: &str = "# Note\n\nstatus: not this\n";
+
+    /// What the lines between the rules are once the status is `to`. The body never changes.
+    fn set(front: &str, to: Option<&str>) -> Result<String, NotExactly> {
+        let changed = with_status(&format!("---\n{front}---\n{BODY}"), to)?;
+        let changed = changed.unwrap_or_default();
+        let front = changed.strip_suffix(BODY).unwrap_or("the body changed");
+        let front = front.strip_prefix("---\n").unwrap_or(front);
+        Ok(front.strip_suffix("---\n").unwrap_or(front).to_owned())
+    }
+
+    #[test]
+    fn a_status_is_changed_and_nothing_round_it() {
+        for (front, now) in [
+            ("status: draft\n", "status: done\n"),
+            (
+                "title: A\nstatus: draft\ndue: 1\n",
+                "title: A\nstatus: done\ndue: 1\n",
+            ),
+            ("status:   draft  # so far\n", "status:   done  # so far\n"),
+            ("status: \"in review\"\n", "status: \"done\"\n"),
+            ("status: 'draft'\n", "status: \"done\"\n"),
+            ("Status: draft\n", "Status: done\n"),
+            ("status:\ntags: [a]\n", "status: done\ntags: [a]\n"),
+            ("status: # none yet\n", "status: done # none yet\n"),
+            (
+                "tags:\n  - a\n  - b\n",
+                "tags:\n  - a\n  - b\nstatus: done\n",
+            ),
+            (
+                "text: |\n  status: draft\n",
+                "text: |\n  status: draft\nstatus: done\n",
+            ),
+        ] {
+            assert_eq!(set(front, Some("done")).as_deref(), Ok(now), "{front}");
+        }
+    }
+
+    #[test]
+    fn a_status_is_taken_away_with_its_line() {
+        let kept = set("title: A\nstatus: draft\n# more\n", None);
+        assert_eq!(kept.as_deref(), Ok("title: A\n# more\n"));
+        // The rules go when nothing else was between them.
+        assert_eq!(set("status: draft\n", None).as_deref(), Ok(""));
+        assert_eq!(with_status("# Note\n", None), Ok(None));
+    }
+
+    #[test]
+    fn a_status_that_yaml_would_misread_is_in_quotes() {
+        for (to, written) in [
+            ("In progress", "In progress"),
+            ("on hold", "on hold"),
+            ("yes", "\"yes\""),
+            ("10", "\"10\""),
+            ("#1", "\"#1\""),
+            ("next: week", "\"next: week\""),
+            ("a #b", "\"a #b\""),
+            ("“so far”", "\"“so far”\""),
+            ("5\" wide", "5\" wide"),
+            ("Pete's \"copy\"", "Pete's \"copy\""),
+            ("\"Pete's\" copy", "'\"Pete''s\" copy'"),
+        ] {
+            let now = format!("status: {written}\n");
+            assert_eq!(set("status: draft\n", Some(to)), Ok(now.clone()), "{to}");
+            assert_eq!(status(&format!("---\n{now}---\n")).as_deref(), Some(to));
+        }
+    }
+
+    #[test]
+    fn what_is_more_than_a_word_is_not_changed() {
+        for front in [
+            "status: [draft, late]\n",
+            "status:\n  - draft\n",
+            "status: |\n  draft\n",
+            "status:\n  now: draft\n",
+            // Not a list of fields at all.
+            "- a\n- b\n",
+            "{title: A}\n",
+        ] {
+            assert_eq!(set(front, Some("done")), Err(NotExactly), "{front}");
+        }
+        // Another one would count once the first had gone.
+        assert_eq!(set("status: a\nstatus: b\n", None), Err(NotExactly));
+    }
+
+    #[test]
+    fn a_status_is_read_from_every_form() {
+        let read = |front: &str| status(&format!("---\n{front}\n---\n"));
+        assert_eq!(read("STATUS: Draft").as_deref(), Some("Draft"));
+        assert_eq!(
+            read("status: [draft, late]").as_deref(),
+            Some("draft, late")
+        );
+        assert_eq!(
+            read("status: |\n  still\n  open").as_deref(),
+            Some("| still open")
+        );
+        assert_eq!(read("status:"), None);
+        assert_eq!(status("status: draft\n"), None);
     }
 }

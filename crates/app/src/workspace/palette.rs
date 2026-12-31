@@ -28,9 +28,9 @@ use russmd_core::todo_scope::TodoScope;
 use super::{Workspace, icon};
 use crate::actions::{
     self, AddLink, ClosePalette, CustomiseShownFolder, KeepSearch, LinkMentions, MergeInto,
-    MoveToNewNote, NewFromTemplate, OpenNote, OpenPalette, OpenSavedLink, RemoveShownTag,
-    RenameShownTag, SetNoteSort, SetShowEmptyDays, SetTodoScope, ShowSearch, ShowTag,
-    ToggleCapture, ToggleTodoCapture,
+    MoveToNewNote, NewColumn, NewFromTemplate, OpenNote, OpenPalette, OpenSavedLink,
+    RemoveShownTag, RenameShownTag, SetNoteSort, SetShowEmptyDays, SetTodoScope, ShowSearch,
+    ShowTag, ToggleBoard, ToggleCapture, ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -117,6 +117,7 @@ impl Workspace {
         let sorts = self.can_sort();
         let folder = self.shown_folder().is_some();
         let tag = self.shown_tag().is_some();
+        let board = self.is_board();
         let one_note = self.one_note().is_some();
         let can_merge = self.one_note().is_some_and(|note| !self.is_template(&note));
         let can_move = self.can_move_selected(cx);
@@ -151,6 +152,13 @@ impl Workspace {
             .filter(|(_, action)| sorts || !action.as_any().is::<SetNoteSort>())
             .filter(|(_, action)| searching || !action.as_any().is::<KeepSearch>())
             .filter(|(_, action)| folder || !action.as_any().is::<CustomiseShownFolder>())
+            .filter(
+                |(label, action)| match (action.as_any().is::<ToggleBoard>(), board) {
+                    (true, Some(on)) => (label == lang::board::show_notes_as_a_list()) == on,
+                    (true, None) => false,
+                    (false, _) => board == Some(true) || !action.as_any().is::<NewColumn>(),
+                },
+            )
             .filter(|(_, action)| {
                 let action = action.as_any();
                 (one_note || !action.is::<LinkMentions>())

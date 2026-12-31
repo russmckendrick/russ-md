@@ -110,6 +110,7 @@ pub mod markup;
 pub mod maths;
 pub mod mentions;
 pub mod note;
+pub mod note_board;
 pub mod outside;
 pub mod overview;
 pub mod page;

@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first six are built: 26, search filters, 27, front matter fields, 28, copy and paste with formatting, 29, Word export, 30, writing comforts, and 31, linking extras. The user then moved the board up: 34a, [the todos as a board](#62-milestone-34-a-board), is built. 34b, the notes as one, comes after 34a has been lived with, and 32, calendar and Reminders, and 33 wait for the user. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
+Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first six are built: 26, search filters, 27, front matter fields, 28, copy and paste with formatting, 29, Word export, 30, writing comforts, and 31, linking extras. The user then moved the board up, and [milestone 34](#62-milestone-34-a-board) is built: 34a, the todos as a board, and 34b, the notes of a folder or a tag as one. So is 33a, text added from any app. 32, calendar and Reminders, and the rest of 33 wait for the user. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
 
 The design record below preserves decisions in their original order. Decision 75 incorporates the follow-up changes to navigation, calendars, Links, Explore and themes.
 
@@ -134,6 +134,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 97 | `⌘V` pastes the words, and another key their formatting | On 31 December 2026, before milestone 28 was built, the user was asked which way round the two should be. They chose "Words alone, as now": `⌘V` stays as it is and `⌥⇧⌘V` pastes with formatting, which is the opposite of what the review suggested and of what that key does in Apple's own apps. For the pictures in a paste they chose "Save them to assets": each is fetched once from its website and saved in `assets/`, as an image added by its address is (section 3.39) |
 | 98 | The text replacements of macOS, and no corrections | On 31 December 2026, before milestone 30 was built, the user was asked how much of it to build. They chose "Build both parts": "Steady line and dimming, then macOS text replacements; no automatic corrections". So a word is changed as it is typed only where the user has set a replacement for it, a misspelt word is underlined and left, and quotes and dashes stay as they are typed (section 3.41) |
 | 99 | The same todos in all three views, and assistants can move one | On 31 December 2026, before milestone 34a was built, the user was asked two things the proposal had left. How the board is kept manageable: they chose "Filter all three views", so that one menu, for a folder or a tag, says which todos the Todo page's list, calendar and board show, and all three always show the same ones. Whether an assistant may move a todo to another column: they chose "Yes, with Full editing", where the tool that ticks todos takes a column too, and each move is in the list of what assistants changed. They also moved 34 before 32 and 33 (section 3.14) |
+| 100 | A board may change the `status` of a note | On 31 December 2026, with 34a built, the user was offered the board of notes, "Build 34b; this allows a drag to change a note's status in its front matter", and chose it. So there is a third exception to the rule that the app leaves front matter alone: a note that the user puts in another column has that one field changed, and no other byte. What the columns are had been left open. They are whatever the notes themselves say, and not the columns of the todos, because a folder that has `status: draft` in it already is then a board with nothing to set up (section 3.42) |
 
 ## 3. How it behaves
 
@@ -1042,7 +1043,7 @@ Added on 22 December 2026 (decision 41).
 - **Giving one.** **Customise Folder…** on a folder's menu, or in the palette when a folder is on show, opens a panel with the icons, a search field and a description of up to 300 characters.
 - **The colour** is one of the seven accents (design document, section 5.4), as the theme in use shows them, or none, which is the neutral colour the other icons have. It is there for the plain folder too.
 - **Where they show.** The icon is on the folder's row in the sidebar. The description is over the note list while the folder is on show, and is the row's tooltip.
-- **Where they are kept.** `folders.json`, beside `pins.json`, by notes folder and then by path. They do not sync with the notes.
+- **Where they are kept.** `folders.json`, beside `pins.json`, by notes folder and then by path. They do not sync with the notes. What is kept of a folder's or a tag's board (section 3.42) is there too.
 - **A template** (decision 66, built 25 December 2026). The panel has "New notes begin from", with an empty note and the templates there are (section 3.32). A note made in the folder with `⌘N`, the button or New Note on its menu begins from it. It is for that folder and not the folders in it, and not for the templates' own folder, for collections, for daily notes or for what is captured. A ready-made template will do, and stays without a file. The choice follows its template when that is moved or renamed in the app. If the template has gone the note is an empty one.
 - **What they follow.** A move or a rename in the app, of the folder or of one it is in, and the Trash: what a deleted folder had comes back with it, by Put Back or by undo, and goes when it is deleted for good. A folder renamed or moved outside the app is a new folder to it, with the plain icon. A folder that went to the Finder's Trash loses them too.
 - **An icon this version does not have,** from a file a later one wrote, is drawn as the plain folder and its name is kept. A colour it does not have is taken as none.
@@ -1782,6 +1783,33 @@ flowchart LR
 
 In two of about a hundred `driver` runs in the note of 10,012 lines, both with replacements on, the caret was on another line and the note stopped taking keys part of the way through. About seventy runs after that, with the same steps and with pauses round the time a note is saved, did not repeat it. A click on the driver's window, which is a real one behind the others, would do the same, but that is a guess.
 
+### 3.42 A board of notes
+
+Milestone 34b and decision 100, built 31 December 2026 (`core::note_board`, `core::front_matter::with_status`, `workspace/note_board.rs`). The notes of a folder, the Inbox too, or with a tag, are cards in columns by the `status` in their front matter.
+
+```yaml
+---
+status: draft
+---
+```
+
+- **Showing it.** The Board button over the note list, **View → Show Notes as a Board** or the palette, and the same again for the list alone (`ToggleBoard`). Each folder and each tag remembers it. All notes, Today, a search and the Trash have none, because their notes have nothing to be put in order by.
+- **It is the page of its place** while no note is open, as the Todo page is of Todo, and the list stays beside it. A card opens its note, and `esc` goes back to the board. Which notes there are, their order and their dates are the list's, so a folder has those of the folders in it, with the folder's name on their cards.
+- **The columns are what the notes say,** whatever the words are. No status is always there and always first. `Draft` and `draft` are one column, with the name that is kept, or the first that is found. New Column adds one with nothing in it. A column is dragged by its name to another place, or moved from its menu, and one with no notes can be removed.
+- **What no note can say** is in `folders.json`, beside the folder's icon: that the place is shown as a board, and its columns in order. A column that its last note has left is there because of that. Without the file the columns are those of the notes, by name. It follows a folder and a tag that are renamed in the app.
+- **Moving a note** is a drag, in which the card goes with the pointer, or **Status** in the note's menu, which is there on the board and in its list. Several notes that are selected go together, and a row of the list can be dragged on to a column. `⌘Z` takes back the whole move.
+- **What a move writes** is that one field. The rest of its line stays, with a comment or quotes if it had them, and so does the line ending. A note with no front matter is given some, and it goes again when the status was all that was in it. A word that YAML would read as something else is in quotes.
+- **What it will not change** is a `status` that is more than a word or two on one line, such as a list, or front matter that is not a list of fields. The note is left as it was and a callout says so. A list is still shown, in a column of its own: "draft, late".
+- **A note that is moved has been changed,** so it goes to the top of a list by date.
+- **On the board one note can be selected and not opened,** which it cannot in the list: a `⌘`-click on a card selects it, so that others can be added and all of them dragged. `esc` lets go of them.
+- **A column** shows its first hundred cards and says how many more there are, as on the Todo page's board.
+- **In a terminal** (`tui/app/note_board.rs`) it has the page to itself, as the board of todos has, and `B` shows and hides it. The guide, [section 11](ux.md#11-in-a-terminal), has its keys.
+- **Assistants** have no tool for it. One with Full editing can change the front matter as it changes any other text.
+
+**Left out,** as from the board of todos: an order by hand in a column, limits, rows across the columns, and boards with names. So is renaming a column, which would have to change every note in it.
+
+**Checked** with tests in `core` for the field with every line ending, with quotes and comments, for what is refused, the columns and their order, and the file; and in the terminal version for the keys, the mouse, the menus, several notes at once, undo, and a refusal. A driver build was looked at in Pro Light and Pro Dark at 760 and 1,360 points: a card and two cards dragged, a row of the list dragged on to a column, undo, Status with the note open, a new column, a column dragged by its name, a refusal, a tag's board, and Customise Folder… with the board on. The folder was compared with a copy taken before, and only the `status` of the notes that were moved had changed. The terminal version was looked at in both themes at 120 by 34. Not checked: the menus as macOS draws them, the board with VoiceOver, and the signed app.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -1996,6 +2024,7 @@ russ-md/
 │   │   ├── layout         the window's frame, the column widths and their limits, which columns are on show: `window.json` (built)
 │   │   ├── pins           the pinned notes of each notes folder, and what a move, a rename and the Trash do to them: `pins.json` (built)
 │   │   ├── folders        the icon, its colour and the description of each folder, and what a move, a rename and the Trash do to them: `folders.json` (built)
+│   │   ├── note_board     the notes of a folder or with a tag as a board: its columns, and giving a note a status (built)
 │   │   ├── folder_icons   the names of the icons a folder can have, and searching them (built)
 │   │   ├── flipbook       the frames of an SVG that steps from one to the next, and how long each lasts (built)
 │   │   ├── overview       a note's headings, figures and the rows of its map (built)
@@ -2247,9 +2276,9 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 31 | **Linking extras** (built 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 31a: headings are offered after `[[Note#`. 31b: a note is found by the other names in its front matter. 31c: note info says how many places name this note without a link to it, and a sheet makes links of them. 31d: a note is merged into another, and selected text is moved to a note of its own, with every link still working. |
 | 32 | **Calendar and Reminders** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 32a: a day's events from macOS are shown with its daily note and in the calendars. 32b: todos with a day, and Reminders, are kept in step. |
 | 33 | **Shortcuts, Services and the Share menu** (33a built 31 December 2026, the rest planned; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 33a: selected text in any app is added to today's note from the Services menu. 33b: a spike on what 33c and 33d need. 33c: Shortcuts has actions of the app's own. 33d: a page or some text is sent to the app from the Share menu of another. |
-| 34 | **A board** (34a built 31 December 2026, 34b planned; decisions 96 and 99; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
+| 34 | **A board** (built 31 December 2026; decisions 96, 99 and 100; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
 
-What is known of milestones 26 to 33, of which 26 to 31 are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
+What is known of milestones 26 to 33, of which 26 to 31 and 33a are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -3609,7 +3638,7 @@ On 31 December 2026 the user asked for a review of the app against other Markdow
 
 ### 6.2 Milestone 34, a board
 
-Asked for on 31 December 2026 (decision 96), and moved before 32 and 33 the same day. **34a is built** (decision 99): section 3.14 has it as it is, and what follows of it is the proposal it was built from. 34b is a proposal still, and what is marked *for the user* is asked before it is started.
+Asked for on 31 December 2026 (decision 96), and moved before 32 and 33 the same day. **Both parts are built** (decisions 99 and 100): section 3.14 has the board of todos as it is and section 3.42 that of notes, and what follows is the proposal they were built from.
 
 **Where a card's column is kept.** In the note, as everything about a todo is (section 3.14).
 
@@ -3652,13 +3681,15 @@ flowchart LR
 - **Checked** with tests in `core` for the mark, the columns, the order, moving with every line ending and with one that repeats, the filter by folder and by tag, and the settings; in `mcp` for `set_task` and `list_tasks`; and in the terminal version for the keys, the mouse, the filter and a narrow window. A driver build was looked at in Pro Light and Pro Dark at 860, 1,190, 1,300 and 1,700 points: a drag to Doing and to Done, a tick on a card that repeats, the filter, adding a todo that it leaves out, and the row in Settings. The files were compared with copies taken before, and only the lines that were moved had changed.
 - **Not checked:** the menus as macOS draws them, the board with VoiceOver, and the signed app.
 
-**34b. Notes.** Built after 34a has been lived with.
+**34b. Notes** (built).
 
 - *What it is:* a way to see a folder or a tag. Its notes are cards in columns by the `status` field of their front matter, which 27 already reads and shows. Notes without one are in a column of their own at the start.
-- *What moving a card writes:* that one field and no other byte. `core::retag` has the manner of it, with every form of front matter and line ending, and refuses what it cannot change exactly. A note with no front matter would be given some.
-- *In the way:* the app does not change front matter by itself, and [AGENTS.md](../../AGENTS.md) has only two exceptions. This would be the third, and only for what the user drags. A note that is moved has been changed, so it goes to the top of a list by date.
+- *What moving a card writes:* that one field and no other byte. `core::retag` has the manner of it, with every form of front matter and line ending, and refuses what it cannot change exactly. A note with no front matter is given some.
+- *In the way:* the app does not change front matter by itself, and [AGENTS.md](../../AGENTS.md) had only two exceptions. This is the third, and only for what the user moves. A note that is moved has been changed, so it goes to the top of a list by date.
 - *In a terminal:* as 34a.
-- *For the user:* whether that exception is allowed, without which 34b cannot be built. Whether the columns are the todos' own, or whatever is written in the notes shown: a folder that has `status: draft` and `status: published` already is a board of those two.
+- *Asked and answered:* that exception is allowed (decision 100). The columns are whatever is written in the notes shown, and not the todos' own.
+
+**34b as built,** 31 December 2026, is in section 3.42. The proposal did not have the columns that are kept in order beside the folder's icon, without which one would go as its last note left it.
 
 **Left out.** An order by hand in a column, limits on how many a column may hold, rows across the columns, and boards that are saved with names. Each can be asked for later.
 

@@ -461,6 +461,16 @@ The header has two states.
 - While a search is on (`⌘⇧F`) a field takes the place of the name and the search button: 28 high, radius 8, on the field tint, with the text being typed at 12.5 points in `fg`, the focus ring of section 8, and at its right a close button 18 square with radius 5 and a cross in `muted`. Before that, once something is typed, is a button of the same size with a 12-point bookmark (25 December 2026): an outline in `muted`, filled in `fg` for a search that is kept.
 - The results take the list's place (section 7.9). The new-note button stays where it is.
 
+#### 7.2.1 The board of notes
+
+Added on 31 December 2026 (decision 100 of the plan). It is not in the mockup. It is the Todo page's board (section 7.15.2) with notes on it, and what is not said here is as it is there.
+
+- The button is before New note at the top of the list, 28 square as that is, with the board's icon, on the neutral selection tint while the board is shown. It is there for a folder, the Inbox and a tag.
+- The title is the folder's or the tag's name, at the size and place that "Todo" has. The header has "9 notes", or "2 notes selected".
+- A card has the note's title in 13.5-point semibold, two lines at most, then two lines of how it begins at 12 points in the secondary colour, cut short with "…". Under them, at 11 points in `muted`, are the folder with its 12-point icon where the note is in another than the board's, and the list's date at the right. A note that is selected has the selected-note tint.
+- After the last column is "+ New Column", 13 points in the secondary colour. A field takes its place while a name is typed, on `bg` with the drop ring and in the type of a column's name. A column's name has its menu under the right button, and an empty column a cross at its right, 20 square, under the pointer. An empty column says "No notes".
+- Of several notes that are dragged, what follows the pointer is a card with "2 notes" on it, and each has left its place at 40%. A column that is dragged by its name goes as its name, on `bg` with the shadow of an overlay, and the column it would take the place of has the drop ring.
+
 ### 7.3 Note header
 
 The 50-point header has a hairline below. Every page has the same one: a note, the two calendars, Todo, Links and a saved page, Explore, the Trash and a comparison. The user asked on 26 December 2026 for the pages to be gone through and made consistent, and this is the order of what is in it:
@@ -1054,6 +1064,7 @@ Brought up to the Pro window on 26 December 2026, at the user's request: "apply 
   - A column is 24 to 48 cells wide, two from the next, and as many are drawn as fit. Its name is in bold with the count in `muted`, over a hairline. `‹` and `›` beside the names say that there are columns out of sight, and `↑` and `↓` on the hairline that there are cards.
   - A card is its box and its words, then its note in `muted` with the day at the right, and a blank line after it. The one the keys are at has the neutral selection tint and the bar, and so has a column that a card is held over, without the bar.
   - A card that is dragged goes with the pointer, held where it was picked up, on the tone of a bar over the text and with a cell to spare at its right. The place that it left is all in `muted`. So is a todo that is dragged on the calendar, on a card 32 cells wide that hangs a row under the pointer, so that the day it is over has its number and its name.
+- **The board of notes** is drawn as that is. Over it are the name of the folder or the tag in bold and, at the right, List and Board. Under the hairline are how many notes there are, or how many are selected, with the folder's description after it, and `+ New Column` at the right. A card is the title, two lines of how the note begins in the secondary colour, and its folder and date in `muted`. Each that is selected has the tint, and the bar is on the one the keys are at. A column whose name the keys are on has the same two on its name.
 - **A file from outside the notes** has the whole page and no sidebar or list. The line over it has its folder in `muted`, cut at its beginning if it is long, its name in bold, and Add to Inbox at the right in the secondary colour, as Copy is over code. It has Saved or Edited in that place while it is written in.
 - **The box that imports** is 72 cells wide with the window's page in it: the count in bold, a line in `muted` under it, each switch as Settings has it, and what is left out. How far it is is a line of `━`, in the secondary colour as far as it has come and in the hairline's after that. Its button is at the right of its last line, after a hairline, as in every box.
 - **The page of a diagram** has no sidebar or list. The line over it has the note's name in `muted`, the kind of diagram in bold, and Saved or Edited at the right.
@@ -1147,7 +1158,7 @@ Added on 31 December 2026 (the plan, decision 95 and section 3.13). They are und
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
 | Dragging a folder over a folder | The same tint and ring, on a folder row that could take it and on the "Folders" label, which stands for the top of the notes folder. A row that could not take it (the folder itself, a folder inside it, the folder it is in already) does not change |
 | Dragging image files over the note | The sheet takes a 1.5 ring in `fg` at 30%, inside its edge, with its own shadow kept. Built in milestone 6; in the edit view only |
-| A todo being dragged, on the board or the calendar | Its card follows the pointer, and the place it left is at 40% (sections 7.15.1 and 7.15.2) |
+| A todo being dragged on the board or the calendar, or a note on the board of notes | Its card follows the pointer, and the place it left is at 40% (sections 7.2.1, 7.15.1 and 7.15.2) |
 | A note or a folder being dragged | Its title, or the folder's name, follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the system sans at 13 points, weight 600 |
 | Note not yet downloaded from the cloud | A small cloud icon beside the date in `muted`, 12 points with 5 between the two; the title in secondary colour. The row has no snippet, since the note has not been read, and its title is the file's name. Built in milestone 8. Search results do not mark such a note |
 | A note being downloaded | The sheet is empty but for one line at its centre, "Downloading this note from the cloud…", at 13 points in `muted`: the place and style of the sheet's other messages. If the download fails the line says so and gives the system's reason; choosing the note again tries again |

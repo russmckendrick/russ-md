@@ -648,8 +648,9 @@ impl Workspace {
                 MergeNote { note: note.clone() },
             ));
         }
+        entries.extend([Entry::submenu(lang::common::tags(), self.tags_menu(notes))]);
+        entries.extend(self.status_menu(notes));
         entries.extend([
-            Entry::submenu(lang::common::tags(), self.tags_menu(notes)),
             Entry::Separator,
             Entry::item(
                 lang::common::share(),

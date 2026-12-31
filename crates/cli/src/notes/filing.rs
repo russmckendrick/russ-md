@@ -18,6 +18,7 @@ use russmd_core::folds::{Folded, Folds};
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::links::{self, Renames};
+use russmd_core::note_board::{self, Board};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
 use russmd_core::settings::Settings;
@@ -429,6 +430,20 @@ impl Notes {
         })
         .map(|_| ())
         .map_err(|problem| problem.to_string())
+    }
+
+    /// So does its board. This gives back what is kept of every place then.
+    pub fn board_follows(&self, retag: &Retag, index: &Index) -> Result<Folders, String> {
+        self.change_folders(|folders| {
+            folders.tags_renamed(&self.root, |key| {
+                retagging::follows(retag, index.tags(), key)
+            })
+        })
+    }
+
+    /// Keeps how a folder or the notes with a tag are shown as a board.
+    pub fn keep_board(&self, place: &note_board::Place, board: Board) -> Result<Folders, String> {
+        self.change_folders(|folders| folders.change_board(&self.root, place, |kept| *kept = board))
     }
 
     fn discard(&self, rel: PathBuf, folder: bool) -> Act {

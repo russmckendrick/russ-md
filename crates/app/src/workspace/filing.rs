@@ -183,6 +183,11 @@ impl Filing {
         self.read >= self.changed
     }
 
+    /// The same, with nothing being changed in its file: what the notes say is what was done.
+    pub(super) fn is_settled_with_files(&self) -> bool {
+        self.changing == 0 && self.is_up_to_date()
+    }
+
     /// How far a reading of the folder that begins now will have got.
     pub(super) fn reading(&self) -> u64 {
         self.changed

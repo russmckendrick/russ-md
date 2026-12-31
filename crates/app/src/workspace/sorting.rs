@@ -212,6 +212,7 @@ impl Workspace {
             undo,
             redo,
             order: self.list_key().map(|_| self.order(cx)),
+            board: self.is_board(),
         };
         if menu_bar::told(cx) != told {
             cx.defer(move |cx| menu_bar::tell(told, cx));

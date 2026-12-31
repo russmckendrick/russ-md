@@ -38,6 +38,7 @@ mod linking;
 mod list_header;
 mod mentioning;
 mod moving_text;
+mod note_board;
 mod organise;
 mod outside;
 mod palette;
@@ -128,6 +129,8 @@ pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
 /// Added to it while the sheet shows a day, with a note or without, where `esc` goes to the
 /// calendar of the days.
 pub const DAY_CONTEXT: &str = "Day";
+/// While the sheet shows a note of a place that is a board.
+pub const OVER_BOARD_CONTEXT: &str = "OverBoard";
 pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_CONTEXT};
 pub use explore::EXPLORE_CONTEXT;
 pub use finding::FIND_FIELD_KEYS;
@@ -373,6 +376,8 @@ enum SheetState {
     Todo,
     /// The calendar of the daily notes.
     Days,
+    /// The notes of the place that is selected, as a board.
+    Board,
     /// The Explore page, which takes the note list's place as well.
     Explore,
     /// The Links page, which does too.
@@ -507,6 +512,8 @@ pub struct Workspace {
     todos: todos::Todos,
     /// The calendar of the daily notes.
     days: days::Days,
+    /// The notes of a folder or with a tag, as a board.
+    board: note_board::NoteBoard,
     /// The Explore page: the map of the notes, and where each is drawn.
     explorer: explore::Explorer,
     backdrop: backdrop::Backdrop,
@@ -832,6 +839,7 @@ impl Workspace {
             trashed: trashed::Trashed::new(cx),
             todos: todos::Todos::new(window, cx),
             days: days::Days::default(),
+            board: note_board::NoteBoard::default(),
             explorer: explore::Explorer::new(cx),
             backdrop: backdrop::Backdrop::default(),
             saved: saved::Saved::new(cx),
@@ -1102,6 +1110,11 @@ impl Workspace {
     /// Recomputes which notes the list shows. The scroll position is kept unless the
     /// notes themselves changed.
     fn refresh_list(&mut self, previous: Option<&Library>, cx: &App) {
+        self.refresh_rows(previous, cx);
+        self.refresh_board(cx);
+    }
+
+    fn refresh_rows(&mut self, previous: Option<&Library>, cx: &App) {
         if matches!(
             self.selection,
             Selection::Trash | Selection::Explore | Selection::Links(_)
@@ -1372,7 +1385,8 @@ impl Workspace {
         if let Some(day) = self.day {
             return SheetState::EmptyDay(day);
         }
-        if !self.picked.notes.is_empty() {
+        // A board shows which they are.
+        if !self.picked.notes.is_empty() && self.is_board() != Some(true) {
             return SheetState::Several;
         }
         // With no note on it, the Todo view's sheet is its page.
@@ -1384,6 +1398,9 @@ impl Workspace {
         }
         if matches!(self.selection, Selection::Links(_)) {
             return SheetState::Links;
+        }
+        if self.is_board() == Some(true) {
+            return SheetState::Board;
         }
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
@@ -1448,6 +1465,8 @@ impl Workspace {
             // Today's note, begun now if this is the first time it is needed today.
             let today = self.date_now(cx);
             self.show_day(today, false, false, window, cx);
+        } else if self.is_board() == Some(true) {
+            self.show_board(window, cx);
         }
     }
 
@@ -1488,7 +1507,7 @@ impl Workspace {
             self.sheet = self.empty_state();
         }
         // The Todo page belongs to the Todo view, and goes with it.
-        if matches!(self.sheet, SheetState::Days)
+        if matches!(self.sheet, SheetState::Days | SheetState::Board)
             || (self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo))
             || (self.selection != Selection::Explore && self.exploring())
             || (!matches!(self.selection, Selection::Links(_)) && self.shows_links())
@@ -1587,7 +1606,11 @@ impl Workspace {
     fn show_all(&mut self, _: &ShowAllNotes, window: &mut Window, cx: &mut Context<Self>) {
         let returning = matches!(
             self.sheet,
-            SheetState::Todo | SheetState::Days | SheetState::Explore | SheetState::Links
+            SheetState::Todo
+                | SheetState::Days
+                | SheetState::Board
+                | SheetState::Explore
+                | SheetState::Links
         );
         self.select(Selection::AllNotes, window, cx);
         if returning && let Some(note) = self.return_note.take() {
@@ -2204,9 +2227,7 @@ impl Workspace {
         let order = self.order(cx);
         let date = match (order, note.daily) {
             (Order::Days { .. }, Some(day)) => dates::relative_day(day, self.today),
-            _ => dates::local(order.date_of(note))
-                .map(|when| dates::relative_label(when, self.today))
-                .unwrap_or_default(),
+            _ => self.listed_date(note, cx),
         };
         let rel = note.rel.clone();
         let naming = self
@@ -2622,6 +2643,12 @@ impl Workspace {
                                 .child(self.days_summary(cx))
                                 .into_any_element(),
                         ),
+                        SheetState::Board => Some(
+                            div()
+                                .px(px(5.))
+                                .child(self.board_summary())
+                                .into_any_element(),
+                        ),
                         SheetState::Trashed => self.trashed_words().map(|words| {
                             div().px(px(5.)).truncate().child(words).into_any_element()
                         }),
@@ -2653,6 +2680,7 @@ impl Workspace {
                         SheetState::Trashed
                             | SheetState::Todo
                             | SheetState::Days
+                            | SheetState::Board
                             | SheetState::Explore
                             | SheetState::Links
                             | SheetState::Several
@@ -2974,6 +3002,7 @@ impl Workspace {
             SheetState::Trashed => self.render_trashed_page(palette, cx),
             SheetState::Todo => self.render_todo_page(palette, window, cx),
             SheetState::Days => self.render_days_page(palette, window, cx),
+            SheetState::Board => self.render_note_board(palette, cx),
             SheetState::Several => self.render_several(palette).into_any_element(),
             SheetState::Elsewhere => self.render_elsewhere(palette).into_any_element(),
             state => div()
@@ -2998,6 +3027,7 @@ impl Workspace {
                         | SheetState::Elsewhere
                         | SheetState::Todo
                         | SheetState::Days
+                        | SheetState::Board
                         | SheetState::Explore
                         | SheetState::Links => None,
                     }
@@ -3216,6 +3246,12 @@ impl Workspace {
             .on_action(cx.listener(Self::show_todo))
             .on_action(cx.listener(Self::show_days))
             .on_action(cx.listener(Self::back_to_days))
+            .on_action(cx.listener(Self::back_to_board))
+            .on_action(cx.listener(Self::set_notes_status))
+            .on_action(cx.listener(Self::cancel_column))
+            .on_action(cx.listener(Self::put_column))
+            .on_action(cx.listener(Self::remove_column))
+            .on_action(cx.listener(Self::toggle_whole_lane))
             .on_action(cx.listener(Self::previous_days))
             .on_action(cx.listener(Self::next_days))
             .on_action(cx.listener(Self::show_these_days))
@@ -3442,6 +3478,8 @@ impl Render for Workspace {
         }
         if self.shows_a_day() {
             context.add(DAY_CONTEXT);
+        } else if self.is_over_board() {
+            context.add(OVER_BOARD_CONTEXT);
         }
         if self.sheet_takes_no_typing(window, cx) {
             context.add(SHEET_CONTEXT);
@@ -3480,6 +3518,12 @@ impl Render for Workspace {
             self.forwarded_actions(root, cx)
         } else {
             let root = self.kept_note_actions(root, cx);
+            let root = match self.is_board() {
+                Some(_) => root
+                    .on_action(cx.listener(Self::toggle_board))
+                    .on_action(cx.listener(Self::new_column)),
+                None => root,
+            };
             self.main_actions(root, cx)
         };
         root.relative()

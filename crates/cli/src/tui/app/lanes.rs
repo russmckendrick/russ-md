@@ -64,17 +64,25 @@ struct Made {
     lanes: Rc<Vec<Lane>>,
 }
 
+/// How far along a board is, of todos or of notes.
+#[derive(Default)]
+pub struct Along {
+    /// The first column that is drawn, and the first card of each.
+    pub first: usize,
+    pub tops: Vec<usize>,
+    /// It has been scrolled away from the keys.
+    pub loose: bool,
+    /// The column that what is being dragged is over.
+    pub over: Option<usize>,
+}
+
 /// How the board was left.
 #[derive(Default)]
 pub struct Lanes {
     /// The column that the keys are at, and the card in it.
     lane: usize,
     card: usize,
-    /// The first column that is drawn, and the first card of each.
-    pub first: usize,
-    pub tops: Vec<usize>,
-    /// It has been scrolled away from the keys.
-    pub loose: bool,
+    pub along: Along,
     /// The todo that is being added is not one of those that the page shows.
     pub(super) unlisted: bool,
     /// Those that were put in Done and were not ticked where they were.
@@ -82,9 +90,8 @@ pub struct Lanes {
     /// The todo that the keys are to be at once the board has been made again.
     follow: Option<(PathBuf, String)>,
     made: Option<Made>,
-    /// The card that is being dragged, and the column it is over.
+    /// The card that is being dragged.
     held: Option<Held<(usize, usize)>>,
-    pub over: Option<usize>,
 }
 
 impl App {
@@ -234,7 +241,7 @@ impl App {
     }
 
     fn put_on_card(&mut self, lane: usize, card: usize) {
-        (self.lanes.lane, self.lanes.card, self.lanes.loose) = (lane, card, false);
+        (self.lanes.lane, self.lanes.card, self.lanes.along.loose) = (lane, card, false);
     }
 
     // ----- Changing one ----------------------------------------------------------------------
@@ -400,7 +407,7 @@ impl App {
         let lanes = self.board_page();
         let (lane, card) = self.at_on_board(&lanes);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-        self.lanes.loose = false;
+        self.lanes.along.loose = false;
         match key.code {
             KeyCode::Left if shift => return Some(self.move_along(&lanes, lane, -1)),
             KeyCode::Right if shift => return Some(self.move_along(&lanes, lane, 1)),
@@ -510,7 +517,7 @@ impl App {
                 self.column = Column::Note;
                 self.lanes.held =
                     card.map(|card| self.hold((lane, card), &Spot::Card(lane, card), at, again));
-                self.lanes.over = None;
+                self.lanes.along.over = None;
                 self.put_on_card(lane, card.unwrap_or(0));
                 if is_box {
                     self.lanes.held = None;
@@ -521,11 +528,11 @@ impl App {
             MouseEventKind::Drag(MouseButton::Left) => {
                 let held = self.lanes.held.as_mut()?;
                 held.moves(at);
-                self.lanes.over = lane.filter(|lane| *lane != held.what.0);
+                self.lanes.along.over = lane.filter(|lane| *lane != held.what.0);
                 Some(None)
             }
             MouseEventKind::Up(MouseButton::Left) => {
-                let (held, over) = (self.lanes.held.take(), self.lanes.over.take());
+                let (held, over) = (self.lanes.held.take(), self.lanes.along.over.take());
                 let held = held?;
                 if held.opens() {
                     self.open_card();
@@ -563,9 +570,14 @@ impl App {
             Spot::Lane(lane) if area.contains(at) => Some(*lane),
             _ => None,
         });
-        if let Some(top) = over.and_then(|lane| self.lanes.tops.get_mut(lane)) {
+        let along = if self.is_on_board() {
+            &mut self.lanes.along
+        } else {
+            &mut self.note_lanes.along
+        };
+        if let Some(top) = over.and_then(|lane| along.tops.get_mut(lane)) {
             *top = top.saturating_add_signed(by.signum());
-            self.lanes.loose = true;
+            along.loose = true;
         }
     }
 }

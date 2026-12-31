@@ -228,6 +228,12 @@ impl App {
             let setting = Setting::Reversed(list.clone(), on);
             item(name, on == order.is_reversed(), setting)
         }));
+        if self.board_place().is_some() {
+            let name = lang::board::show_notes_as_a_board().to_owned();
+            let on = self.shows_notes_as_board();
+            menu.push(Offer::rule());
+            menu.push(Offer::new(name, "B", Choice::Do(Command::NotesAsBoard)).ticked(on));
+        }
         if self.place == Place::All {
             let on = self.settings.days_in_all_notes;
             let name = lang::calendar::show_daily_notes();
@@ -346,12 +352,24 @@ impl App {
 
     pub(super) fn select_all(&mut self) {
         if self.can_select() {
-            self.column = Column::List;
+            // The board has them all as well, and stays.
+            if !self.is_on_note_board() {
+                self.column = Column::List;
+            }
             self.selected = Selected {
                 notes: self.listed_notes().into_iter().collect(),
                 anchor: None,
             };
         }
+    }
+
+    /// Selects a note on the board as well as the others, or leaves it out. None is chosen in
+    /// the list then.
+    pub(super) fn turn_selected(&mut self, rel: PathBuf) {
+        if !self.selected.notes.remove(&rel) {
+            self.selected.notes.insert(rel.clone());
+        }
+        self.selected.anchor = Some(rel);
     }
 
     fn choose_row(&mut self, at: usize) {

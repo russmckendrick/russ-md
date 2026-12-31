@@ -24,6 +24,7 @@ mod marking;
 mod mentioning;
 mod mouse;
 mod moving_text;
+mod note_board;
 mod organising;
 mod outside;
 mod past;
@@ -87,12 +88,15 @@ pub use self::form::{Field, Form, Holds, Tint};
 use self::going::Before;
 pub use self::importing::{Import, Stage};
 pub use self::info::{Info, MapPlace, no_links};
+#[cfg(test)]
+pub use self::lanes::Lane;
 use self::lanes::Lanes;
-pub use self::lanes::{Card as TodoCard, Lane};
+pub use self::lanes::{Along, Card as TodoCard};
 pub use self::listing::Selected;
 use self::marking::{Marking, PageText};
 pub use self::mentioning::Mentions;
 pub use self::mouse::{Grip, Spot, matters};
+pub use self::note_board::{Card as NoteCard, NoteLanes, On as OnNotes};
 pub use self::outside::{Errand, File};
 pub use self::past::{Past, Sheet, is_told};
 pub use self::picking::Picker;
@@ -194,6 +198,8 @@ pub enum To {
     File(Box<Saving>),
     /// A markdown file that is to be opened, by its path.
     Path,
+    /// The name of a new column of the board of notes.
+    Column,
 }
 
 impl To {
@@ -203,7 +209,12 @@ impl To {
             To::Todo => To::Note,
             To::Note => To::Link,
             To::Link | To::Template => To::Entry,
-            To::Name | To::Folder { .. } | To::Search { .. } | To::File(_) | To::Path => self,
+            To::Name
+            | To::Folder { .. }
+            | To::Search { .. }
+            | To::File(_)
+            | To::Path
+            | To::Column => self,
         }
     }
 }
@@ -266,6 +277,16 @@ pub enum Ask {
         rel: PathBuf,
         item: Item,
         to: russmd_core::board::Column,
+    },
+    /// Give notes a status, as a column of their board does, or take it away.
+    SetStatus {
+        notes: Vec<PathBuf>,
+        to: Option<String>,
+    },
+    /// Keep how a folder or the notes with a tag are shown as a board.
+    KeepBoard {
+        place: russmd_core::note_board::Place,
+        board: russmd_core::note_board::Board,
     },
     /// Make the note a link names, and go to it.
     Make(NewNote),
@@ -481,6 +502,7 @@ impl Ask {
                 | Ask::ReadMentions(_)
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
+                | Ask::KeepBoard { .. }
                 | Ask::Set(_)
                 | Ask::ReadFacts
                 | Ask::Propose { .. }
@@ -503,6 +525,11 @@ impl Ask {
 pub enum Told {
     /// A todo was changed, or could not be: what was done, if anything was.
     Changed(Result<Option<Step>, String>),
+    /// Notes were given a status: what was done, if anything was, and why some were not.
+    StatusSet {
+        step: Option<Step>,
+        problems: Vec<String>,
+    },
     /// Where a path leads that was to be opened.
     Led(Led),
     /// What became of saving a file from outside the notes, and that what was typed in one
@@ -943,6 +970,9 @@ pub struct App {
     pub backdrop: Backdrop,
     pub calendars: Calendars,
     pub lanes: Lanes,
+    pub note_lanes: NoteLanes,
+    /// Notes that were given a status here, until the notes have been read again.
+    given: HashMap<PathBuf, Option<String>>,
 
     pub rows: Vec<Row>,
     pub row: usize,
@@ -1116,6 +1146,8 @@ impl App {
             backdrop: Backdrop::new(),
             calendars: Calendars::default(),
             lanes: Lanes::default(),
+            note_lanes: NoteLanes::default(),
+            given: HashMap::new(),
             rows: Vec::new(),
             row: 0,
             rows_top: 0,
@@ -1491,6 +1523,7 @@ impl App {
             self.checked = None;
         }
         if place == self.place && place != Place::Today && self.query.is_empty() {
+            self.unchosen = self.shows_notes_as_board();
             return;
         }
         if place == Place::Todo && self.place != Place::Todo {
@@ -1698,6 +1731,7 @@ impl App {
                 }
                 self.list_todos();
                 self.follow_tag();
+                self.statuses_are_read();
                 self.leave_what_has_gone();
                 self.show_what_was_made();
                 self.search();
@@ -1747,6 +1781,7 @@ impl App {
             }
             Told::Did(Some(text)) => self.say(text, false),
             Told::Changed(changed) => self.changed(changed),
+            Told::StatusSet { step, problems } => self.statuses_set(step, problems),
             Told::Kept { now, problem } => {
                 self.keeping = self.keeping.saturating_sub(1);
                 // While another is on its way to the file, what is here is newer.
@@ -1771,7 +1806,10 @@ impl App {
                 }
             }
             Told::Pinned(pins) => self.pins_are(pins),
-            Told::Folders(folders) => self.folders = folders,
+            Told::Folders(folders) => {
+                self.folders = folders;
+                self.lay_out_note_board();
+            }
             Told::MadeFolder { rel, link: None } => self.made_folder = Some(rel),
             Told::MadeFolder {
                 rel,
@@ -2089,6 +2127,7 @@ impl App {
                 .filter(|_| self.place == Place::Today)
                 .unwrap_or(0),
         };
+        self.lay_out_note_board();
     }
 
     /// Which notes are pinned now. The list is put in order again.
@@ -2365,8 +2404,9 @@ impl App {
     }
 
     fn searched_anew(&mut self) {
-        // The best match is the first, so the choice goes back to the top.
-        self.unchosen = false;
+        // The best match is the first, so the choice goes back to the top. A place that is
+        // shown as a board begins with that, and none of its notes.
+        self.unchosen = self.shows_notes_as_board();
         self.let_go_of_selected();
         self.hits.clear();
         self.hits_top = 0;
@@ -2489,6 +2529,9 @@ impl App {
         if let Some(done) = self.lanes_key(key) {
             return done;
         }
+        if let Some(done) = self.note_board_key(key) {
+            return done;
+        }
         if let Some(done) = self.calendar_key(key) {
             return done;
         }
@@ -2602,7 +2645,7 @@ impl App {
             (Column::List, Left | Char('h')) => self.column = Column::Sidebar,
 
             (Column::Note, Esc | Backspace) => {
-                if !self.back() && !self.back_to_days() {
+                if !self.back() && !self.back_to_days() && !self.back_to_note_board() {
                     self.column = Column::List;
                 }
             }
@@ -2673,6 +2716,7 @@ impl App {
             To::Search { .. } => lang::search::name_of_the_search().to_owned(),
             To::File(saving) => saving.label().to_owned(),
             To::Path => lang::common::open().to_owned(),
+            To::Column => lang::board::name_of_the_column().to_owned(),
         }
     }
 
@@ -2697,6 +2741,7 @@ impl App {
                     To::Name => return self.named(&text),
                     To::File(saving) => return self.save_at(*saving, &text),
                     To::Path => return App::file_at(&text),
+                    To::Column => return self.add_column(&text),
                     To::Note => Ask::AddNote {
                         folder: self.folder_for_line(),
                         text,
