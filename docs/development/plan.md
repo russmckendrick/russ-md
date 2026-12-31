@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status as of 27 December 2026. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
+Status as of 31 December 2026. Nothing is being built. Eight [proposed milestones](#61-proposed-milestones-for-the-user-to-put-in-order), from a review against other notes apps, wait for the user to put them in order. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
 
 The design record below preserves decisions in their original order. Decision 75 incorporates the follow-up changes to navigation, calendars, Links, Explore and themes.
 
@@ -129,6 +129,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 92 | Four things in Inline, on 27 December 2026 | The user wrote: "Table pressing space moves to the next cell rather than adding a space", "Slash for table should give options on the size of the table (Columns and Rows)", "When on a Todo line, pressing enter should create a new Todo on the next line again, enter twice should stop entering Todos" and "Should have the option to change the highlight colour - its terrible at the moment". So a space typed at the end of a cell stays in it (section 3.16), a new table is asked how big it is (section 3.36), `↩` carries a list on and ends it on an empty item (section 3.38), and highlighted words are marked with a pen of the user's choice, yellow unless they say otherwise (section 4.1). The design's ochre at 30% goes with the last of them. All four are in both versions, but for the first, which a terminal never had |
 | 93 | Empty daily notes are left out of their list | On 28 December 2026 the user wrote, with a picture of the list: "There are a few empty daily notes now (see attached) we should hide these by default and also add an option (maybe an eye icon) next to the new note icon (just on the daily ones) to show the hidden notes?" The files are from before decision 78, or were cleared since, and are still never deleted. An eye at the top of the list shows them, while there are any (section 3.1). Then they asked where else the eye could go, and of All notes and Todo chose All notes: "Put it beside New Note there, to show or hide the daily notes". Todo keeps its Show completed checkbox |
 | 94 | Templates are managed in Settings, and four come with the app | On 28 December 2026 the user wrote: "we show some example templates in the settings - can we have those as defaults - also make the templates folder hidden in the folder list please - they should be managed via the settings area only". Asked what a default is, they chose that the four stay in the app and not that they are written to the folder: listed with the user's own from the start, a file once changed, and gone once removed. So nothing is written to the notes folder until one of them is changed. The templates' folder is left out of Folders in the sidebar, and rename, duplicate, delete and what a template is used for are on its card in Settings → Templates. Decision 59 stands, for a template of the user's own is a note in a folder. In decision 85 Add to Your Templates goes, and so does what the panel's cards had for managing them. Told that the folder was still in Move To, and its notes in All notes, search and the palette, they chose: "All notes and Move To. Leave them out of both; search and ⌘K still find them". Section 3.32 |
+| 95 | What other notes apps have that this does not | On 31 December 2026 the user asked: "please do a quick review against other Markdown editors and notes apps - are we missing anything feature wise?" Of the ways on they chose "Plan them all", to have the gaps written into the plan as milestones for them to order, with nothing built, and then took one out: "Ignore 6. more importers". The rest are in section 6.1, with letters until the user puts them in order. None is agreed. |
 
 ## 3. How it behaves
 
@@ -577,7 +578,7 @@ flowchart LR
 - As built in milestone 2, in the editor. Three things about the macOS checker are worth knowing. It decides the language by itself when the user's Mac is set to identify languages automatically, so a misspelling that happens to be a word in another language it knows can pass. Learn Spelling adds the word to the user's own dictionary for every app, as the first point says. And it is asked about whole lines in the background, so an underline appears a moment after the caret leaves a word, not on the key press.
 - As built on 27 December 2026, in the terminal version (section 3.30): the same checker, cache and rules, behind the same setting. The checker, its guesses and Learn Spelling are `core::speller`, which both programs use.
 - As built in milestone 4, in the capture panel. It is the same checker, the same cache of what it has said and the same rule about prose, behind the same setting. The panel's text area is GPUI Kit's `Textarea`, which draws the underlines itself from what the checker tells it; the app gives it the theme's misspelling colour. The right-click menu has the guesses, Learn Spelling and Ignore Spelling, then Cut, Copy, Paste and Select All. A word ignored in the panel is ignored there until the app quits, whichever capture it is in.
-- Not in the first version: autocorrect as you type, and the system's text replacements (System Settings, Keyboard, Text Replacements). Both come with the system text view, which GPUI does not use. The read view is not checked, since it cannot be edited.
+- Not in the first version: autocorrect as you type, and the system's text replacements (System Settings, Keyboard, Text Replacements). Both come with the system text view, which GPUI does not use. The checker seems to offer them without it, which milestone C in section 6.1 would try. The read view is not checked, since it cannot be edited.
 
 **Writing tools** are other people's apps, and working with them is a goal that is tested, not a promise (decision 23).
 
@@ -914,7 +915,7 @@ Built on 22 December 2026 (decision 35).
   - A capture or a todo for a note in its own window is written to its file, and the window shows it.
   - These windows are not opened again at the next launch, and their places are not remembered.
 - **Spotlight** needs nothing of the app. macOS indexes the text of a `.md` file with its own importer, which `mdimport -t` on a sample note showed, so an index of our own would only repeat it.
-- **Shortcuts** has no actions of the app's own. They need App Intents, which are written in Swift and need `appintentsmetadataprocessor`, a part of full Xcode that this Mac does not have. The Open URLs action with a `russmd://` address does the same work.
+- **Shortcuts** has no actions of the app's own. They need App Intents, which are written in Swift and need `appintentsmetadataprocessor`, a part of full Xcode, which this Mac did not have when this was built. It has since spike 6, so actions are proposed as milestone H in section 6.1. The Open URLs action with a `russmd://` address does the same work.
 
 ### 3.18 Callouts in notes
 
@@ -2075,6 +2076,8 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 23 | **Mac interface refresh** ([parts 23a to 23k](pro.md), decision 75) | L | Built through 23k. See the linked verification record for outstanding checks. |
 | 24 | **Tidying, notes and care** (asked for by the user on 27 December 2026; decisions 82 to 88) | L | Colours for the sidebar's icons, selecting no note, lines behind an empty sheet, templates by sight, Highlight in a saved page, a bar over selected text, a list after a slash and the assistants' changes as a calendar, in the app and the terminal version, with [a guide to the interface](ux.md) that both were made to follow. |
 | 25 | **The terminal version, level with the app** (agreed with the user on 27 December 2026; decision 90) | L | In parts, each of which runs. Built: 25a, notes and the Trash, with the menu of a note and the list of commands; 25b, tags; 25c, folders and collections; 25d, the order of a list, several notes at once and kept searches; 25e, writing: what is offered while something is typed, finding and replacing, spelling, tables, images and files, and folding; 25f, note info, with earlier versions and the two sides of a conflict; 25g, saved links, with their details, dead link checks, reading and highlights; 25h, the calendars of the daily notes and of Todo; 25i, Settings; 25j, exporting a note as a web page or a PDF, with Copy on code and Save on diagrams and images; 25k, the Explore page; 25l, importing; 25m, files outside the notes folder; and 25n, the diagram editor. All of them were built on 27 December 2026. What is missing is listed in [the guide](ux.md#what-it-does-not-have-yet). |
+
+What could come after milestone 25 is in [section 6.1](#61-proposed-milestones-for-the-user-to-put-in-order), not yet in any order.
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -3383,6 +3386,90 @@ flowchart LR
 
 The app is usable for daily notes at the end of milestone 4, usable by AI clients at the end of milestone 7, and complete against the agreed scope at the end of milestone 8.
 
+### 6.1 Proposed milestones, for the user to put in order
+
+On 31 December 2026 the user asked for a review of the app against other Markdown editors and notes apps, and then for the gaps it found to be written here for them to order, with nothing built. They took one out: "Ignore 6. more importers". So importing stays as it is, from Bear and from bookmarks (decision 95).
+
+Nothing in this section is agreed, designed or built.
+
+- **The letters are names and not an order.** When the user picks one it takes the next number, from 26, and its row moves to the table above. Its design is agreed before it is built, as with the others.
+- **Each can be built without the others.** Two share a piece: the aliases in D and the fields in G both need front matter read for more than its tags, so whichever comes first makes that.
+- **Each is for the app and the terminal version,** as [the guide](ux.md#11-in-a-terminal) has it. What a terminal changes is said under each.
+- The other apps are Bear, Obsidian, NotePlan, iA Writer and Typora. What they do was taken from their own pages, from web searches and from general knowledge. None of them was run.
+
+| | Milestone | Size | Done when |
+|---|-----------|------|-----------|
+| A | **Copy and paste with formatting** | M | Text copied from a web page or a word processor is pasted as markdown, with its headings, lists, links, tables and emphasis, and one undo takes it back. A command beside it pastes the words alone. Text copied from a note goes into Mail, Pages or Word formatted, and is what it is today wherever only text is taken. |
+| B | **Search filters** | S | `-word`, `-"some words"` and `-#tag` leave notes out. `in:Work` keeps to a folder and those inside it, and `todo:open` and `todo:done` to notes with such todos. They go together, and work in kept searches, `russmd search`, the terminal version and `search_notes`. |
+| C | **Writing comforts** | L | In parts. Ca: the line being written stays at one height, and the other paragraphs can be dimmed. Cb: the text replacements set in macOS work in a note, and corrections if they are wanted. |
+| D | **Linking extras** | L | In parts. Da: headings are offered after `[[Note#`. Db: a note is found by the other names in its front matter. Dc: note info lists the notes that name this one without linking to it, and can make the link. Dd: a note is merged into another, and selected text is moved to a note of its own, with every link still working. |
+| E | **Calendar and Reminders** | L | In parts. Ea: a day's events from macOS are shown with its daily note and in the calendars. Eb: todos with a day, and Reminders, are kept in step. |
+| F | **Word export** | M | A note is exported as a `.docx` that opens in Word and Pages with real headings, lists, tables, links and pictures, from the app and the terminal version. |
+| G | **Front matter fields** | S | Read and Inline show a note's other front matter fields with its tags. The file is not changed. |
+| H | **Shortcuts, Services and the Share menu** | L | In parts. Ha: selected text in any app is added to today's note from the Services menu. Hb: a spike on what Hc and Hd need. Hc: Shortcuts has actions of the app's own. Hd: a page or some text is sent to the app from the Share menu of another. |
+
+**A. Copy and paste with formatting.** Today a paste is an image, files, cells from a spreadsheet, an address, or plain text, and everything copied is plain text.
+
+- *To build on:* `core::article` already turns a web page into markdown, with every mark in the page's words escaped so that a page cannot make a heading or a tag of the user's. `core::export` already makes HTML from a note.
+- *In the way:* GPUI's clipboard carries text, images and files, and not HTML, so the app has to ask macOS's own through `objc2-app-kit`, which it already uses. `core::article` looks for the main part of a page and drops its pictures. A paste is all wanted, so that step has to be left out for it.
+- *In a terminal:* a terminal passes on only the words of a paste. The terminal version could ask macOS itself, with a command of its own.
+- *For the user:* whether `⌘V` pastes with formatting and another key without, which is what the review suggests, or the other way round. Whether pictures in what is pasted are fetched into `assets/` or left out.
+
+**B. Search filters.** Today a search is words, words in quotes, `#tag` and `changed:` (section 3.8).
+
+- *To build on:* `core::index` reads the search in one place, for the app, the command and the assistants, and already holds each note's folder, tags and todos.
+- *In the way:* quotes are only understood at the start of a word, and `in:"Big project"` and `-"some words"` need them inside one. A `-` before a word means something new, so a search kept with one would change. In quotes it stays as it is.
+- *Assistants:* naming a private folder with `in:` must answer as a folder that is not there does.
+- *In a terminal:* nothing different.
+
+**C. Writing comforts.**
+
+- *Ca, in the way:* Source is GPUI Kit's `Editor` and Inline is the app's own, so each has to be done, and measured in a note of 10,012 lines as [the Inline review](inline-review.md) says. How a paragraph is dimmed is a change to the design document. **Focus mode** already means hiding the columns, so these need names of their own.
+- *Cb, to build on:* section 3.11 left these out because they come with the system's text view. The spelling checker offers them without it: the user's list of replacements, a correction for a word, and whether each is switched on in macOS. That was read in the pinned `objc2-app-kit` and has not been tried. Decision 22 left them out of the first version only, so it is not reversed.
+- *Cb, in the way:* prose only, as spelling is. Curly quotes and long dashes would change markdown's own marks and stay out. One undo has to give back what was typed.
+- *In a terminal:* both can be done there.
+- *For the user:* replacements alone, which is what the review suggests to begin with, or corrections as well.
+
+**D. Linking extras.**
+
+- *Da:* `links::typing` stops at the `#` today. It is small, and could be built with any other milestone.
+- *Db:* read from `aliases:`, as Obsidian writes it. The app never writes front matter by itself, so an alias is typed by the user. A file's name comes before an alias when both would answer.
+- *Dc:* the title as whole words, outside links and code. A title that is an everyday word would be found everywhere, so a limit is needed. Linking several at once changes several notes, so the lines are shown first, as they are when a tag is renamed. `get_backlinks` leaves private folders out, and so must this.
+- *Dd:* this moves text between files, so links, headings linked to, relative pictures, pins and earlier versions all have to follow, and `⌘Z` in the list has to take it back. It is the largest part.
+- *In a terminal:* nothing different.
+
+**E. Calendar and Reminders.**
+
+- *In the way:* macOS asks the user for permission, and the hardened runtime wants an entitlement for calendars. The app has none today: [the release guide](release.md) says so and `scripts/verify.sh` fails a bundle with one, so both change. It needs a new crate, `objc2-event-kit`, whose licence is Zlib, Apache-2.0 or MIT. Its version is chosen when the work starts.
+- *Ea:* events are shown and never written into a note, and assistants are not given them. Both are proposals.
+- *Eb:* a todo's day is written in its own line (decision 58), so a reminder is a second copy that can disagree with it. What happens then has to be designed first. The review suggests building Ea and living with it before Eb.
+- *In a terminal:* macOS may take the request as the terminal's and not the app's. That is tried before anything is built.
+- *For the user:* whether Eb is wanted at all.
+
+**F. Word export.**
+
+- *In the way:* macOS can make a `.docx` from HTML, which would have been the short way. It was tried on 31 December 2026 with `textutil` and a small page: the words, bold and indents were kept, and the heading styles, the table, the link, the lists as lists and the picture were lost. So the app has to write the file itself, with `docx-rs` (MIT) or with `zip` and `quick-xml`, which are in the lock file already.
+- *To find out:* how diagrams and formulas go in. Every Word takes a PNG, and only newer ones an SVG.
+- *In a terminal:* it is made the way the other exports are there.
+
+**G. Front matter fields.** Today Read shows the tags as chips and nothing else of the front matter.
+
+- *What is shown:* names and values as they are written, under the tags. Anything more than a word, a number, a date or a list is shown as its source. Exports go on leaving front matter out.
+- *Not in it:* editing the fields there, and tables of notes made from them, as Obsidian has.
+- *In a terminal:* nothing different.
+- *For the user:* whether the fields are always open, or folded until they are clicked.
+
+**H. Shortcuts, Services and the Share menu.** Section 3.17 has what the app does for the rest of macOS.
+
+- *What changed:* Shortcuts and the Share menu were left out because this Mac had no full Xcode. It has had Xcode 27.3 since [spike 6](spikes.md#spike-6-a-note-on-ios), with the tool that App Intents need. The Command Line Tools are still the ones selected, so a script names Xcode with `DEVELOPER_DIR`, as the spike's does.
+- *Ha:* needs neither Xcode nor Swift. It is an entry in `Info.plist` and an object that answers, which `objc2-app-kit` can give macOS. It was not one of the gaps in the review and is added here because it does part of the same job sooner.
+- *Hb:* a throwaway in `spikes/`. Can the actions and the extension be built by a script with no Xcode project, signed inside `Russ.MD.app`, and pass notarisation? As far as is known an extension has to be sandboxed. If so, it cannot write to the notes folder, and would hand over through `russmd://`, which waits for the user to save.
+- *In the way:* it would be the first Swift in the app, and the README says that full Xcode is not needed to build it. The review suggests keeping that true, with these parts left out of a build without Xcode.
+- *In a terminal:* it belongs to macOS. It goes in the list of what a terminal cannot do.
+- *For the user:* whether Swift in the app is acceptable, which decides Hc and Hd.
+
+**Looked at and not proposed.** Locked notes, because a note is a plain file that any app can read. A canvas, which the review found in Obsidian. Plugins, publishing, sync of the app's own, an iPhone app and AI inside the app stay out, as section 1 says.
+
 ## 7. Risks
 
 | Risk | Why it matters | What we do about it |
@@ -3394,7 +3481,7 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 | Inline styling | The hardest feature, and the one most likely to overrun. | Available from the note switch. Sized in milestone 0 at 6,000 to 10,000 lines on GPUI Kit's `editor_host`, which is new and has no known users, so the milestone begins by proving one paragraph. Built on 20 December 2026 in about 5,500 lines, on the source editor's own state. What is left: in a very long note it takes about 125 ms a key, against section 4's no dropped frames at 10,000 lines, because the whole note is parsed again on every key; it stays experimental, with Source the default, until that is done or found not to matter. |
 | One font in the source editor | The design first asked for monospaced fenced code in the source view. `Editor` draws one font at one size. | Accepted for the first version: body font on the code background (decision 21). Fixed by the inline editor in milestone 9. |
 | Glass legibility | The window's glass is the panel colour, and since decision 55 a lighter mix of it outside the sidebar, at a set opacity over the system blur, and GPUI's blurred window is blur only, without the tint macOS adds to its own sidebars. So the rest of whatever is behind the window comes through. Measured on screen in milestone 1 at the design's first value of 64%: Paper Dark over a white window turns the glass mid-grey, and muted text on it (dates, counts, the search field, the Folders label) drops to 1.15:1; Paper Light over a near-black window gives 1.04:1. Over a backdrop of its own brightness each theme looks like the mockup. | Answered on 19 December 2026 (decision 25): the default is 70% and the value is a setting from 50% to 100%, so anyone whose desktop makes the sidebar hard to read can raise it, up to a solid window. Measured in the same two cases: 80% gives 2.1:1 and 1.5:1, 90% gives 2.9:1 and 1.9:1, and a solid panel 3.8:1 and 2.3:1. At 70% the same mix works out at about 1.4:1 and 1.2:1 (calculated, not measured), so the default still loses muted text over a backdrop of the opposite brightness; that was accepted for the look. `--glass <percent>` still tries a value for one run without saving it. |
-| Xcode | This Mac has only the Command Line Tools and no `metal` compiler. By default GPUI compiles its Metal shaders at build time, which needs full Xcode. | GPUI Kit turns on GPUI's `runtime_shaders` feature, which compiles them at start-up instead, and its install guide asks only for the Command Line Tools. So development can start without Xcode. Milestone 8 measured what runtime compilation costs at launch, on 20 December 2026 on this Mac (an M5 Pro): the call GPUI makes when it opens a window, `newLibraryWithSource` on its 71 KB of shader source, takes 114 to 122 ms the first time (five runs) and half a millisecond after that, in the same process or a new one, because macOS keeps the compiled library in the app's Metal cache. So the cost is about 115 ms once, at the first launch after the app is installed or updated or the system has cleared its caches, and nothing that can be noticed on any other launch or for any later window. Launch to a window took 150 to 210 ms and to a typed character 167 to 209 ms (five launches of an optimised build with the cache warm), so a cold launch is still well inside the half-second target and precompiled shaders are not needed for it. The compile was timed by itself from a Swift script, not inside the app, and only on this Mac; an Intel Mac or an older one will be slower by an amount that has not been measured. Milestone 8b assembled the bundle, signed it ad hoc and checked it with the Command Line Tools alone. The signed build runs on GitHub's runner, which has Xcode, and uses nothing that the Command Line Tools lack, apart from one line that prints which Xcode it was ([`release.md`](release.md), section 5). |
+| Xcode | This Mac builds with the Command Line Tools, which have no `metal` compiler. (Xcode 27.3 has been here too since spike 6, and is not the one selected.) By default GPUI compiles its Metal shaders at build time, which needs full Xcode. | GPUI Kit turns on GPUI's `runtime_shaders` feature, which compiles them at start-up instead, and its install guide asks only for the Command Line Tools. So development can start without Xcode. Milestone 8 measured what runtime compilation costs at launch, on 20 December 2026 on this Mac (an M5 Pro): the call GPUI makes when it opens a window, `newLibraryWithSource` on its 71 KB of shader source, takes 114 to 122 ms the first time (five runs) and half a millisecond after that, in the same process or a new one, because macOS keeps the compiled library in the app's Metal cache. So the cost is about 115 ms once, at the first launch after the app is installed or updated or the system has cleared its caches, and nothing that can be noticed on any other launch or for any later window. Launch to a window took 150 to 210 ms and to a typed character 167 to 209 ms (five launches of an optimised build with the cache warm), so a cold launch is still well inside the half-second target and precompiled shaders are not needed for it. The compile was timed by itself from a Swift script, not inside the app, and only on this Mac; an Intel Mac or an older one will be slower by an amount that has not been measured. Milestone 8b assembled the bundle, signed it ad hoc and checked it with the Command Line Tools alone. The signed build runs on GitHub's runner, which has Xcode, and uses nothing that the Command Line Tools lack, apart from one line that prints which Xcode it was ([`release.md`](release.md), section 5). |
 | GPUI is pre-1.0, GPUI Kit is days old | GPUI's APIs change between minor releases, and GPUI Kit 1.0 was published five days before this plan. | Pin exact versions; upgrade deliberately, one milestone boundary at a time, using GPUI's migration guide. |
 | Cloud folders | Files that are not downloaded yet, sync conflicts, and macOS permission prompts for iCloud Drive and Documents. | Background file access, the conflict rule in section 3.6, clear usage descriptions in the app bundle, and testing against a real iCloud Drive folder. Milestone 1 tested the detection against temporary folders only, because a development build is never pointed at real notes; a sample folder in a real iCloud Drive is still to be tried, when asked for. Milestone 8 built the showing and fetching of a file that is not downloaded from Apple's documentation, and checked it with stand-in files only, for the same reason: what a real sync client does when the app reads such a file is the first thing to try in that folder. |
 | Hotkeys and the floating panel | GPUI has no global hotkey support, and the `global-hotkey` crate has to be created on the main thread and fed into GPUI's event loop; nobody has published an example with GPUI 0.3. Showing a panel over a full-screen app and taking keyboard focus without pulling the main window forward depends on window-level details GPUI may not expose. | Spiked in milestone 0. The shortcuts register, and GPUI's pop-up window kind is already a non-activating panel that joins all Spaces; opening it left the main window where it was. Not yet seen by a person: a physical key press, typing into the panel from another app, and the panel over a full-screen app. Milestone 4 built both on the same two pieces, and could go no further than the spike on these three: macOS accepts the registrations and refuses them to a second copy, the panel is at pop-up level on the main display, and no person has yet pressed a key (the steps are in the milestone 4 note in section 6). The menu bar icon is in the same position: it is made and drawn, and a real click on it has not been tried. Fallback, if one of them fails: a small native shim through `objc2`. |
@@ -3417,7 +3504,7 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 Written before the build began and kept as a record. Milestones 0 to 4 have been built since.
 
 - Nothing needs installing. GPUI Kit asks for macOS 15 or later, the Command Line Tools and Rust 1.100 or later; this Mac has macOS 27.3, the Command Line Tools and Rust 1.100. Milestone 0 built and ran the workspace this way.
-- Full Xcode is optional for now (see the Xcode row in section 7).
+- Full Xcode is optional (see the Xcode row in section 7). Milestone H in section 6.1 is the first thing proposed that would need it.
 - Suggested before the build began, and still worth doing: install Quiet.md and use it for a day (section 5.5). It will sharpen what Russ.MD should do differently. The decisions in section 2 are locked now, so anything it prompts is a change for the user to ask for.
 
 ## 9. Open questions
