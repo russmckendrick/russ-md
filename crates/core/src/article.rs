@@ -328,7 +328,13 @@ pub(crate) fn is_block(name: &str) -> bool {
 }
 
 impl Tree {
+    /// Reads a page from the web, or as much of it as is ever needed.
     pub(crate) fn parse(text: &str) -> Tree {
+        Tree::parse_up_to(text, NODES)
+    }
+
+    /// Reads no more than `most` tags and pieces of text.
+    pub(crate) fn parse_up_to(text: &str, most: usize) -> Tree {
         let mut tree = Tree(vec![Node {
             kind: Kind::Element("html".to_owned()),
             attributes: Vec::new(),
@@ -337,7 +343,7 @@ impl Tree {
         }]);
         let mut open: Vec<usize> = vec![0];
         let mut rest = text;
-        while !rest.is_empty() && tree.0.len() < NODES {
+        while !rest.is_empty() && tree.0.len() < most {
             let Some(at) = rest.find('<') else {
                 tree.text(&open, rest);
                 break;

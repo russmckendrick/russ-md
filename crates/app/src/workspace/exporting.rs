@@ -1,5 +1,5 @@
-//! Exporting the open note as a web page or a PDF (the plan, section 3.7; the design
-//! document, section 11).
+//! Exporting the open note as a web page, a PDF or a Word document (the plan, sections 3.7
+//! and 3.40; the design document, section 11).
 //!
 //! `crate::making` makes the file, from the note as it stands in the editor, saved or not.
 //! What is here asks where it is to go and says what became of it.
@@ -13,15 +13,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::{AppContext, ClipboardItem, Context, Window};
-use russmd_core::colour::Rgb;
 use russmd_core::embed::Embeds;
 use russmd_core::exporting::{Kind, LeftOut, stem};
-use russmd_core::theme::ThemeTokens;
 use russmd_core::{Error, fs, lang, locations, note};
 
 use super::{SheetState, Workspace};
-use crate::actions::{CopyCode, ExportHtml, ExportPdf, PrintNote, SaveDiagram, SaveImage};
-use crate::making::{Made, Making, ToPrint, page_of};
+use crate::actions::{
+    CopyCode, ExportHtml, ExportPdf, ExportWord, PrintNote, SaveDiagram, SaveImage,
+};
+use crate::making::{Made, Making, ToPrint, on_white, page_of};
 use crate::notices::{self, Level};
 use crate::pdf::{self, Progress};
 use crate::reader::{COPIED_FOR, Copied, Diagrams};
@@ -75,9 +75,7 @@ impl Workspace {
                 .map(|stem| stem.to_string_lossy().into_owned())
                 .unwrap_or_default()
         });
-        let mut tokens = ThemeTokens::pro_light(Session::global(cx).settings.accent);
-        // The page is the paper's own white, or the text would stand on a tinted patch.
-        tokens.bg = Rgb::WHITE;
+        let tokens = on_white(&Session::global(cx).settings);
         let embeds = Embeds::new(self.index.clone(), &rel);
         self.printing = true;
         let page = cx.background_spawn(async move {
@@ -135,6 +133,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.export(Kind::Pdf, window, cx);
+    }
+
+    pub(super) fn export_word(
+        &mut self,
+        _: &ExportWord,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.export(Kind::Word, window, cx);
     }
 
     // ----- What the buttons in a block's corner do --------------------------------------
@@ -399,7 +406,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let session = Session::global(cx);
-        let tokens = session.export_tokens(cx.window_appearance());
+        let tokens = match export.kind {
+            Kind::Word => on_white(&session.settings),
+            Kind::Html | Kind::Pdf => session.export_tokens(cx.window_appearance()),
+        };
         let cache = session.cache_dir.join("exports");
         self.export_folder = path.parent().map(Path::to_path_buf);
         let (kind, title) = (export.kind, export.title.clone());
@@ -412,6 +422,7 @@ impl Workspace {
             to: path.clone(),
             replaces: as_given,
             tokens,
+            paper: pdf::paper(),
             index: self.index.clone(),
             cache,
         };

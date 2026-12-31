@@ -126,6 +126,22 @@ fn a_note_is_exported_by_the_app_to_where_it_is_told() {
     let beside = run.beside("Plan.pdf");
     assert!(offered.ends_with("/Plan.pdf") && !offered.contains("Downloads"));
     assert_eq!(beside.file_name(), Path::new(&offered).file_name());
+
+    // A Word document is asked for in the same way.
+    run.press(KeyCode::Esc);
+    run.command_named("word doc");
+    let foot = run.foot();
+    assert!(foot.starts_with("Export as Word Document  "), "{foot}");
+    let ask = run.save_as(&run.beside("Report"));
+    run.save(ask);
+    let order = run.order();
+    assert_eq!(order.kind, Kind::Word);
+    assert_eq!(order.to, run.beside("Report.docx"));
+    let screen = run.screen();
+    assert!(
+        screen.contains("Exported “Plan” as a Word document."),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -177,7 +193,7 @@ fn without_the_app_it_is_said_what_makes_them() {
     assert!(said.trouble);
     assert_eq!(
         said.text,
-        "Russ.MD makes the web page and the PDF, and it was not found beside this command. \
+        "Russ.MD makes the exports, and it was not found beside this command. \
          Nothing was saved."
     );
 }

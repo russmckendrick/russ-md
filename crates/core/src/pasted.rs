@@ -200,7 +200,7 @@ pub fn save_all(pictures: &[Picture], keep: &Keep) -> (Saved, Vec<Error>) {
 }
 
 /// The picture in a `data:` address, if it is one that the app knows.
-fn held(address: &str) -> Option<(images::Kind, Vec<u8>)> {
+pub(crate) fn held(address: &str) -> Option<(images::Kind, Vec<u8>)> {
     let (about, data) = address.get(5..)?.split_once(',')?;
     if !address[..5].eq_ignore_ascii_case("data:") || !about.trim_end().ends_with(";base64") {
         return None;

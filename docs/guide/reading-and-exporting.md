@@ -63,7 +63,7 @@ Press `⌘P`, or choose **File → Print…**. The macOS print panel shows the p
 
 ## Exporting
 
-Choose **File → Export as Web Page…** or **File → Export as PDF…**. Neither has a key. Both are also in the command palette, which `⌘K` opens, and in [the terminal version](from-a-terminal.md#exporting).
+Choose **File → Export as Web Page…**, **File → Export as PDF…** or **File → Export as Word Document…**. None has a key. They are also in the note's menu, in the command palette, which `⌘K` opens, and in [the terminal version](from-a-terminal.md#exporting).
 
 The open note is exported as it stands in the editor, saved or not. The macOS save panel asks where to put it. The first time it starts in Downloads, and after that in the folder you last exported to while the app stays open. The file is named after the note's file.
 
@@ -92,9 +92,23 @@ The PDF is the same page, printed to a file on the paper size macOS has as its d
 
 Only one PDF is made at a time. If you ask for a second, the app says **A PDF is already being made**. Export again when it is finished.
 
+### A Word document
+
+The Word document is for going on with the note in Word, or in another app that opens `.docx` files. What is in it is Word's own:
+
+- Headings, lists, quotations and code have styles. Change a style in Word and all of them change.
+- Tables, links and footnotes are real ones. The headings are in Word's navigation pane, and a table that goes over a page repeats its first row.
+- A todo has a box you can tick by clicking it. That does not change the note.
+- Diagrams and formulas are pictures. A formula has what you typed as its description.
+- Callouts, the cards of files and notes shown in this one are in boxes.
+
+What is left out is the same as in a web page. The text is in Arial and the headings in Georgia, which most computers have, and the paper is the size macOS has as its default.
+
 ### Which theme
 
-An export is in Pro Light, whatever theme the app is in. To export in the theme you are using, with its accent, turn on **Settings → Appearance → Exports → Export in the current theme**. The size of the text and the width of the page keep the design's own values, and are not affected by your text settings.
+A Word document is always in Pro Light on white, with your accent.
+
+A web page or a PDF is in Pro Light too, whatever theme the app is in. To export one in the theme you are using, with its accent, turn on **Settings → Appearance → Exports → Export in the current theme**. The size of the text and the width of the page keep the design's own values, and are not affected by your text settings.
 
 ### Where it goes
 

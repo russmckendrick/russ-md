@@ -232,9 +232,9 @@ If a note has a [conflict copy](how-notes-are-kept.md#when-something-else-change
 
 ### Exporting
 
-Press `.` on a note and choose **Export as Web Page…** or **Export as PDF…**. The foot shows where the file will go, in Downloads to begin with. Change the folder or the name if you like, and press `↩`. If a file of that name is there already, you are asked before it is replaced.
+Press `.` on a note and choose **Export as Web Page…**, **Export as PDF…** or **Export as Word Document…**. The foot shows where the file will go, in Downloads to begin with. Change the folder or the name if you like, and press `↩`. If a file of that name is there already, you are asked before it is replaced.
 
-The file is the same as one [exported from the app](reading-and-exporting.md#exporting), which makes it for you in the background. The foot says where it is and what could not be included, and **Show Last Export in Finder**, under `:`, finds it. With **Export in the current theme** on, it is in the theme of the terminal version.
+The file is the same as one [exported from the app](reading-and-exporting.md#exporting), which makes it for you in the background. The foot says where it is and what could not be included, and **Show Last Export in Finder**, under `:`, finds it. With **Export in the current theme** on, a web page or a PDF is in the theme of the terminal version.
 
 Press `tab` in a note to go to a block of code or an image. `↩` copies the code, or saves the image as a file. A [diagram](#diagrams) is saved from its own page, with `s`.
 
@@ -254,7 +254,7 @@ If something else changes the file while you have typing that is not saved, you 
 
 ### Renaming, moving and deleting
 
-Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions**, **Export as Web Page…**, **Export as PDF…** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
+Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions**, **Export as Web Page…**, **Export as PDF…**, **Export as Word Document…** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
 
 - **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
 - **Move To** lists your folders. Type a few letters to find one.

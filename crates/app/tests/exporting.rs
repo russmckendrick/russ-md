@@ -68,6 +68,22 @@ fn a_note_is_exported_with_no_window() {
     assert_eq!(std::fs::read_to_string(&page).unwrap(), "mine");
     assert_eq!(export(dir.path(), Kind::Html, &page, true), Ok(without_one));
 
+    // A Word document is a zip, with the notes shown in this one and the app's colours in it.
+    let word = dir.path().join("Plan.docx");
+    assert_eq!(
+        export(dir.path(), Kind::Word, &word, false),
+        Ok(without_one)
+    );
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&word).unwrap()).unwrap();
+    let mut text = String::new();
+    let mut part = zip.by_name("word/document.xml").unwrap();
+    std::io::Read::read_to_string(&mut part, &mut text).unwrap();
+    assert!(text.contains(">From the other.</w:t>"));
+    assert!(
+        text.contains("/></w:rPr><w:t xml:space=\"preserve\">fn</w:t>"),
+        "{text}"
+    );
+
     // The system's web view prints a PDF, and nothing is left of the making of it.
     let pdf = dir.path().join("Plan.pdf");
     assert_eq!(export(dir.path(), Kind::Pdf, &pdf, false), Ok(without_one));

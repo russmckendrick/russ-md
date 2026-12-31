@@ -3147,6 +3147,7 @@ impl Workspace {
             .on_action(cx.listener(Self::open_wiki_link))
             .on_action(cx.listener(Self::export_html))
             .on_action(cx.listener(Self::export_pdf))
+            .on_action(cx.listener(Self::export_word))
             .on_action(cx.listener(Self::print_note))
             // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
             // own. No field here has one, so the field passes them up, and they mean

@@ -7349,9 +7349,11 @@ dependencies = [
  "objc2-image-io",
  "objc2-service-management",
  "objc2-web-kit",
+ "resvg",
  "russmd-core",
  "serde_json",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

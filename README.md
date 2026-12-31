@@ -38,7 +38,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 **Reading**
 
 - `⌘E` shows the note rendered: headings, tables, highlighted code with a Copy button, todo boxes you can tick, images, and [Mermaid](https://mermaid.js.org/) diagrams drawn in the theme's colours.
-- A note can be exported as a single web page or as a PDF.
+- A note can be exported as a single web page, a PDF or a Word document.
 
 **Through the day**
 

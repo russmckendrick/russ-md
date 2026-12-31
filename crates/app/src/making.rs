@@ -4,7 +4,7 @@
 //! read into it and its diagrams drawn into it. A web page is saved as it is. For a PDF the
 //! system's web view prints it to a file in the cache (`crate::pdf`), each page is given the
 //! theme's paper colour (`core::paper`), and the finished file is moved to where it was asked
-//! for.
+//! for. A Word document is made of the page by `core::word`.
 //!
 //! The window does this for the note in it (`workspace::exporting`), and `crate::headless`
 //! for the terminal version. Only the printing is on the main thread.
@@ -13,15 +13,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use russmd_core::colour::Rgb;
-use russmd_core::dates::{self, Date};
+use russmd_core::dates::{self, Date, Timestamp};
 use russmd_core::embed::Embeds;
 use russmd_core::export::{self, Highlighter, Options, Page};
 use russmd_core::exporting::{Kind, LeftOut};
 use russmd_core::index::Index;
+use russmd_core::settings::Settings;
 use russmd_core::theme::ThemeTokens;
-use russmd_core::{Error, Result, emoji, fs, lang, paper};
+use russmd_core::{Error, Result, emoji, fs, lang, paper, word};
 
 use crate::code_tokens::KitHighlighter;
+use crate::drawings::Painter;
 use crate::pdf;
 
 /// An export that is to be made.
@@ -38,7 +40,10 @@ pub struct Making {
     pub to: PathBuf,
     /// Whether it may take the place of a file that is there.
     pub replaces: bool,
+    /// The colours an export is in, which are not for a Word document (`on_white`).
     pub tokens: ThemeTokens,
+    /// The width and the height of the paper, in points, as `pdf::paper` has it.
+    pub paper: (f32, f32),
     /// The notes that can be shown in this one.
     pub index: Arc<Index>,
     /// Where a PDF is while it is being made.
@@ -78,7 +83,7 @@ impl Making {
             });
         }
         let embeds = Embeds::new(self.index, &self.rel);
-        let on_paper = self.kind == Kind::Pdf;
+        let on_paper = self.kind != Kind::Html;
         let page = page_of(
             &self.text,
             embeds,
@@ -89,9 +94,29 @@ impl Making {
             on_paper,
         );
         let left_out = LeftOut::of(&page);
-        if !on_paper {
-            fs::write_atomic(&self.to, page.html.as_bytes())?;
-            return Ok(Made::Done(left_out));
+        match self.kind {
+            Kind::Html => {
+                fs::write_atomic(&self.to, page.html.as_bytes())?;
+                return Ok(Made::Done(left_out));
+            }
+            Kind::Word => {
+                let options = word::Options {
+                    tokens: &self.tokens,
+                    title: &self.title,
+                    made: Timestamp::now(),
+                    paper: self.paper,
+                    drawer: &Painter,
+                };
+                let made = word::document(&page, &options);
+                let (file, left_out) = made.map_err(|source| Error::Io {
+                    action: lang::exporting::export_to(),
+                    path: self.to.clone(),
+                    source,
+                })?;
+                fs::write_atomic(&self.to, &file)?;
+                return Ok(Made::Done(left_out));
+            }
+            Kind::Pdf => {}
         }
         // The system writes the PDF a page at a time. It does that in the cache, and the
         // finished file is moved to the destination.
@@ -112,6 +137,14 @@ impl Making {
             paper: (self.tokens.bg, self.tokens.muted),
         }))
     }
+}
+
+/// Pro Light on the paper's own white, for what is printed and for a Word document, whatever
+/// the setting says. On any other colour the text would stand on a tinted patch.
+pub fn on_white(settings: &Settings) -> ThemeTokens {
+    let mut tokens = ThemeTokens::pro_light(settings.accent).with_highlight(settings.highlight);
+    tokens.bg = Rgb::WHITE;
+    tokens
 }
 
 impl ToPrint {

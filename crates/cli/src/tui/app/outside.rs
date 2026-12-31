@@ -368,6 +368,7 @@ impl App {
             Offer::rule(),
             item(Kind::Html.label(), "", Do::Export(Kind::Html)),
             item(Kind::Pdf.label(), "", Do::Export(Kind::Pdf)),
+            item(Kind::Word.label(), "", Do::Export(Kind::Word)),
             item(lang::common::show_in_finder(), "", Do::ShowInFinder),
             Offer::rule(),
             item(lang::terminal::close_the_file(), "esc", Do::CloseFile),

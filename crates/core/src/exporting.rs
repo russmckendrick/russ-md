@@ -25,6 +25,7 @@ pub const FLAG: &str = "--export";
 pub enum Kind {
     Html,
     Pdf,
+    Word,
 }
 
 impl Kind {
@@ -32,6 +33,7 @@ impl Kind {
         match self {
             Kind::Html => "html",
             Kind::Pdf => "pdf",
+            Kind::Word => "docx",
         }
     }
 
@@ -40,6 +42,7 @@ impl Kind {
         match self {
             Kind::Html => lang::exporting::web_page(),
             Kind::Pdf => lang::common::pdf(),
+            Kind::Word => lang::exporting::word_document(),
         }
     }
 
@@ -48,6 +51,7 @@ impl Kind {
         match self {
             Kind::Html => lang::common::export_as_web_page(),
             Kind::Pdf => lang::common::export_as_pdf(),
+            Kind::Word => lang::common::export_as_word_document(),
         }
     }
 

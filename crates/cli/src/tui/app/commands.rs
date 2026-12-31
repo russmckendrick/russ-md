@@ -1024,6 +1024,7 @@ impl App {
             ),
             (about, Kind::Html.label(), "", Do::Export(Kind::Html)),
             (about, Kind::Pdf.label(), "", Do::Export(Kind::Pdf)),
+            (about, Kind::Word.label(), "", Do::Export(Kind::Word)),
             (true, lang::common::quick_capture(), "a", Do::QuickCapture),
             (true, lang::commands::show_todo(), "2", Do::Go(Place::Todo)),
             (
@@ -1668,7 +1669,7 @@ impl App {
             menu.push(item(versions, "", Do::ShowHistory));
             menu.push(Offer::rule());
             let export = |kind: Kind| item(kind.label(), "", Do::Export(kind));
-            menu.extend([export(Kind::Html), export(Kind::Pdf)]);
+            menu.extend([Kind::Html, Kind::Pdf, Kind::Word].map(export));
         }
         menu.extend([rule, trash]);
         menu

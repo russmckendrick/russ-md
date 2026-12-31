@@ -47,10 +47,13 @@ objc2.workspace = true
 kurbo.workspace = true
 flate2.workspace = true
 image.workspace = true
+resvg.workspace = true
 global-hotkey.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# What a test reads an exported Word document with.
+zip.workspace = true
 
 [lints]
 workspace = true

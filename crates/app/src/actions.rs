@@ -524,6 +524,8 @@ actions!(
         ExportHtml,
         /// Save the open note as a PDF.
         ExportPdf,
+        /// Save the open note as a Word document (section 3.40).
+        ExportWord,
         /// Print the open note, with the system's print panel.
         PrintNote,
         /// Open the system's Share menu for the open note, or the selected ones.
@@ -2963,6 +2965,10 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (lang::commands::print_note(), Box::new(PrintNote)),
         (lang::common::export_as_web_page(), Box::new(ExportHtml)),
         (lang::common::export_as_pdf(), Box::new(ExportPdf)),
+        (
+            lang::common::export_as_word_document(),
+            Box::new(ExportWord),
+        ),
         (lang::common::quick_capture(), Box::new(ToggleCapture)),
         (lang::commands::show_todo(), Box::new(ShowTodo)),
         (

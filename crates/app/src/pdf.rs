@@ -32,6 +32,12 @@ const PRINT_LIMIT: Duration = Duration::from_secs(120);
 /// How long the loaded page is left before it is printed, so that it is laid out.
 const SETTLE: Duration = Duration::from_millis(150);
 
+/// The width and the height of the paper macOS has as its default, in points.
+pub fn paper() -> (f32, f32) {
+    let size = objc2_app_kit::NSPrintInfo::sharedPrintInfo().paperSize();
+    (size.width as f32, size.height as f32)
+}
+
 /// How a print job is getting on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Progress {

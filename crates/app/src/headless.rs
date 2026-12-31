@@ -10,15 +10,15 @@ use std::io::Read;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use russmd_core::exporting::{Answer, Order};
+use russmd_core::exporting::{Answer, Kind, Order};
 use russmd_core::index::Index;
 use russmd_core::settings::Settings;
 use russmd_core::theme::{self, ThemeTokens, Themes};
 use russmd_core::{exporting, library, note};
 
 use crate::document::sentence;
-use crate::making::{Made, Making, ToPrint};
-use crate::pdf::Progress;
+use crate::making::{Made, Making, ToPrint, on_white};
+use crate::pdf::{self, Progress};
 
 pub fn export() -> ExitCode {
     let mut asked = String::new();
@@ -45,7 +45,11 @@ fn make(order: Order) -> Answer {
     let making = Making {
         kind: order.kind,
         title: note::title(&order.text).unwrap_or_else(|| exporting::stem(&order.rel)),
-        tokens: tokens(&settings, &order),
+        tokens: match order.kind {
+            Kind::Word => on_white(&settings),
+            Kind::Html | Kind::Pdf => tokens(&settings, &order),
+        },
+        paper: pdf::paper(),
         index: Arc::new(Index::default().updated(&library)),
         cache: order.caches.join("exports"),
         root: order.root,

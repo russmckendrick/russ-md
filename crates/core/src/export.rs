@@ -57,7 +57,7 @@ pub const PRINT_SCALE: f32 = 0.78;
 const MATHS_SIZE: f32 = 32.;
 /// The font diagrams are labelled in: the one the read view uses, so that a diagram is
 /// laid out the same in both.
-const DIAGRAM_FONT: &str = "Helvetica Neue";
+pub const DIAGRAM_FONT: &str = "Helvetica Neue";
 
 /// The largest image carried inside a page. A bigger one is left out, with its
 /// alternative text in its place, so that one photograph cannot make a page of 100 MB.
@@ -143,7 +143,7 @@ impl Previews for Plain {
 }
 
 /// An exported page, and what could not go into it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
     pub html: String,
     /// How many diagrams were drawn into the page.

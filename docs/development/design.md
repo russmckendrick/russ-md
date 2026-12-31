@@ -1164,6 +1164,13 @@ Built in milestone 6 with the read view's own look, and redesigned on 22 Decembe
 - **Printing** uses the same page on white, without the foot.
 - **Diagrams** are the read view's drawings (section 7.7), in the export theme's colours, as vectors in both files.
 
+**A Word document** (milestone 29) is not a page of the app's own but one that somebody will change, so it is plainer and its look is in Word's styles.
+
+- **Colours.** Pro Light's with the user's accent, on white, whatever theme the exports are in. The setting is not for it, since a page in Word is white.
+- **Type.** Georgia for headings and quotations, Arial for text and Menlo for code, with Consolas in its place where there is no Menlo. The system's own fonts are only on a Mac. The title is 24 points, the levels under it 16, 13, 11, 10 and 10, text 11 and code 9. Margins are an inch.
+- **Boxes.** A callout has its wash and its edge, with its name in its own colour and no icon. A card is as wide as in the page, 440, with its picture no higher than 268. A quotation has a line at its left, and code the tint and the hairline that it has in a page, without the language's name.
+- **Left out** of the page's look: the line above the title, the contents and the foot. Word makes a list of contents and page numbers itself when they are wanted.
+
 ## 12. Notes for building it in GPUI
 
 - The window uses the macOS blurred background with a transparent title bar, and the traffic lights are repositioned over the sidebar. The sheet is an ordinary opaque element with rounded corners drawn over it.

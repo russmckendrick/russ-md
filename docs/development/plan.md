@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first two, 26, search filters, and 27, front matter fields, are built. The next is 28, copy and paste with formatting. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
+Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first four are built: 26, search filters, 27, front matter fields, 28, copy and paste with formatting, and 29, Word export. The next is 30, writing comforts. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
 
 The design record below preserves decisions in their original order. Decision 75 incorporates the follow-up changes to navigation, calendars, Links, Explore and themes.
 
@@ -391,7 +391,7 @@ Sync clients and other editors will modify the folder while the app is open.
   - **Saving is atomic,** like a note's, and runs off the main thread. Nothing but the image goes into the notes folder.
 - **Ordinary links and images when something moves.** Built in milestone 6. An address in `[text](path)` or `![alt](path)` is relative to the note it is in, so it breaks both when its target moves and when the note itself changes folder, which is how every image in `assets/` is linked. When a note or a folder is renamed or moved in the app, those addresses are rewritten in the same pass as the wiki links and by the same rules: in every note that pointed at what moved, and in the moved note itself. Only the path is replaced; a heading after `#`, a title in quotes, angle brackets round the address and an omitted `.md` stay as written, and a space in the new path is written as `%20` unless the address is in angle brackets. A renamed folder takes the images in it along. Web addresses, links by reference (`[text][ref]`), addresses inside code, and paths that leave the notes folder are not touched. Nothing is rewritten for a move made outside the app.
 - **Diagrams.** A fenced code block marked `mermaid` is drawn as a diagram in the read view, in the note's theme colours, in place of the code. In the source style of the editor it stays as source; in the inline style it is drawn unless the caret is in it. Since milestone 9 a diagram shows Save while the pointer is over it, which writes it as an SVG file, and so does an image alone in its paragraph, which saves a copy of its file; drawn code has Copy and Edit in a title bar. A diagram that does not parse shows its source with the error beneath it. Clicking a diagram opens it larger. Rendering happens on this Mac with no browser and no network access (section 5.6).
-- **Export.** HTML as a single self-contained file with the app's styling. PDF with the same appearance. Diagrams are included in both as drawings, not as code. As built in milestone 6:
+- **Export.** A Word document was added by milestone 29 (section 3.40). HTML as a single self-contained file with the app's styling. PDF with the same appearance. Diagrams are included in both as drawings, not as code. As built in milestone 6:
   - **The commands.** File → Export as Web Page… and Export as PDF…, both also in the palette. Neither has a key. Each exports the open note as it stands in the editor, saved or not, and asks where with the macOS save panel, which starts in Downloads the first time and after that in the folder last exported to in that run. The file is named after the note's file. A name typed without its extension is given it, and in that case an existing file of that name is not replaced, because the panel never asked about it.
   - **The web page** is one file that needs nothing else and asks for nothing: its style sheet is inside it, images from the notes folder are inside it as data, diagrams are inline SVG, and there is no script. A content security policy in the page forbids everything but its own styles and those images. It uses the read view's type scale and the 640-point measure in the export theme's colours (the design document, section 11), with code coloured by the same highlighter and the same four syntax colours as the read view.
   - **Redesigned** on 22 December 2026; section 11 of the design document has the look. Above the note are the day its file was changed and the minutes it takes to read, a long note has a list of its sections, tags are chips, and the pages of a PDF are numbered, which `core::paper` draws with CoreText.
@@ -472,7 +472,7 @@ As built in milestone 5:
 | Global, configurable | Open capture panel |
 | Global, configurable | Bring up today's note |
 
-Milestone 6's commands have no key: Add Image from Address…, Export as Web Page… and Export as PDF… are in the Edit and File menus and in the palette. Pasting an image is `⌘V`, as for text. Nor do milestone 9's: Strikethrough, Code and Link are in the Format menu and the palette. In the inline style every key in the table does what it does in the source style, because the same editor has the keyboard; up and down, page up and page down, `⌘←` and `⌘→` and the same with shift move by the rows as they are drawn, and page up and page down move nine tenths of the view.
+Milestone 6's commands have no key: Add Image from Address…, Export as Web Page… and Export as PDF… are in the Edit and File menus and in the palette, and so since milestone 29 is Export as Word Document…. Pasting an image is `⌘V`, as for text. Nor do milestone 9's: Strikethrough, Code and Link are in the Format menu and the palette. In the inline style every key in the table does what it does in the source style, because the same editor has the keyboard; up and down, page up and page down, `⌘←` and `⌘→` and the same with shift move by the rows as they are drawn, and page up and page down move nine tenths of the view.
 
 The menu bar holds every one of these, and follows what macOS expects of an app (checked item by item in milestone 8). The app's own menu has About Russ.MD, Settings…, Services, Hide Russ.MD, Hide Others, Show All and Quit Russ.MD. File, Edit, Format, View and Go hold the app's commands; macOS supplies the Full Screen item at the end of View. The app keeps its ⌃⌘F shortcut and palette command. The Window menu has Minimise and Zoom, and macOS lists the open windows under them; while the main window is closed the menu has an item that opens it again. An item that needs something typed before it does anything ends in an ellipsis, an item that shows or hides something is named for what it would do next, and an item whose command nothing in the window in front would answer is dimmed. About opens an About window of the app's own: the notebook and the word mark from the website, the version, a link to the website, russ.md, and the copyright line, in the theme. `⌘W` or `Esc` closes it. It replaced the panel macOS gives every app on 20 December 2026, at the user's request, because that panel can show only the app's icon and its name as plain text (the design document, section 14.2). The Help menu, added on 25 December 2026 (decision 60), has the guide, Keyboard Shortcuts, Troubleshooting and Release Notes, each a page in the browser. Until then there was none, because the app had no help to show.
 
@@ -1666,6 +1666,32 @@ Milestone 28 and decision 97, built 31 December 2026. `core::clipboard` asks mac
 
 A debug build uses the pasteboard named in `RUSSMD_PASTEBOARD`, and a `driver` build reads the `.html` file named in `RUSSMD_DRIVER_PASTE`, so that both can be tried without the user's clipboard.
 
+### 3.40 A note as a Word document
+
+Milestone 29, built 31 December 2026. `core::word` makes the file, and Export as Word Document… is beside the other exports in the File menu, a note's menu and the palette, and in the terminal version, which asks the app for it as it does for those.
+
+**The file is written by the app.** macOS can make a `.docx` from HTML, which would have been the short way. It was tried with `textutil` and a small page: the words, bold and indents were kept, and the heading styles, the table, the link, the lists as lists and the picture were lost. A `.docx` is a zip of XML, so it is written with `zip`, which was in the app already, and no crate was added for it.
+
+```mermaid
+flowchart LR
+    note["The note"] --> page["core::export<br/>the exported page"]
+    page --> walk["word::walk<br/>Word's paragraphs and tables"]
+    walk --> pack["word::package<br/>the .docx"]
+    painter["The app paints<br/>drawings as PNG"] --> walk
+```
+
+- **It is made from the exported page,** so the links, the notes shown in this one, the callouts, the cards of files and what is left out are the same in every export, and are settled in one place.
+- **What Word has of its own is used.** Headings, lists, quotations, code and captions have Word's built-in styles. A numbered list is numbered by Word from the number it began at. A todo has a content control to tick. A footnote is one of Word's, and where the note refers to it twice, the second is a cross-reference to the first. A link to a heading goes to a bookmark. The head of a table is repeated on each page.
+- **What Word has nothing for** is a table with one cell: a callout, a card, a note shown in this one, and a quotation with more than paragraphs in it.
+- **A diagram or a formula is a PNG,** which every Word reads and only newer ones an SVG. The app paints it with `resvg`, at the version GPUI has, at three times its size for a diagram. A formula is as large as the text it is in and stands on its line, and its description is what was typed.
+- **Pictures** go in as they are when they are PNG, JPEG or GIF, once each however often they are shown. The rest become PNG, and a photograph that says how it is to be turned is turned, since not everything that opens the file reads that. None is wider than the page or higher than nine tenths of it.
+- **An address that Word would call damaged** is written with what is odd in it as codes. One of more than 2,000 characters is left as words.
+- **The colours** are Pro Light's on white, as they are for printing. The paper is the size macOS has as its default. Section 11 of the design document has the look.
+
+**Limits.** Word has no footnotes in footnotes, so a reference in one is its number and leads nowhere, and a footnote that nothing refers to is at the end. A table with more than 63 columns, the most Word has, is written as lines with tabs. The file does not say who made it.
+
+**Checked** on 31 December 2026. A note with every kind of block was exported from the app, from the terminal version and from `russmd --export`. Each part of the file is valid against the format's schemas. It opened in Word 16.118 for Mac with nothing to repair, its pages were looked at as Word saved them in a PDF, and the user looked at it in Word: "it looked OK". Quick Look and `textutil` read it too. A note of 8,500 lines takes about 3 seconds more than its web page does in a debug build. **Not checked:** Pages, Google Docs, LibreOffice and Word on Windows, none of which is on this Mac.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -2122,14 +2148,14 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 26 | **Search filters** (built 31 December 2026; decision 95; section 3.8) | S | `-word`, `-"some words"` and `-#tag` leave notes out. `in:Work` keeps to a folder and those inside it, and `todo:open` and `todo:done` to notes with such todos. They go together, and work in kept searches, `russmd search`, the terminal version and `search_notes`. |
 | 27 | **Front matter fields** (built 31 December 2026; decision 95; section 3.13) | S | Read and Inline show a note's other front matter fields with its tags. The file is not changed. |
 | 28 | **Copy and paste with formatting** (built 31 December 2026; decisions 95 and 97; section 3.39) | M | Paste with Formatting puts in text copied from a web page or a word processor as markdown, with its headings, lists, links, tables and emphasis, and one undo takes it back. `⌘V` pastes the words alone, as before. Text copied from a note goes into Mail, Pages or Word formatted, and is what it is today wherever only text is taken. |
-| 29 | **Word export** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | M | A note is exported as a `.docx` that opens in Word and Pages with real headings, lists, tables, links and pictures, from the app and the terminal version. |
+| 29 | **Word export** (built 31 December 2026; decision 95; section 3.40) | M | A note is exported as a `.docx` that opens in Word and Pages with real headings, lists, tables, links and pictures, from the app and the terminal version. |
 | 30 | **Writing comforts** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 30a: the line being written stays at one height, and the other paragraphs can be dimmed. 30b: the text replacements set in macOS work in a note, and corrections if they are wanted. |
 | 31 | **Linking extras** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 31a: headings are offered after `[[Note#`. 31b: a note is found by the other names in its front matter. 31c: note info lists the notes that name this one without linking to it, and can make the link. 31d: a note is merged into another, and selected text is moved to a note of its own, with every link still working. |
 | 32 | **Calendar and Reminders** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 32a: a day's events from macOS are shown with its daily note and in the calendars. 32b: todos with a day, and Reminders, are kept in step. |
 | 33 | **Shortcuts, Services and the Share menu** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 33a: selected text in any app is added to today's note from the Services menu. 33b: a spike on what 33c and 33d need. 33c: Shortcuts has actions of the app's own. 33d: a page or some text is sent to the app from the Share menu of another. |
 | 34 | **A board** (planned 31 December 2026; decision 96; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
 
-What is known of milestones 26 to 33, of which 26 to 28 are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
+What is known of milestones 26 to 33, of which 26 to 29 are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -3442,7 +3468,7 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 
 On 31 December 2026 the user asked for a review of the app against other Markdown editors and notes apps, and then for the gaps it found to be written here for them to order, with nothing built. They took one out: "Ignore 6. more importers". So importing stays as it is, from Bear and from bookmarks. Then they put the rest in order: "Quick wins first" (decision 95). The table above has what each is and when it is done.
 
-- **The order is agreed, and nothing else.** 26 to 28 are built, and none of the others is designed. What is marked *for the user* below is asked, and the design agreed, before that milestone is started, and none is started without being asked for.
+- **The order is agreed, and nothing else.** 26 to 29 are built, and none of the others is designed. What is marked *for the user* below is asked, and the design agreed, before that milestone is started, and none is started without being asked for.
 - **27 comes before 31 for a reason besides its size.** The fields and the aliases both need front matter read for more than its tags. 27 makes that and 31b uses it. The others can be built without each other.
 - **Each is for the app and the terminal version,** as [the guide](ux.md#11-in-a-terminal) has it. What a terminal changes is said under each.
 - The other apps are Bear, Obsidian, NotePlan, iA Writer and Typora. What they do was taken from their own pages, from web searches and from general knowledge. None of them was run.
@@ -3453,11 +3479,7 @@ On 31 December 2026 the user asked for a review of the app against other Markdow
 
 **28. Copy and paste with formatting.** Built on 31 December 2026, asked for with "Commit - push and start the next task". The two things that were for the user are decision 97, and section 3.39 has what was built.
 
-**29. Word export.**
-
-- *In the way:* macOS can make a `.docx` from HTML, which would have been the short way. It was tried on 31 December 2026 with `textutil` and a small page: the words, bold and indents were kept, and the heading styles, the table, the link, the lists as lists and the picture were lost. So the app has to write the file itself, with `docx-rs` (MIT) or with `zip` and `quick-xml`, which are in the lock file already.
-- *To find out:* how diagrams and formulas go in. Every Word takes a PNG, and only newer ones an SVG.
-- *In a terminal:* it is made the way the other exports are there.
+**29. Word export.** Built on 31 December 2026, asked for with "start milestone 29, Word export". Section 3.40 has what was built, and what was tried first.
 
 **30. Writing comforts.**
 

@@ -12,8 +12,8 @@ use russmd_core::library::{INBOX_FOLDER, Note};
 
 use super::{Workspace, icon};
 use crate::actions::{
-    AddFileToInbox, ExportHtml, ExportPdf, ManageTemplates, PrintNote, RevealInFinder, ShowFolder,
-    ShowHistory, ShowInbox, ShowNoteMenu, ToggleNoteInfo,
+    AddFileToInbox, ExportHtml, ExportPdf, ExportWord, ManageTemplates, PrintNote, RevealInFinder,
+    ShowFolder, ShowHistory, ShowInbox, ShowNoteMenu, ToggleNoteInfo,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -142,6 +142,7 @@ impl Workspace {
                 Entry::Separator,
                 Entry::item(lang::common::export_as_web_page(), ExportHtml),
                 Entry::item(lang::common::export_as_pdf(), ExportPdf),
+                Entry::item(lang::common::export_as_word_document(), ExportWord),
                 Entry::item(lang::common::print(), PrintNote),
             ];
             let width = window.viewport_size().width;
@@ -167,6 +168,7 @@ impl Workspace {
                 Entry::Separator,
                 Entry::item(lang::common::export_as_web_page(), ExportHtml),
                 Entry::item(lang::common::export_as_pdf(), ExportPdf),
+                Entry::item(lang::common::export_as_word_document(), ExportWord),
                 Entry::item(lang::common::print(), PrintNote),
                 Entry::Separator,
             ],
