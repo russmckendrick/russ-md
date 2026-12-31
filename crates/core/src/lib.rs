@@ -99,6 +99,7 @@ pub mod inline;
 pub mod lang;
 pub mod layout;
 pub mod library;
+pub mod lines;
 pub mod link;
 pub mod links;
 pub mod locations;

@@ -29,6 +29,8 @@ use russmd_core::board::{Column, Columns};
 use russmd_core::dates::Date;
 use russmd_core::due::{self, When};
 use russmd_core::emoji;
+use russmd_core::filing::Step;
+use russmd_core::lines::Lines;
 use russmd_core::repeat::{self, Every, Followed};
 use russmd_core::settings::{SidebarRow, TodoView};
 use russmd_core::theme::Status;
@@ -521,15 +523,8 @@ impl Workspace {
             self.set_todo_in_editor(action, window, cx);
             return;
         }
-        let written = document::change_todo_in_file(
-            self.root.clone(),
-            action.note.clone(),
-            action.line,
-            action.text.to_string(),
-            TodoChange::Done(action.done),
-            cx,
-        );
-        self.say_if_not_changed(written, window, cx);
+        let change = TodoChange::Done(action.done);
+        self.change_in_file(&action.note, action.line, &action.text, change, window, cx);
     }
 
     pub(super) fn set_todo_due(
@@ -578,20 +573,11 @@ impl Workspace {
         {
             let before = self.editor.read(cx).value().to_string();
             if let Ok(Some(after)) = todo::planned(&before, text, line, plan, today) {
-                self.edit_to(&before, &after, window, cx);
-                self.save(window, cx);
+                self.change_in_editor(plan.name(), &before, &after, window, cx);
             }
             return;
         }
-        let written = document::change_todo_in_file(
-            self.root.clone(),
-            note.to_path_buf(),
-            line,
-            text.to_owned(),
-            TodoChange::Plan(plan),
-            cx,
-        );
-        self.say_if_not_changed(written, window, cx);
+        self.change_in_file(note, line, text, TodoChange::Plan(plan), window, cx);
     }
 
     /// Puts an item in another column of the board, from there or from its menu: in the editor
@@ -630,20 +616,12 @@ impl Workspace {
         {
             let before = self.editor.read(cx).value().to_string();
             if let Ok(Some(after)) = todo::moved(&before, text, line, to, today) {
-                self.edit_to(&before, &after.whole, window, cx);
-                self.save(window, cx);
+                let name = lang::todos::change_status();
+                self.change_in_editor(name, &before, &after.whole, window, cx);
             }
             return;
         }
-        let written = document::change_todo_in_file(
-            self.root.clone(),
-            action.note.clone(),
-            line,
-            text.to_owned(),
-            TodoChange::Move(to.clone()),
-            cx,
-        );
-        self.say_if_not_changed(written, window, cx);
+        self.change_in_file(note, line, text, TodoChange::Move(to.clone()), window, cx);
     }
 
     /// Opens the menu that says which todos are shown, under its button.
@@ -704,18 +682,56 @@ impl Workspace {
         }
     }
 
-    /// Waits for a change to an item's note, and says why if it could not be made.
-    fn say_if_not_changed(
+    /// Changes an item in the open note through its editor, so that `⌘Z` in the note takes it
+    /// back too and the save is the note's own.
+    fn change_in_editor(
         &mut self,
-        written: async_channel::Receiver<document::Outcome>,
+        name: &'static str,
+        before: &str,
+        after: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.edit_to(before, after, window, cx);
+        self.save(window, cx);
+        if let (Some(note), Some(lines)) = (self.open.clone(), Lines::between(before, after)) {
+            self.changed_lines(Step::of_lines(name, &note, lines));
+        }
+    }
+
+    /// Changes an item in its note's file, and says why if it could not be done.
+    fn change_in_file(
+        &mut self,
+        note: &Path,
+        line: usize,
+        text: &str,
+        change: TodoChange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (name, note) = (change.name(), note.to_path_buf());
+        let written = document::change_todo_in_file(
+            self.root.clone(),
+            note.clone(),
+            line,
+            text.to_owned(),
+            change,
+            cx,
+        );
+        self.filing.changing();
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Err(problem)) = written.recv().await else {
-                return;
-            };
+            let done = written.recv().await;
             let _ = this.update_in(cx, |this, _, cx| {
+                this.filing.changed();
+                let problem = match done {
+                    Ok(Ok(Some(lines))) => {
+                        this.changed_lines(Step::of_lines(name, &note, lines));
+                        cx.notify();
+                        return;
+                    }
+                    Ok(Err(problem)) => problem,
+                    Ok(Ok(None)) | Err(_) => return,
+                };
                 this.call_out(
                     Status::Error,
                     lang::common::the_todo_could_not_be_changed(),
@@ -730,8 +746,7 @@ impl Workspace {
         .detach();
     }
 
-    /// Ticks an item in the open note through its editor, so that `⌘Z` takes it back and
-    /// the save is the note's own.
+    /// Ticks an item in the open note through its editor.
     fn set_todo_in_editor(
         &mut self,
         action: &SetTodo,
@@ -749,19 +764,11 @@ impl Workspace {
         let mark = task.marker.start + 1..task.marker.start + 2;
         let ticked = if action.done { "x" } else { " " };
         let after = format!("{}{ticked}{}", &text[..mark.start], &text[mark.end..]);
-        if let Some((whole, _)) = repeat::follow(&text, &after, self.today) {
-            self.edit_to(&text, &whole, window, cx);
-            self.save(window, cx);
-            return;
-        }
-        self.editor.update(cx, |editor, cx| {
-            let selection = editor.selected_range();
-            editor.set_selected_range(mark, cx);
-            editor.replace(ticked, window, cx);
-            editor.set_selected_range(selection, cx);
-        });
-        self.text_changed(window, cx);
-        self.save(window, cx);
+        // One that comes round again is followed by its next.
+        let followed = repeat::follow(&text, &after, self.today);
+        let after = followed.map_or(after, |(whole, _)| whole);
+        let name = TodoChange::Done(action.done).name();
+        self.change_in_editor(name, &text, &after, window, cx);
     }
 
     // ----- Drawing ---------------------------------------------------------------------

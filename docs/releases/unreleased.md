@@ -22,6 +22,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Your todos as a board.** The third button at the top right of Todo shows them in columns: To do, Doing and Done. Drag a card to another column, or choose from **Status** in its menu. The column is written in the todo as `status:doing`, so it stays in your note. Name your own columns in **Settings → Todos**. The terminal version has the board too, on `D`.
 - **See the todos of one folder or tag.** The menu at the top left of Todo chooses which are shown, in the list, the calendar and the board alike. In the terminal version it is `f`.
 - **AI assistants can see a todo's column,** and with **Full editing** they can move it to another. Each move is listed under Changes made by assistants.
+- **Undo on the Todo page.** `⌘Z` takes back a tick, a move to another column, another day or a repeat, and `⇧⌘Z` does it again. In the terminal version it is `⌃Z` and `⌃Y`.
 - **Move text to a new note.** Select some text and choose **Move to New Note…** from its menu or the **Edit** menu. The text goes to a note of its own and a link takes its place. If it begins with a heading, that is offered as the title. One `⌘Z` in the sidebar takes back either of these, and both work in the terminal version too.
 
 ## Changed

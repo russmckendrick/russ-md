@@ -446,9 +446,10 @@ You are then back at the place you were in: the calendar under **Today**, the pa
 
 ## Undoing a change to notes
 
-`⌘Z` takes back the last move, rename, duplicate or move to the Trash, of a note, several notes or a folder. `⇧⌘Z` does it again. The **Edit** menu says what it would take back, such as **Undo Move**.
+`⌘Z` takes back the last move, rename, duplicate or move to the Trash, of a note, several notes or a folder. It also takes back what you did last on the **Todo** page: a tick, another day, a repeat or another column. `⇧⌘Z` does it again. The **Edit** menu says what it would take back, such as **Undo Move**.
 
-- The sidebar or the note list must have the keyboard. Click in one of them first if you have been typing. Inside a note, `⌘Z` undoes your typing.
+- The sidebar, the note list or the Todo page must have the keyboard. Click in one of them first if you have been typing. Inside a note, `⌘Z` undoes your typing.
+- A todo goes back even if you have written elsewhere in its note since. If its own line has changed, it is left as it is and Russ.MD says so.
 - Links that were rewritten are rewritten back. Now and then one comes back written another way, such as `../Reading/Plan.md` for `Plan.md`. It still goes to the same note.
 - What you typed in a note after moving it is kept.
 - **Delete Now…**, **Empty Trash…**, and changes to pins and to a folder's icon, colour or description, cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.

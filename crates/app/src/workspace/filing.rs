@@ -24,6 +24,7 @@ use gpui_kit::{
 };
 use russmd_core::filing::{self, Act, Change, Outcome, Step, Steps, Tools, Way};
 use russmd_core::history::{self, By};
+use russmd_core::lines::Lines;
 use russmd_core::retag::Retag;
 use russmd_core::text_moves::TextMove;
 use russmd_core::{lang, link, note, template, text, vault};
@@ -153,6 +154,8 @@ pub(super) struct Filing {
     read: u64,
     /// The notes whose links are being rewritten now, as jobs.
     relinking: usize,
+    /// The todos that are being changed in their files, whose steps are not kept yet.
+    changing: usize,
     /// A note to bring into sight once the list has been read again: it is new there, or
     /// may have another place.
     pub(super) reveal: Option<PathBuf>,
@@ -195,6 +198,15 @@ impl Filing {
 
     pub(super) fn relinked(&mut self) {
         self.relinking = self.relinking.saturating_sub(1);
+    }
+
+    /// A todo is being changed in its file. Undo waits for it: it is about the last thing done.
+    pub(super) fn changing(&mut self) {
+        self.changing += 1;
+    }
+
+    pub(super) fn changed(&mut self) {
+        self.changing = self.changing.saturating_sub(1);
     }
 
     /// Something has a new path: what is waiting and what could be taken back name it by
@@ -317,8 +329,17 @@ impl Workspace {
         !opening
             && !self.doc.as_ref().is_some_and(|doc| doc.busy)
             && self.filing.relinking == 0
+            && self.filing.changing == 0
             // Until the first index is made, links are looked for in every note.
             && (!self.indexed || self.filing.read >= self.filing.changed)
+    }
+
+    /// Keeps a change to some lines of a note for Undo, which is about the last thing done.
+    pub(super) fn changed_lines(&mut self, step: Step) {
+        if let Some(doc) = self.doc.as_mut() {
+            doc.restored = None;
+        }
+        self.filing.steps.done(Way::Forward, step);
     }
 
     /// Whether everything that was asked for is done and has been read, so that the index
@@ -385,7 +406,7 @@ impl Workspace {
         self.columns.sidebar.is_focused(window)
             || self.columns.list.is_focused(window)
             || self.saved.focus.is_focused(window)
-            || (self.focus.is_focused(window) && !matches!(self.sheet, SheetState::Todo))
+            || self.focus.is_focused(window)
     }
 
     pub(super) fn undo_filing(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
@@ -751,6 +772,23 @@ impl Workspace {
                 moves_text,
             });
         }
+        if let Act::Lines { note, lines } = act {
+            let Some(doc) = self.doc.as_ref().filter(|doc| doc.place.key() == note) else {
+                return Some(Act::Lines { note, lines });
+            };
+            let format = doc.format;
+            let before = self.editor.read(cx).value().to_string();
+            let Some(after) = lines.put(&before) else {
+                moved_on.push(note);
+                return None;
+            };
+            self.edit_to(&before, &after, window, cx);
+            return Some(Act::LinesOpen {
+                note,
+                whole: text::encode(&after, format),
+                lines: Lines::between(&before, &after).unwrap_or(lines),
+            });
+        }
         let (Act::Retitle { note, .. } | Act::TitleBack { note, .. }) = &act else {
             return Some(act);
         };
@@ -886,7 +924,7 @@ impl Workspace {
         let mut arrived = Vec::new();
         for change in &done.changes {
             match change {
-                Change::Rewritten { .. } => {}
+                Change::Rewritten { .. } | Change::Lines { .. } => {}
                 Change::Moved { from, to, folder } if *folder => {
                     self.folder_moved(from, to, cx);
                     // Links written with the folder's path follow it.

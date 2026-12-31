@@ -86,7 +86,7 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | `⌘A` | In the note list, select every note |
 | `esc` | Go back to one selected note, and press again to select none |
 | `⌘⌫` | Move the open or selected notes to the Trash |
-| `⌘Z` | Undo the last move, rename, duplicate or move to the Trash |
+| `⌘Z` | Undo the last move, rename, duplicate or move to the Trash, or the last change on the Todo page |
 | `⇧⌘Z` | Redo it |
 
 ### Looking

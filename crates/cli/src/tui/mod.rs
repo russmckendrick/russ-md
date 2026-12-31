@@ -312,9 +312,10 @@ fn last_trouble(app: &App, told: &Receiver<Told>) -> Option<String> {
     told.try_iter()
         .filter_map(|told| match told {
             Told::KeptUnsaved => app.kept_unsaved(),
-            Told::Failed(problem) | Told::NotStored(problem) | Told::Imported(Err(problem)) => {
-                Some(problem)
-            }
+            Told::Failed(problem)
+            | Told::NotStored(problem)
+            | Told::Changed(Err(problem))
+            | Told::Imported(Err(problem)) => Some(problem),
             _ => None,
         })
         .last()
@@ -645,7 +646,7 @@ fn main_loop(page: &mut Page, terminal: &mut DefaultTerminal) -> io::Result<Ende
         for told in told.try_iter() {
             // `core` writes about a history it cannot keep to standard error, which is the
             // page here, so the page is drawn afresh.
-            if matches!(told, Told::Failed(_)) {
+            if matches!(told, Told::Failed(_) | Told::Changed(Err(_))) {
                 terminal.clear()?;
                 app.cleared();
             }
@@ -1074,9 +1075,11 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 other => other.map(|_| None),
             }
         }
-        Ask::Tick { rel, item, done } => notes.tick(&rel, &item, done).map(|()| None),
-        Ask::Plan { rel, item, plan } => notes.plan(&rel, &item, plan).map(|()| None),
-        Ask::Move { rel, item, to } => notes.put_in_column(&rel, &item, &to).map(|()| None),
+        Ask::Tick { rel, item, done } => return Told::Changed(notes.tick(&rel, &item, done)),
+        Ask::Plan { rel, item, plan } => return Told::Changed(notes.plan(&rel, &item, plan)),
+        Ask::Move { rel, item, to } => {
+            return Told::Changed(notes.put_in_column(&rel, &item, &to));
+        }
         Ask::Make(new) => return made(notes.make(&new)),
         Ask::FromTemplate { template, folder } => {
             return made(notes.note_from(&template, &folder));

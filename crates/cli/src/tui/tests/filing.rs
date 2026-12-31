@@ -21,7 +21,7 @@ impl Run {
             };
             let reads = !ask.leaves_notes();
             let told = perform(&self.notes, &self.index(), ask);
-            if let Told::Failed(problem) = &told {
+            if let Told::Failed(problem) | Told::Changed(Err(problem)) = &told {
                 panic!("{problem}");
             }
             self.app.told(told);

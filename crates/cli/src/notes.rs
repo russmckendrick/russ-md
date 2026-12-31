@@ -23,10 +23,12 @@ use russmd_core::clip::{self, Clip, Link};
 use russmd_core::dates::Clock;
 use russmd_core::explore::Map;
 use russmd_core::file_text::{self, Texts};
+use russmd_core::filing::Step;
 use russmd_core::folders::Folders;
 use russmd_core::history::{self, By, History};
 use russmd_core::index::Index;
 use russmd_core::library::{self, Library};
+use russmd_core::lines::Lines;
 use russmd_core::links::{self, NewNote};
 use russmd_core::pasted::{self, Keep, Pasted, Picture};
 use russmd_core::settings::{self, Settings};
@@ -251,9 +253,14 @@ impl Notes {
     }
 
     /// Ticks or clears an item as it was listed. An error if the note has changed so that
-    /// the item is no longer there.
-    pub fn tick(&self, rel: &Path, item: &Item, done: bool) -> Result<(), String> {
-        self.change_todo(rel, |path| {
+    /// the item is no longer there. Gives back what was done, from which it can be taken back.
+    pub fn tick(&self, rel: &Path, item: &Item, done: bool) -> Result<Option<Step>, String> {
+        let name = if done {
+            lang::common::mark_as_done()
+        } else {
+            lang::todos::mark_as_not_done()
+        };
+        self.change_todo(name, rel, |path| {
             let set = if self.file.is_some() {
                 todo::set_outside
             } else {
@@ -264,27 +271,40 @@ impl Notes {
     }
 
     /// Changes when an item is due, in the same way.
-    pub fn plan(&self, rel: &Path, item: &Item, plan: Plan) -> Result<(), String> {
-        self.change_todo(rel, |path| {
+    pub fn plan(&self, rel: &Path, item: &Item, plan: Plan) -> Result<Option<Step>, String> {
+        self.change_todo(plan.name(), rel, |path| {
             todo::set_plan(path, &item.text, item.line, plan, self.clock.today())
         })
     }
 
     /// Puts an item in another column of the board, in the same way.
-    pub fn put_in_column(&self, rel: &Path, item: &Item, to: &Column) -> Result<(), String> {
-        self.change_todo(rel, |path| {
+    pub fn put_in_column(
+        &self,
+        rel: &Path,
+        item: &Item,
+        to: &Column,
+    ) -> Result<Option<Step>, String> {
+        self.change_todo(lang::todos::change_status(), rel, |path| {
             todo::set_column(path, &item.text, item.line, to, self.clock.today())
         })
     }
 
     fn change_todo(
         &self,
+        name: &'static str,
         rel: &Path,
-        change: impl FnOnce(&Path) -> russmd_core::Result<bool>,
-    ) -> Result<(), String> {
+        change: impl FnOnce(&Path) -> russmd_core::Result<Option<Lines>>,
+    ) -> Result<Option<Step>, String> {
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
         history::writing(&self.history(), By::You, || change(&path))
-            .map(|_| ())
+            // What is done to a file from outside the notes is not kept for Undo.
+            .map(|lines| {
+                Some(Step::of_lines(
+                    name,
+                    rel,
+                    lines.filter(|_| self.file.is_none())?,
+                ))
+            })
             .map_err(|problem| {
                 // Which note it is has just been shown, and its whole path would hide the rest.
                 let why = match &problem {

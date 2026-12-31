@@ -283,3 +283,45 @@ fn a_narrow_window_has_the_columns_that_fit() {
     assert!(screen.contains('‹'), "{screen}");
     assert_eq!(run.at_card(), "Call the plumber");
 }
+
+#[test]
+fn what_was_done_to_a_todo_is_undone_and_done_again() {
+    let mut run = Run::board();
+    let before = run.read("Work/Jobs.md");
+    // A tick, a move and another day, one after another and from the last to the first.
+    let (left, loft) = (MouseButton::Left, Spot::Card(0, 2));
+    run.aim_at(MouseEventKind::Down(left), &loft);
+    run.aim_at(MouseEventKind::Up(left), &loft);
+    let ask = run.app.put_in(Status::Status("doing".to_owned()));
+    run.carry_out(ask);
+    let moved = run.read("Work/Jobs.md");
+    assert!(moved.contains("Sort the loft status:doing"));
+    let ask = run.press(KeyCode::Char(' '));
+    // Undo is about that one, though it has not been written yet.
+    let undo = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL);
+    assert_eq!(run.app.key(undo), None);
+    run.carry_out(ask);
+    let ticked = run.read("Work/Jobs.md");
+    assert!(
+        ticked.contains("- [x] Sort the loft status:doing"),
+        "{ticked}"
+    );
+    let ask = run.app.due(std::time::Instant::now());
+    assert!(matches!(ask, Some(Ask::File(_))), "{ask:?}");
+    run.carry_out(ask);
+    assert_eq!(run.read("Work/Jobs.md"), moved);
+    assert_eq!(run.said(), "Mark as Done: undone");
+    // Something else is written in the note meanwhile.
+    fs::write(
+        run.notes.root.join("Work/Jobs.md"),
+        format!("{moved}\nMore.\n"),
+    )
+    .unwrap();
+    run.scan();
+    run.does_control('z');
+    assert_eq!(run.said(), "Change Status: undone");
+    assert_eq!(run.read("Work/Jobs.md"), format!("{before}\nMore.\n"));
+    run.does_control('y');
+    assert_eq!(run.said(), "Change Status: done again");
+    assert_eq!(run.read("Work/Jobs.md"), format!("{moved}\nMore.\n"));
+}

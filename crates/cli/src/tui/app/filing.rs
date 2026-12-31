@@ -4,13 +4,13 @@
 
 use std::path::{Path, PathBuf};
 
-use russmd_core::filing::{Change, Way, followed, stem_of};
+use russmd_core::filing::{Change, Step, Way, followed, stem_of};
 use russmd_core::library::Folder;
 use russmd_core::retagging;
 use russmd_core::{dates, lang, links, template};
 
 use super::picking::{Choice, For, Offer, Picker};
-use super::{App, Ask, Column, Hit, Input, Place, To, binned_in, briefly, found_at, saved};
+use super::{App, Ask, Column, Hit, Input, Place, To, Told, binned_in, briefly, found_at, saved};
 use crate::notes::{Binned, Filed, Job, shown};
 
 /// Something asked for.
@@ -83,9 +83,27 @@ impl App {
         self.next_job()
     }
 
+    /// Asks for a change to a todo, which Undo waits for: it is about the last thing done.
+    pub(super) fn changing(&mut self, ask: Ask) -> Option<Ask> {
+        self.changing += 1;
+        Some(ask)
+    }
+
+    /// A todo was changed, or could not be.
+    pub(super) fn changed(&mut self, changed: Result<Option<Step>, String>) {
+        self.changing = self.changing.saturating_sub(1);
+        match changed {
+            Ok(Some(step)) => self.steps.done(Way::Forward, step),
+            Ok(None) => {}
+            Err(problem) => self.told(Told::Failed(problem)),
+        }
+        let next = self.next_job();
+        self.asks.extend(next);
+    }
+
     /// The next job, if none is being done.
     pub(super) fn next_job(&mut self) -> Option<Ask> {
-        if self.doing != Doing::Nothing {
+        if self.doing != Doing::Nothing || self.changing > 0 {
             return None;
         }
         // Text is moved out of a note once that has been closed. If it cannot be saved, or is

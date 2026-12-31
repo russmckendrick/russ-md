@@ -423,7 +423,7 @@ impl App {
         if let Some((_, page)) = &mut self.calendars.made {
             Rc::make_mut(page).tick(&rel, &item, done);
         }
-        Some(Ask::Tick { rel, item, done })
+        self.changing(Ask::Tick { rel, item, done })
     }
 
     // ----- Going to one, and to a day --------------------------------------------------------
@@ -858,7 +858,7 @@ impl App {
                     at => at.day(),
                 };
                 let item = entry.item.clone().filter(|item| item.due != due)?;
-                Some(Some(Ask::Plan {
+                Some(self.changing(Ask::Plan {
                     rel: entry.rel.clone(),
                     item,
                     plan: Plan::Due(due),

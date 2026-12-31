@@ -130,7 +130,7 @@ impl Run {
     /// Does what a key asked for, as the loop does, and reads the folder again.
     fn carry_out(&mut self, ask: Option<Ask>) {
         let told = perform(&self.notes, &self.index(), ask.unwrap());
-        if let Told::Failed(problem) = &told {
+        if let Told::Failed(problem) | Told::Changed(Err(problem)) = &told {
             panic!("{problem}");
         }
         self.app.told(told);
@@ -314,7 +314,7 @@ fn a_todo_that_has_gone_is_not_ticked() {
     let ask = run.press(KeyCode::Char(' ')).unwrap();
     fs::write(run.notes.root.join("Work/Plan.md"), "# Plan\n\nAll new.\n").unwrap();
     let told = perform(&run.notes, &run.index(), ask);
-    assert!(matches!(told, Told::Failed(_)));
+    assert!(matches!(told, Told::Changed(Err(_))));
     assert_eq!(run.read("Work/Plan.md"), "# Plan\n\nAll new.\n");
     run.app.told(told);
     run.scan();

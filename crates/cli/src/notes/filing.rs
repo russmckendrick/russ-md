@@ -469,7 +469,9 @@ impl Notes {
                         rel, folder: true, ..
                     } => pins.folder_removed(root, rel),
                     Change::Trashed { rel, .. } => pins.note_removed(root, rel),
-                    Change::Arrived { .. } | Change::Rewritten { .. } => false,
+                    Change::Arrived { .. } | Change::Rewritten { .. } | Change::Lines { .. } => {
+                        false
+                    }
                 };
             }
             for note in &done.pins {
@@ -485,7 +487,9 @@ impl Notes {
                         folds.moved(root, from, to)
                     }
                     Change::Trashed { rel, .. } => folds.removed(root, rel),
-                    Change::Arrived { .. } | Change::Rewritten { .. } => false,
+                    Change::Arrived { .. } | Change::Rewritten { .. } | Change::Lines { .. } => {
+                        false
+                    }
                 };
             }
             changed

@@ -113,7 +113,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `r` | [Rename the note](#renaming-moving-and-deleting). On a folder, collection, tag or search in the sidebar, rename that |
 | `#` | [Add or take off tags](#tags) |
 | `⌫` | In the list, move the note to the Trash. In a note, go back |
-| `⌃Z`, `⌃Y` | Undo or redo the last move, rename, copy or deletion, or the last change to a tag |
+| `⌃Z`, `⌃Y` | Undo or redo the last move, rename, copy or deletion, or the last change to a tag or a todo |
 | `e` | [Write in the note](#writing-in-a-note) |
 | `E` | Open the note in your own editor |
 | `o` | Open the note in the app, or a link in your browser |

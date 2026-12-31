@@ -734,6 +734,6 @@ impl App {
                 ticked.clone_from(&text);
             }
         }
-        Some(Ask::Plan { rel, item, plan })
+        self.changing(Ask::Plan { rel, item, plan })
     }
 }

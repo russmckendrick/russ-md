@@ -49,7 +49,7 @@ use russmd_core::embed::{self, Embeds};
 use russmd_core::explore::Map;
 use russmd_core::fetch::Fetched;
 use russmd_core::file_text::{Kind, Texts};
-use russmd_core::filing::Steps;
+use russmd_core::filing::{Step, Steps};
 use russmd_core::folders::{Details, Folders};
 use russmd_core::folds::{Folded, Folds};
 use russmd_core::history::By;
@@ -501,6 +501,8 @@ impl Ask {
 
 /// What came of it.
 pub enum Told {
+    /// A todo was changed, or could not be: what was done, if anything was.
+    Changed(Result<Option<Step>, String>),
     /// Where a path leads that was to be opened.
     Led(Led),
     /// What became of saving a file from outside the notes, and that what was typed in one
@@ -911,6 +913,8 @@ pub struct App {
     steps: Steps,
     waiting: VecDeque<Wanted>,
     doing: Doing,
+    /// The todos that are being changed, whose steps are not kept for Undo yet.
+    changing: usize,
     /// A note that a job brought, until it has been read.
     reveal: Option<PathBuf>,
     /// The heading that is gone to in it.
@@ -1094,6 +1098,7 @@ impl App {
             steps: Steps::default(),
             waiting: VecDeque::new(),
             doing: Doing::Nothing,
+            changing: 0,
             reveal: None,
             under: None,
             naming: None,
@@ -1741,6 +1746,7 @@ impl App {
                 }
             }
             Told::Did(Some(text)) => self.say(text, false),
+            Told::Changed(changed) => self.changed(changed),
             Told::Kept { now, problem } => {
                 self.keeping = self.keeping.saturating_sub(1);
                 // While another is on its way to the file, what is here is newer.
@@ -2835,7 +2841,7 @@ impl App {
                 }
             }
         }
-        Some(Ask::Tick {
+        self.changing(Ask::Tick {
             rel,
             item: listed,
             done,

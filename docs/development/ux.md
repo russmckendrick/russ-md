@@ -191,7 +191,7 @@ After that it does nothing. The windows for one task (the capture panel, About, 
 | `←` `→` | Closes and opens a folder or a tag, then changes column. In a panel with tabs, the next tab |
 | Letters | In the note list, go to the first title that begins with them |
 | `⌘⌫` | Move to Trash, but not while typing |
-| `⌘Z`, `⇧⌘Z` | The typing where the caret is. In a column, the last move, rename or deletion |
+| `⌘Z`, `⇧⌘Z` | The typing where the caret is. In a column and on the Todo page, the last thing done to a note, a folder or a todo |
 | `⌘F`, `⌘N` | Find in, and add one to, what the page has: a note, or on Links the links |
 
 A new key also has a menu item or a palette command, which shows it. Do not use a letter alone, except on a page with nothing to type in (Explore, Links), and do not take a key that macOS has a meaning for.

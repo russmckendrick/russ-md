@@ -16,6 +16,7 @@ use russmd_core::dates::LocalTime;
 pub use russmd_core::filing::Disk;
 use russmd_core::history::{self, By, History};
 use russmd_core::library::Places;
+use russmd_core::lines::Lines;
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Result, lang, note, outside};
@@ -222,6 +223,22 @@ pub enum TodoChange {
     Move(russmd_core::board::Column),
 }
 
+impl TodoChange {
+    /// What Undo calls it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            TodoChange::Done(true) => lang::common::mark_as_done(),
+            TodoChange::Done(false) => lang::todos::mark_as_not_done(),
+            TodoChange::Plan(plan) => plan.name(),
+            TodoChange::Move(_) => lang::todos::change_status(),
+        }
+    }
+}
+
+/// How a change to an item ended: the lines of its note that were changed, if any were, or
+/// what went wrong.
+pub type TodoChanged = std::result::Result<Option<Lines>, SharedString>;
+
 /// Changes an item in a note that is not open, off the main thread. The item is found by
 /// the line its box is on and its text, as the Todo view listed it.
 pub fn change_todo_in_file(
@@ -231,7 +248,7 @@ pub fn change_todo_in_file(
     text: String,
     change: TodoChange,
     cx: &mut App,
-) -> async_channel::Receiver<Outcome> {
+) -> async_channel::Receiver<TodoChanged> {
     let (told, outcome) = async_channel::bounded(1);
     let path = match vault::resolve(&root, &rel) {
         Ok(path) => path,
@@ -247,9 +264,9 @@ pub fn change_todo_in_file(
     cx.background_spawn(async move {
         before.await;
         let done = history::writing(&history, By::You, || match change {
-            TodoChange::Done(done) => todo::set(&path, &text, line, done, today).map(|_| ()),
-            TodoChange::Plan(plan) => todo::set_plan(&path, &text, line, plan, today).map(|_| ()),
-            TodoChange::Move(to) => todo::set_column(&path, &text, line, &to, today).map(|_| ()),
+            TodoChange::Done(done) => todo::set(&path, &text, line, done, today),
+            TodoChange::Plan(plan) => todo::set_plan(&path, &text, line, plan, today),
+            TodoChange::Move(to) => todo::set_column(&path, &text, line, &to, today),
         })
         .map_err(|error| {
             eprintln!("russmd: {error}");

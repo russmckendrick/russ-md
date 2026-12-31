@@ -16,12 +16,16 @@ use std::time::SystemTime;
 use crate::deleted::Trash;
 use crate::history::{self, By};
 use crate::index::Index;
+use crate::lines::Lines;
 use crate::retag::Retag;
 use crate::vault::Saved;
-use crate::{Error, Result, images, library, link, note, template, vault};
+use crate::{Error, Result, images, library, link, note, template, text, vault};
 
 /// How many steps can be taken back.
 const STEPS: usize = 50;
+
+/// How often a line is put in a note that keeps being changed by something else.
+const TRIES: usize = 3;
 
 /// Whether a folder can go into another: not into itself, one that is in it, or the one it is
 /// in. `into` is empty for the notes folder, which cannot be moved itself.
@@ -77,6 +81,9 @@ pub enum Change {
         now: String,
         moves_text: bool,
     },
+    /// A line or two of a note, such as a todo that was ticked. It can be taken back when the
+    /// rest of the note has been written in since.
+    Lines { rel: PathBuf, lines: Lines },
 }
 
 /// What one job did.
@@ -93,6 +100,18 @@ pub struct Step {
 pub struct Steps {
     undo: Vec<Step>,
     redo: Vec<Step>,
+}
+
+impl Step {
+    /// The step that changed some lines of the note at `rel`.
+    pub fn of_lines(name: &'static str, rel: &Path, lines: Lines) -> Step {
+        let rel = rel.to_path_buf();
+        Step {
+            name,
+            retag: None,
+            changes: vec![Change::Lines { rel, lines }],
+        }
+    }
 }
 
 impl Steps {
@@ -162,7 +181,9 @@ impl Steps {
                         follow(at);
                         follow(back);
                     }
-                    Change::Arrived { rel, .. } | Change::Rewritten { rel, .. } => follow(rel),
+                    Change::Arrived { rel, .. }
+                    | Change::Rewritten { rel, .. }
+                    | Change::Lines { rel, .. } => follow(rel),
                     // It is not in the notes folder.
                     Change::Trashed { .. } => {}
                 }
@@ -302,6 +323,17 @@ pub enum Act {
         now: String,
         moves_text: bool,
     },
+    /// Changes some lines of a note, if it still has them as they were.
+    Lines {
+        note: PathBuf,
+        lines: Lines,
+    },
+    /// The same in the open note, whose text the editor already has: `whole` is to be written.
+    LinesOpen {
+        note: PathBuf,
+        whole: String,
+        lines: Lines,
+    },
 }
 
 impl Act {
@@ -323,6 +355,8 @@ impl Act {
             | Act::Duplicate { note }
             | Act::Rewrite { note, .. }
             | Act::RewriteOpen { note, .. }
+            | Act::Lines { note, .. }
+            | Act::LinesOpen { note, .. }
             | Act::Create { note, .. }
             | Act::TitleBack { note, .. } => Some(note),
             Act::MoveFolder { folder, .. } | Act::NameFolder { folder, .. } => Some(folder),
@@ -632,6 +666,24 @@ impl Tools {
                     moves_text,
                 })
             }
+            Act::Lines { note, lines } => match self.put_lines(&note, &lines) {
+                Ok(Some(lines)) => Some(Change::Lines { rel: note, lines }),
+                Ok(None) => {
+                    done.moved_on.push(note);
+                    None
+                }
+                Err(error) => {
+                    done.failed.push((note, error));
+                    None
+                }
+            },
+            Act::LinesOpen { note, whole, lines } => {
+                let Some(disk) = disk else {
+                    return Ok(None);
+                };
+                self.write(disk, &whole, done)?;
+                Some(Change::Lines { rel: note, lines })
+            }
             Act::Create { note, text } => {
                 vault::make_note(root, &note, &text)?;
                 Some(Change::Arrived {
@@ -724,6 +776,24 @@ impl Tools {
             vault::save_note(&path, now, Some(was))?,
             Saved::Written
         ))
+    }
+
+    /// Changes lines of the note where it still has them as they were. Gives back what was
+    /// changed, or nothing if it has not.
+    fn put_lines(&self, note: &Path, lines: &Lines) -> Result<Option<Lines>> {
+        let path = vault::resolve(&self.root, note)?;
+        for _ in 0..TRIES {
+            let contents = library::read_note(&path)?;
+            let (whole, format) = text::decode(&contents);
+            let Some(changed) = lines.put(&whole) else {
+                return Ok(None);
+            };
+            match vault::save_note(&path, &text::encode(&changed, format), Some(&contents))? {
+                Saved::Written => return Ok(Lines::between(&whole, &changed)),
+                Saved::Changed { .. } => {}
+            }
+        }
+        Ok(None)
     }
 
     /// The images in `assets/` that go to the Trash with a note: those it shows that no
@@ -826,6 +896,10 @@ impl Change {
                 now: was,
                 retag: None,
                 moves_text,
+            },
+            Change::Lines { rel, lines } => Act::Lines {
+                note: rel,
+                lines: lines.back(),
             },
         }
     }
@@ -968,6 +1042,69 @@ mod tests {
         // A note that has gone is not made again.
         assert!(!root.join("Gone.md").exists());
         Ok(())
+    }
+
+    #[test]
+    fn a_todo_is_taken_back_though_the_rest_of_its_note_has_changed()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("Plan.md");
+        let tools = Tools {
+            root: dir.path().to_path_buf(),
+            bin: Trash::new(&dir.path().join("data")),
+            index: Arc::default(),
+            open_text: None,
+            now: SystemTime::now(),
+            links: PathBuf::from("Links"),
+            templates: "Templates".to_owned(),
+        };
+        let read = || std::fs::read_to_string(&path);
+        std::fs::write(&path, "\u{feff}# Plan\r\n\r\n- [x] One\r\n- [ ] Two\r\n")?;
+        let ticked = Lines::between("# Plan\n\n- [ ] One\n", "# Plan\n\n- [x] One\n");
+        let step = Step::of_lines("Tick", Path::new("Plan.md"), ticked.unwrap());
+        let mut steps = Steps::default();
+        steps.done(Way::Forward, step);
+        let turn = |steps: &mut Steps, way: Way| {
+            let step = steps.take(way).unwrap();
+            let back = |change: Change| change.back(|_, _| unreachable!("nothing came"));
+            let done = tools.run(step.changes.into_iter().map(back).collect(), None, None);
+            let changes = done.changes;
+            let kept = !changes.is_empty();
+            steps.done(
+                way,
+                Step {
+                    changes,
+                    ..step_named(step.name)
+                },
+            );
+            (kept, done.moved_on)
+        };
+        // Something is written over it before it is taken back, and before it is done again.
+        std::fs::write(
+            &path,
+            read()?.replace("# Plan\r\n", "# Plan\r\n\r\nNew.\r\n"),
+        )?;
+        assert_eq!(turn(&mut steps, Way::Back), (true, Vec::new()));
+        let open = "\u{feff}# Plan\r\n\r\nNew.\r\n\r\n- [ ] One\r\n- [ ] Two\r\n";
+        assert_eq!(read()?, open);
+        std::fs::write(&path, open.replace("New.\r\n\r\n", ""))?;
+        assert_eq!(turn(&mut steps, Way::Again), (true, Vec::new()));
+        assert_eq!(read()?, "\u{feff}# Plan\r\n\r\n- [x] One\r\n- [ ] Two\r\n");
+        // Its own line says something else by now: it is left alone, and that is said.
+        let other = read()?.replace("One", "Another");
+        std::fs::write(&path, &other)?;
+        assert_eq!(turn(&mut steps, Way::Back), (false, vec!["Plan.md".into()]));
+        assert_eq!(read()?, other);
+        assert_eq!(steps.names(), (None, None));
+        Ok(())
+    }
+
+    fn step_named(name: &'static str) -> Step {
+        Step {
+            name,
+            retag: None,
+            changes: Vec::new(),
+        }
     }
 
     #[test]

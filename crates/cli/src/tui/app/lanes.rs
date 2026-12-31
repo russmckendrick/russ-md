@@ -248,7 +248,7 @@ impl App {
         self.lanes.put.retain(|put| *put != key);
         self.just_ticked.push(key);
         self.change_on_board(&rel, &item, |group, place| group.tick(place, done, today));
-        Some(Ask::Tick { rel, item, done })
+        self.changing(Ask::Tick { rel, item, done })
     }
 
     /// Puts the todo that is chosen in another column, from any way that the page is shown.
@@ -288,7 +288,7 @@ impl App {
                 *listed = Item::saying(item.line, to == Status::Done, now.clone());
             }
         }
-        Some(Ask::Move { rel, item, to })
+        self.changing(Ask::Move { rel, item, to })
     }
 
     /// Changes one in what the board was made from, so that it is shown at once. The scan

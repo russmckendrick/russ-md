@@ -368,7 +368,7 @@ impl App {
         {
             shown.chosen = None;
         }
-        Some(Ask::Tick { rel, item, done })
+        self.changing(Ask::Tick { rel, item, done })
     }
 
     // ----- What links here -------------------------------------------------------------------

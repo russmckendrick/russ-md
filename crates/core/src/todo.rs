@@ -29,6 +29,7 @@ use jiff::civil::Date;
 use crate::board::{self, Column};
 use crate::due::When;
 use crate::library::{self, Library, Places};
+use crate::lines::Lines;
 use crate::passage::{self, Task};
 use crate::repeat::{self, Every, Followed};
 use crate::vault::{self, Saved};
@@ -298,8 +299,14 @@ pub fn add(
 /// Ticks or clears the item on `line` of the note at `path` whose text is `wanted`, as
 /// [`passage::set_task`] does, and writes the note if it still holds what was read. An
 /// item that is already as asked is left alone. One that comes round again is followed by its
-/// next ([`repeat::follow`]). Says whether the note was changed.
-pub fn set(path: &Path, wanted: &str, line: usize, done: bool, today: Date) -> Result<bool> {
+/// next ([`repeat::follow`]). Gives back the lines that were changed, if any were.
+pub fn set(
+    path: &Path,
+    wanted: &str,
+    line: usize,
+    done: bool,
+    today: Date,
+) -> Result<Option<Lines>> {
     set_with(path, wanted, line, done, today, &|contents, before| {
         vault::save_note(path, contents, Some(before))
     })
@@ -313,7 +320,7 @@ pub fn set_outside(
     line: usize,
     done: bool,
     today: Date,
-) -> Result<bool> {
+) -> Result<Option<Lines>> {
     set_with(path, wanted, line, done, today, &|contents, before| {
         outside::save(path, contents, Some(before)).and_then(|saved| match saved {
             outside::Saved::Written => Ok(Saved::Written),
@@ -334,7 +341,7 @@ fn set_with(
     done: bool,
     today: Date,
     save: &dyn Fn(&str, &str) -> Result<Saved>,
-) -> Result<bool> {
+) -> Result<Option<Lines>> {
     for _ in 0..TRIES {
         let contents = library::read_note(path)?;
         let (whole, format) = text::decode(&contents);
@@ -343,7 +350,7 @@ fn set_with(
                 Some((followed, _)) => followed,
                 None => changed,
             },
-            Err(passage::NoTask::Already) => return Ok(false),
+            Err(passage::NoTask::Already) => return Ok(None),
             Err(passage::NoTask::NotFound | passage::NoTask::Several(_)) => {
                 return Err(Error::io(
                     lang::doing::to_tick_an_item_in(),
@@ -353,7 +360,7 @@ fn set_with(
             }
         };
         match save(&text::encode(&changed, format), &contents)? {
-            Saved::Written => return Ok(true),
+            Saved::Written => return Ok(Lines::between(&whole, &changed)),
             Saved::Changed { .. } => {}
         }
     }
@@ -374,6 +381,14 @@ pub enum Plan {
 }
 
 impl Plan {
+    /// What Undo calls the change.
+    pub fn name(self) -> &'static str {
+        match self {
+            Plan::Due(_) => lang::todos::change_due_date(),
+            Plan::Repeat(_) => lang::todos::change_repeat(),
+        }
+    }
+
     /// An item's text with the change made. `None` when it says so already.
     pub fn applied(self, text: &str, today: Date) -> Option<String> {
         match self {
@@ -457,21 +472,27 @@ fn saying(whole: &str, task: &Task, new: &str) -> String {
     format!("{}{space}{new}{}", &whole[..start], &whole[end..])
 }
 
-/// Changes when the item on `line` of the note at `path` is due, as [`set`] ticks one. Says
-/// whether the note was changed.
-pub fn set_plan(path: &Path, wanted: &str, line: usize, plan: Plan, today: Date) -> Result<bool> {
+/// Changes when the item on `line` of the note at `path` is due, as [`set`] ticks one. Gives
+/// back what it changed.
+pub fn set_plan(
+    path: &Path,
+    wanted: &str,
+    line: usize,
+    plan: Plan,
+    today: Date,
+) -> Result<Option<Lines>> {
     change_item(path, |whole| planned(whole, wanted, line, plan, today))
 }
 
 /// Puts the item on `line` of the note at `path` in another column of the board, as
-/// [`moved`] does. Says whether the note was changed.
+/// [`moved`] does. Gives back what it changed.
 pub fn set_column(
     path: &Path,
     wanted: &str,
     line: usize,
     to: &Column,
     today: Date,
-) -> Result<bool> {
+) -> Result<Option<Lines>> {
     change_item(path, |whole| {
         moved(whole, wanted, line, to, today).map(|moved| moved.map(|moved| moved.whole))
     })
@@ -480,13 +501,13 @@ pub fn set_column(
 fn change_item(
     path: &Path,
     change: impl Fn(&str) -> std::result::Result<Option<String>, passage::NoTask>,
-) -> Result<bool> {
+) -> Result<Option<Lines>> {
     for _ in 0..TRIES {
         let contents = library::read_note(path)?;
         let (whole, format) = text::decode(&contents);
         let changed = match change(&whole) {
             Ok(Some(changed)) => changed,
-            Ok(None) => return Ok(false),
+            Ok(None) => return Ok(None),
             Err(_) => {
                 return Err(Error::io(
                     lang::doing::to_change_an_item_in(),
@@ -496,7 +517,7 @@ fn change_item(
             }
         };
         match vault::save_note(path, &text::encode(&changed, format), Some(&contents))? {
-            Saved::Written => return Ok(true),
+            Saved::Written => return Ok(Lines::between(&whole, &changed)),
             Saved::Changed { .. } => {}
         }
     }
@@ -914,12 +935,20 @@ mod tests {
         )
         .unwrap();
         let doing = Column::Status("doing".to_owned());
-        assert!(set_column(&path, "Two", 5, &doing, today).unwrap());
+        assert!(
+            set_column(&path, "Two", 5, &doing, today)
+                .unwrap()
+                .is_some()
+        );
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "\u{feff}---\r\na: 1\r\n---\r\n- [ ] One\r\n- [ ] Two status:doing"
         );
-        assert!(!set_column(&path, "Two status:doing", 5, &doing, today).unwrap());
+        assert!(
+            set_column(&path, "Two status:doing", 5, &doing, today)
+                .unwrap()
+                .is_none()
+        );
         assert!(set_column(&path, "Two", 5, &doing, today).is_err());
     }
 
@@ -1138,14 +1167,14 @@ mod tests {
         let root = folder();
         let path = root.path().join("Plan.md");
         fs::write(&path, "# Plan\r\n\r\n- [ ] One\r\n- [ ] Two\r\n").unwrap();
-        assert!(set(&path, "Two", 4, true, date(2026, 12, 25))?);
+        assert!(set(&path, "Two", 4, true, date(2026, 12, 25))?.is_some());
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "# Plan\r\n\r\n- [ ] One\r\n- [x] Two\r\n"
         );
         // Already ticked: nothing is written.
-        assert!(!set(&path, "Two", 4, true, date(2026, 12, 25))?);
-        assert!(set(&path, "Two", 4, false, date(2026, 12, 25))?);
+        assert!(set(&path, "Two", 4, true, date(2026, 12, 25))?.is_none());
+        assert!(set(&path, "Two", 4, false, date(2026, 12, 25))?.is_some());
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "# Plan\r\n\r\n- [ ] One\r\n- [ ] Two\r\n"
@@ -1231,33 +1260,42 @@ mod tests {
         let path = root.path().join("Plan.md");
         fs::write(&path, "# Plan\r\n\r\n- [ ]  One  \r\n- [x] One\r\n").unwrap();
         let read = || fs::read_to_string(&path).unwrap();
-        assert!(set_plan(
-            &path,
-            "One",
-            3,
-            Plan::Due(Some(date(2027, 1, 4))),
-            date(2026, 12, 25)
-        )?);
+        assert!(
+            set_plan(
+                &path,
+                "One",
+                3,
+                Plan::Due(Some(date(2027, 1, 4))),
+                date(2026, 12, 25)
+            )?
+            .is_some()
+        );
         assert_eq!(
             read(),
             "# Plan\r\n\r\n- [ ]  One due:2027-01-04  \r\n- [x] One\r\n"
         );
         // The same day again writes nothing, and a stale line is refused.
-        assert!(!set_plan(
-            &path,
-            "One due:2027-01-04",
-            3,
-            Plan::Due(Some(date(2027, 1, 4))),
-            date(2026, 12, 25)
-        )?);
+        assert!(
+            set_plan(
+                &path,
+                "One due:2027-01-04",
+                3,
+                Plan::Due(Some(date(2027, 1, 4))),
+                date(2026, 12, 25)
+            )?
+            .is_none()
+        );
         assert!(set_plan(&path, "One", 3, Plan::Due(None), date(2026, 12, 25)).is_err());
-        assert!(set_plan(
-            &path,
-            "One due:2027-01-04",
-            3,
-            Plan::Due(None),
-            date(2026, 12, 25)
-        )?);
+        assert!(
+            set_plan(
+                &path,
+                "One due:2027-01-04",
+                3,
+                Plan::Due(None),
+                date(2026, 12, 25)
+            )?
+            .is_some()
+        );
         assert_eq!(read(), "# Plan\r\n\r\n- [ ]  One  \r\n- [x] One\r\n");
         Ok(())
     }
@@ -1300,34 +1338,16 @@ mod tests {
         // Front matter, a byte order mark and Windows line endings stay as they are.
         let note = "\u{feff}---\r\na: 1\r\n---\r\n- [ ] Bins due:2026-12-25 every:week\r\n";
         fs::write(&path, note).unwrap();
-        assert!(set(
-            &path,
-            "Bins due:2026-12-25 every:week",
-            4,
-            true,
-            today
-        )?);
+        assert!(set(&path, "Bins due:2026-12-25 every:week", 4, true, today)?.is_some());
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "\u{feff}---\r\na: 1\r\n---\r\n- [ ] Bins due:2027-01-01 every:week\r\n- [x] Bins due:2026-12-25 every:week\r\n"
         );
-        assert!(set(
-            &path,
-            "Bins due:2026-12-25 every:week",
-            5,
-            false,
-            today
-        )?);
+        assert!(set(&path, "Bins due:2026-12-25 every:week", 5, false, today)?.is_some());
         assert_eq!(fs::read_to_string(&path).unwrap(), note);
 
         let every = Plan::Repeat(Every::read("month"));
-        assert!(set_plan(
-            &path,
-            "Bins due:2026-12-25 every:week",
-            4,
-            every,
-            today
-        )?);
+        assert!(set_plan(&path, "Bins due:2026-12-25 every:week", 4, every, today)?.is_some());
         assert!(
             fs::read_to_string(&path)
                 .unwrap()
