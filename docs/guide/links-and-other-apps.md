@@ -54,6 +54,8 @@ In Safari, which Share you use decides what is sent:
 
 To learn the title and the selected words, Safari reads them from the page when you choose Russ.MD there, and not before. Nothing in the page is changed. Other apps may share only the address, and the card then has the name of the site.
 
+Some apps, such as Instapaper, share a page as text with its address in it. If there is one web address on a line of its own, the box shows that page as a card, with the line above it as the title, and the rest of the text is your note. If you add it to today's note, the title goes above the page's card there. An address inside a sentence stays in the text, and so do two or more.
+
 If the card has only the name of the site in Safari too, quit Safari and open it again. Safari does this when Russ.MD was updated while it was open.
 
 ## The Services menu
