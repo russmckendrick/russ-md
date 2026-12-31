@@ -1,8 +1,9 @@
 //! What macOS asks the app to open: its own `russmd://` addresses, and markdown files
 //! opened from Finder or with Open With (the plan, section 3.17).
 //!
-//! What each address means is settled in `core::address`. Nothing here changes a note: an
-//! address shows something, or puts words in a box for the user to save. A file outside
+//! What each address means is settled in `core::address`. An address shows something, or
+//! puts words in a box for the user to save. None brings words that go in a note by
+//! themselves: the one from the Share menu says where the user's own are waiting. A file outside
 //! the notes folder opens in a window of its own and is edited where it is (section
 //! 3.35).
 
@@ -18,6 +19,7 @@ use crate::main_window;
 use crate::note_window;
 use crate::notices::{self, Level};
 use crate::recent;
+use crate::services;
 use crate::session::Session;
 use crate::workspace::Start;
 
@@ -49,6 +51,7 @@ pub fn answer(addresses: Vec<String>, cx: &mut App) {
     for address in addresses {
         match address::read(&address) {
             Some(Asked::File(path)) => paths.push(path),
+            Some(Asked::Shared(board)) => services::collect(&board, cx),
             Some(Asked::Capture(words)) => capture::with_words(Form::Panel, words, cx),
             Some(Asked::AddTodo(words)) => capture::with_words(Form::Todo, words, cx),
             Some(Asked::SaveLink {

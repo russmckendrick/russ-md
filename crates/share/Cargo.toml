@@ -1,0 +1,31 @@
+[package]
+name = "russmd-share"
+description = "Russ.MD in the Share menu of other apps: the box that menu opens, which hands what is shared to the app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "russmd-share"
+path = "src/main.rs"
+
+# This crate never depends on GPUI or Tokio (AGENTS.md). macOS starts it each time something
+# is shared, so it has as little in it as it can.
+[dependencies]
+# Without `all-diagrams` and `maths`: nothing is drawn here.
+russmd-core = { path = "../core", default-features = false }
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Debug builds only: `russmd-share --picture <file>` draws the box to a file, and the
+# extension can be pointed at a test app (`trial` in src/main.rs). Used to check the box.
+driver = []

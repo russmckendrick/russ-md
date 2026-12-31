@@ -134,6 +134,7 @@ pub mod resume;
 pub mod retag;
 pub mod retagging;
 pub mod settings;
+pub mod share;
 pub mod shared;
 pub mod shortcut;
 pub mod sketch;

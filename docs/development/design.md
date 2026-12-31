@@ -840,11 +840,19 @@ Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the r
 - **Times and repeats** (decision 61). The time follows the day: "Today 15:30". One that comes round has the repeat icon, two arrows going round, at 11 points in `secondary` before its day, with "Every 2 weeks" as its tooltip. The menu of days has Repeat, a submenu with Never, Every Day, Every Weekday, Every Week, Every Month and Every Year; one written as anything else is added to it, ticked.
 - The accent is used nowhere that section 5.5 does not already list.
 
+### 7.14.1 The box in another app's Share menu
+
+Built on 31 December 2026 (milestone 33d). It is 440 by 204 points and opens as a sheet of the app that shares, so it has AppKit's own controls and colours, in that app's light or dark, and none of our themes.
+
+- A bezelled field of several lines, 20 points from the edges, has what was shared in it at 13 points.
+- Under it is one line at 11 points in the system's red, which is empty unless there is nothing to add or no app to give it to.
+- The buttons are at the right, 8 points apart: Cancel, Add a Link… when there is a web page, and Add to Today’s Note, which has the system's accent while the sheet has the keyboard.
+
 ### 7.15 Notifications, alerts and the update row
 
 Asked for by the user on 20 December 2026 (decision 34 of the plan): what is not about the open note is said where macOS says such things, and not above the note. None of it is in the mockup; this is its specification. The plan's section 3.15 says when each is used for an update.
 
-- **A notification** is macOS's own, in Notification Centre, for what happened while the user was doing something else: a release the app found by itself, an update that is installed, an export that is written, words that the Services menu of another app added to today's note. Its title is a sentence without a full stop, as a callout's is; its text is ordinary sentences; it has at most one button, except a reminder. A click on the notification itself brings the main window forward. The buttons are Install Update, Copy Command, Restart, Show in Finder, Mark as Done, Remind Me in 10 Minutes and Remind Me in an Hour. A click on a reminder shows the Todo page, and one on what was added shows today's note. A newer notification about an update takes the place of the one before. macOS draws it, so nothing here is themed.
+- **A notification** is macOS's own, in Notification Centre, for what happened while the user was doing something else: a release the app found by itself, an update that is installed, an export that is written, words that the Share or the Services menu of another app added to today's note. Its title is a sentence without a full stop, as a callout's is; its text is ordinary sentences; it has at most one button, except a reminder. A click on the notification itself brings the main window forward. The buttons are Install Update, Copy Command, Restart, Show in Finder, Mark as Done, Remind Me in 10 Minutes and Remind Me in an Hour. A click on a reminder shows the Todo page, and one on what was added shows today's note. A newer notification about an update takes the place of the one before. macOS draws it, so nothing here is themed.
 - **An alert** is the system's sheet on the window in front, or on the main window when none of the app's is, for the answer to something the user has just asked for: Check for Updates, an export that could not be made, a note put back under a new name. Its first button is the default; a button named Later or Cancel is pressed by `⎋`. With no window open it is said in a notification instead, without its buttons. Where a notification cannot be shown, in a development build, what it would say is said in an alert.
 - **What is said.**
   - A release: "Russ.MD 0.0.5 is available". As a notification, "You have 0.0.4." with Install Update, or "You have 0.0.4. Update it with Homebrew." with Copy Command. As an alert, the same with what Install Update does, or the command for Homebrew, and the buttons Install Update or Copy Command, Release Notes and Later.

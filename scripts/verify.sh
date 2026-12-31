@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks what scripts/bundle.sh and scripts/dmg.sh made: that Russ.MD.app is put together
-# as the app expects, that the three programs in it start, and that it is signed the way it
-# should be.
+# as the app expects, that the programs in it start, and that it is signed the way it should
+# be. The Share extension is not started: only macOS can do that, for another app.
 #
 # Given a disk image, it checks the image, then opens it read-only, without showing it in
 # the Finder, and checks the app inside: that is the copy a person receives.
@@ -9,8 +9,8 @@
 # Without --notarised it accepts any signature that verifies, an ad hoc one included, and
 # says which kind it found. With it, the app and the image must carry a Developer ID
 # signature with a secure timestamp and a stapled notarisation ticket, Gatekeeper must
-# accept them, and Apple is asked whether it has notarised them, and the MCP server
-# and the command inside the app on their own. That question needs the network.
+# accept them, and Apple is asked whether it has notarised them, and the MCP server,
+# the command and the Share extension inside the app on their own. That question needs the network.
 #
 # First, whatever it is given, it checks that the app is built from the patched copies of
 # two crates in vendor/, and that each copy holds its patches (vendor/README.md): Cargo
@@ -35,9 +35,11 @@ cd "$(dirname "$0")/.."
 identifier="md.russ.RussMD"
 server_identifier="md.russ.RussMD.mcp"
 command_identifier="md.russ.RussMD.cli"
+share_identifier="md.russ.RussMD.Share"
 program="russmd"
 server="russmd-mcp"
 command="russmd-cli"
+share="russmd-share"
 
 notarised=0
 subject=""
@@ -133,6 +135,8 @@ check_signature() {
     code="$1"
     called="$2"
     wanted_identifier="$3"
+    # The entitlements it should have, as JSON. None, unless they are given.
+    wanted_entitlements="${4:-}"
 
     signature="$(codesign -dvv "$code" 2>&1 || true)"
 
@@ -148,13 +152,18 @@ check_signature() {
         *) bad "$called does not have the hardened runtime" ;;
     esac
 
-    # The app needs no entitlements (docs/development/release.md), so any that appear
-    # were not meant.
-    if [ -z "$(codesign -d --entitlements - "$code" 2>/dev/null)" ]; then
+    # The app needs no entitlements (docs/development/release.md), and the Share extension
+    # only the sandbox, so any others that appear were not meant.
+    entitlements="$(codesign -d --entitlements - --xml "$code" 2>/dev/null || true)"
+    if [ -n "$entitlements" ]; then
+        entitlements="$(printf '%s' "$entitlements" | plutil -convert json -o - - 2>/dev/null || echo "unreadable")"
+    fi
+    if [ "$entitlements" != "$wanted_entitlements" ]; then
+        bad "$called has the entitlements \"$entitlements\", and it should have \"$wanted_entitlements\""
+    elif [ -z "$wanted_entitlements" ]; then
         ok "$called has no entitlements"
     else
-        bad "$called has entitlements, and it should have none"
-        said "$(codesign -d --entitlements - "$code" 2>/dev/null)"
+        ok "$called has the entitlements $wanted_entitlements, and no others"
     fi
 
     authority="$(field Authority "$signature")"
@@ -238,6 +247,22 @@ check_bundle() {
         bad "Info.plist has no entry for the Services menu"
     fi
 
+    # Russ.MD in the Share menu of other apps (crates/share).
+    extension="$app/Contents/PlugIns/Share.appex"
+    share_plist="$extension/Contents/Info.plist"
+    for pair in "CFBundleIdentifier=$share_identifier" "CFBundleExecutable=$share" "CFBundlePackageType=XPC!" \
+        "CFBundleShortVersionString=$version" "NSExtension.NSExtensionPointIdentifier=com.apple.share-services" \
+        "NSExtension.NSExtensionPrincipalClass=RussMDShare"; do
+        key="${pair%%=*}"
+        wanted="${pair#*=}"
+        found="$(plutil -extract "$key" raw -o - "$share_plist" 2>/dev/null || true)"
+        if [ "$found" = "$wanted" ]; then
+            ok "the Share extension's $key is $wanted"
+        else
+            bad "the Share extension's $key is \"$found\", not $wanted"
+        fi
+    done
+
     # The licence notices of the crates the programs are built from (scripts/notices.py).
     notices="$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
     if [ -s "$notices" ] && head -n 1 "$notices" | grep -q "third-party licence notices"; then
@@ -264,10 +289,12 @@ check_bundle() {
     fi
 
     oldest="$(plutil -extract LSMinimumSystemVersion raw -o - "$plist" 2>/dev/null || true)"
-    for built in "$program" "$server" "$command"; do
-        file="$app/Contents/MacOS/$built"
+    for built in "$program" "$server" "$command" "$share"; do
+        inside="Contents/MacOS/$built"
+        [ "$built" != "$share" ] || inside="Contents/PlugIns/Share.appex/$inside"
+        file="$app/$inside"
         if [ ! -x "$file" ]; then
-            bad "Contents/MacOS/$built is not there, or cannot be run"
+            bad "$inside is not there, or cannot be run"
             continue
         fi
         if [ "$(lipo -archs "$file" 2>/dev/null)" = "arm64" ]; then
@@ -300,9 +327,13 @@ check_bundle() {
         codesign --verify --strict --verbose=2 "$app/Contents/MacOS/$server"
     check "the command's signature verifies on its own" \
         codesign --verify --strict --verbose=2 "$app/Contents/MacOS/$command"
+    check "the Share extension's signature verifies on its own" \
+        codesign --verify --strict --verbose=2 "$extension"
     check_signature "$app" "the app" "$identifier"
     check_signature "$app/Contents/MacOS/$server" "the MCP server" "$server_identifier"
     check_signature "$app/Contents/MacOS/$command" "the command" "$command_identifier"
+    check_signature "$extension" "the Share extension" "$share_identifier" \
+        '{"com.apple.security.app-sandbox":true}'
 
     if [ "$notarised" -eq 1 ]; then
         check_showing "a notarisation ticket is stapled to the app" xcrun stapler validate "$app"
@@ -314,6 +345,8 @@ check_bundle() {
             codesign --verify --strict -R=notarized --check-notarization "$app/Contents/MacOS/$server"
         check "Apple has notarised the command on its own" \
             codesign --verify --strict -R=notarized --check-notarization "$app/Contents/MacOS/$command"
+        check "Apple has notarised the Share extension on its own" \
+            codesign --verify --strict -R=notarized --check-notarization "$extension"
     fi
 
     # The programs start. The app prints its usage and stops before it opens anything; the

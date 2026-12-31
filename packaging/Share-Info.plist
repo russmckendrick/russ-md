@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    The Info.plist of Contents/PlugIns/Share.appex, which is Russ.MD in the Share menu of
+    other apps (crates/share). scripts/bundle.sh writes the workspace's version over the two
+    version keys, as it does for the app's.
+
+    Its identifier begins with the app's, which macOS requires, and must not change once it is
+    in use: macOS keeps under it whether the user has turned the extension on.
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Russ.MD</string>
+    <key>CFBundleExecutable</key>
+    <string>russmd-share</string>
+    <key>CFBundleIdentifier</key>
+    <string>md.russ.RussMD.Share</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Russ.MD</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.0.19</string>
+    <key>CFBundleVersion</key>
+    <string>0.0.19</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Russ McKendrick. Released under the MIT licence.</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.share-services</string>
+        <!-- The class in crates/share/src/views.rs. -->
+        <key>NSExtensionPrincipalClass</key>
+        <string>RussMDShare</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <!-- When it is offered: for words, and for one web page. -->
+            <key>NSExtensionActivationRule</key>
+            <dict>
+                <key>NSExtensionActivationSupportsText</key>
+                <true/>
+                <key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+                <integer>1</integer>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

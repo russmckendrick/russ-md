@@ -2,7 +2,7 @@
 """Writes the third-party licence notices that go in Russ.MD.app.
 
 The notices are made from the locked dependencies, as Cargo resolves them for Apple
-silicon: every crate that `russmd`, `russmd-mcp` and `russmd-cli` are built from, procedural
+silicon: every crate that `russmd`, `russmd-mcp`, `russmd-cli` and `russmd-share` are built from, procedural
 macros included, and not the ones used only by build scripts or tests. For each crate the file
 gives its version, the licence its manifest declares and where its source is, and the
 licence files it is published with, word for word. A text that several crates share is
@@ -37,7 +37,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = "aarch64-apple-darwin"
-PROGRAMS = ("russmd-app", "russmd-mcp", "russmd-cli")
+PROGRAMS = ("russmd-app", "russmd-mcp", "russmd-cli", "russmd-share")
 WEB_TARGET = "wasm32-unknown-unknown"
 WEB_PROGRAMS = ("russmd-web",)
 

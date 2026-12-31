@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    What the Share extension is signed with (scripts/bundle.sh). macOS refuses an extension
+    that is not sandboxed: "plug-ins must be sandboxed". Nothing else is allowed it: it
+    cannot reach the notes, the network or any file, and hands what is shared to the app
+    (crates/share). scripts/verify.sh fails a bundle in which it has more than this.
+-->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+</dict>
+</plist>

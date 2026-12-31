@@ -17,7 +17,7 @@ Everything here was run on the development Mac: Apple silicon, macOS 27.3, the C
 | 4 | Can `merman` draw the six diagram types in theme colours, and how should they be painted? | Yes, from the nine tokens. Paint the SVG through GPUI's `resvg`. With default features only, some common Mermaid syntax is refused; one optional feature that adds no new crates fixes that and needs a decision. |
 | 5 | What would the inline editor take? | About 6,000 to 10,000 lines plus tests if built on a GPUI Kit API the plan did not know about; 25,000 to 35,000 if built from GPUI's text layout as the reference apps did. |
 | 6 | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a folder outside the app? (Added 26 December 2026.) | Yes to the first, in the simulator, with `core` unchanged. Yes to the second, on an iPhone, with a folder in iCloud Drive. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
-| 7 | Can Shortcuts actions and a Share extension be built by a script and signed inside the app? | Yes, both, with no Xcode project. The actions are Swift and need one tool of Xcode's; the extension is Rust. It must be sandboxed, so it hands over through the app's Services entry, and it works from Safari. An action needs an app signed with a team, and running one is not yet seen. Nor is notarising. |
+| 7 | Can Shortcuts actions and a Share extension be built by a script and signed inside the app? | Yes, both, with no Xcode project. The actions are Swift and need one tool of Xcode's; the extension is Rust. It must be sandboxed, so it hands over through an address of the app's, and it works from Safari. An action needs an app signed with a team, and running one is not yet seen. Nor is notarising. |
 | - | Which bundled themes does GPUI Kit already ship? | None of the named ones. Its theme format can carry the nine tokens. |
 
 What a person still needs to check, and the decisions that are now needed, are listed at the [end](#not-verified).
@@ -363,7 +363,7 @@ flowchart LR
     S["Shortcuts, Spotlight, Siri"] --> A["Action, in Swift"]
     A --> R["The app, in Rust"]
     M["Share menu"] --> E["Extension, in Rust, sandboxed"]
-    E -->|"Services entry: saves"| R
+    E -->|"Services entry: saves, if the app is open"| R
     E -->|"russmd:// address: waits for the user"| R
     E -.->|"refused by the sandbox"| N["Notes folder"]
     R --> N
@@ -385,7 +385,7 @@ flowchart LR
 
 - It needs no Swift. It is a Rust program that defines a view controller with `objc2` and calls `NSExtensionMain`. macOS found it as soon as the app was opened.
 - It has to be sandboxed. The same extension signed without the sandbox was refused, with "plug-ins must be sandboxed" in the log, and was accepted when it was signed again with it.
-- Run directly, and so in its sandbox, it was refused a note written straight into the folder. It could open the app's address, which waits for the user to save. It could also use the app's own entry in the Services menu, through `NSPerformService` and a pasteboard of its own. The app got the words and nothing waited. With the app closed macOS started it, and it did not come to the front. This is the entry Russ.MD has had since 33a, so Add in the extension can save at once.
+- Run directly, and so in its sandbox, it was refused a note written straight into the folder. It could open the app's address, which waits for the user to save. It could also use the app's own entry in the Services menu, through `NSPerformService` and a pasteboard of its own. The app got the words and nothing waited. With the app closed macOS started it, and it did not come to the front. This is the entry Russ.MD has had since 33a. **Corrected the same day, when 33d was built:** started by macOS as an extension, and not run directly, it cannot do this while the app is closed. macOS ends an app's extensions as it starts the app, and the words went with it, four times out of four. An address is delivered all the same, so Russ.MD's extension leaves the words on a pasteboard and opens an address that says where they are (the plan, section 3.17).
 
 - The user turned it on and shared a page from Safari with it. Its box came up over the page, Add closed it, and the app came to the front with an entry in today's sample note. An ad hoc signature is enough for this. It stayed on when the test app was built again.
 - Text and an address shared from a test program were added to the note whole.

@@ -2163,6 +2163,13 @@ the-disk-image-could-not-be = "the disk image could not be opened: {said}"
 add-to-todays-note-in-russ-md = "Add to Today’s Note in Russ.MD"
 added-to-todays-note = "Added to today’s note"
 
+# The box that the Share menu of another app opens.
+[share]
+add-to-todays-note = "Add to Today’s Note"
+what-will-be-added = "What will be added"
+there-is-nothing-here-to-add = "There is no text or web page here to add"
+russ-md-could-not-be-reached = "Russ.MD could not be reached. Open it and try again"
+
 [notices]
 compare = "Compare"
 show-my-version = "Show My Version"

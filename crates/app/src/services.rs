@@ -1,11 +1,17 @@
-//! The app's entry in the Services menu of every app, which adds the selected text to today's
-//! note (the plan, section 3.17).
+//! What another app's menus send to today's note: the app's entry in the Services menu, which
+//! adds the selected text, and what was shared with Russ.MD from the Share menu (the plan,
+//! section 3.17).
 //!
 //! Unlike a `russmd://` address, which a web page can open, a service is only ever chosen by
 //! the user, from a menu of macOS's own. So it writes to the note at once, as the capture
 //! panel does when its button is pressed. The entry is in `packaging/Info.plist`, where macOS
 //! reads it, and sends [`native`]'s object the message that is named there. macOS starts the
 //! app for it if it is not running.
+//!
+//! The Share menu is the same, by another way. What answers there is an extension
+//! (`crates/share`), which macOS closes as it starts the app. So the extension leaves the
+//! words on a pasteboard of their own and opens an address that names it, which macOS keeps
+//! until the app is ready ([`collect`]).
 //!
 //! A `driver` build is not in a bundle, so macOS sends it nothing. There the action
 //! `AskDriverService` gives the object the words in `RUSSMD_DRIVER_SERVICE`, on a pasteboard
@@ -34,6 +40,14 @@ pub fn init(cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// Adds what the extension for the Share menu has left on this pasteboard. Nothing is there if
+/// it has been collected already, or if the address did not come from the extension.
+pub fn collect(board: &str, cx: &mut App) {
+    if let Some(words) = native::collect(board) {
+        add(&words, cx);
+    }
 }
 
 /// Adds words from another app to today's note. The app stays where it is, behind the one
@@ -92,6 +106,7 @@ mod native {
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
     use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeString};
     use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
+    use russmd_core::address;
 
     pub(super) struct Ivars {
         asked: async_channel::Sender<String>,
@@ -154,6 +169,16 @@ mod native {
         PROVIDER.with_borrow_mut(|kept| *kept = Some(provider));
     }
 
+    /// Takes what is on a pasteboard of the extension's, and the pasteboard with it.
+    pub(super) fn collect(board: &str) -> Option<String> {
+        let board = NSPasteboard::pasteboardWithName(&NSString::from_str(board));
+        let words = board.stringForType(&NSString::from_str(address::SHARED_TYPE));
+        board.clearContents();
+        // SAFETY: the message takes nothing. The pasteboard is not used after it.
+        let () = unsafe { msg_send![&*board, releaseGlobally] };
+        words.map(|words| words.to_string())
+    }
+
     /// Sends `provider` the message that macOS does, with `words` on a pasteboard of its own:
     /// the clipboard is the user's.
     #[cfg(feature = "driver")]
@@ -187,6 +212,7 @@ mod native {
 }
 
 #[cfg(test)]
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 
@@ -209,6 +235,27 @@ mod tests {
         // Without this one macOS leaves it out of the menu until the user looks for it in
         // System Settings.
         assert!(has("NSRequiredContext", "<dict/>"));
+    }
+
+    #[test]
+    fn what_was_shared_is_collected_once_and_only_from_the_extension() {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+        use objc2_foundation::NSString;
+        use russmd_core::address;
+
+        let put = |name: &str, kind: &NSString| {
+            let board = NSPasteboard::pasteboardWithName(&NSString::from_str(name));
+            board.clearContents();
+            assert!(board.setString_forType(&NSString::from_str("Call Sam"), kind));
+        };
+        let name = format!("{}test-{}", address::SHARED_BOARD, std::process::id());
+        put(&name, &NSString::from_str(address::SHARED_TYPE));
+        assert_eq!(native::collect(&name).as_deref(), Some("Call Sam"));
+        assert_eq!(native::collect(&name), None);
+        // Words of a kind that any app could have put there.
+        // SAFETY: the name is a constant of AppKit's.
+        put(&name, unsafe { NSPasteboardTypeString });
+        assert_eq!(native::collect(&name), None);
     }
 
     #[test]

@@ -20,6 +20,11 @@ Russ.MD.app/
     │   ├── russmd            the app
     │   ├── russmd-mcp        the MCP server, signed on its own first
     │   └── russmd-cli        the command, signed on its own too
+    ├── PlugIns/
+    │   └── Share.appex/      Russ.MD in the Share menu of other apps: a bundle of its own, signed on its own
+    │       └── Contents/
+    │           ├── Info.plist           from packaging/Share-Info.plist, with the version written in
+    │           └── MacOS/russmd-share   its program
     ├── Resources/
     │   ├── AppIcon.icns      from packaging/AppIcon.icns
     │   ├── completions/      the command's completions for zsh, bash and fish, which it writes itself
@@ -29,9 +34,10 @@ Russ.MD.app/
 
 - **Where the MCP server is.** `russmd-mcp` sits beside `russmd` in `Contents/MacOS`, because that is where the app looks for it: `core::clients::Server::beside` takes the folder of the running program. Connect in Settings → AI access writes that full path into a client's configuration. If the app is moved afterwards the pane says the client is set up to start another copy and offers Repair, which rewrites the path. Both were seen with a bundle moved from one folder under `target/` to another (the plan, the milestone 8b note).
 - **The command** is `russmd-cli` in the bundle, since the app's program is `russmd`. The cask links it as `russmd`, with its completions (the plan, section 3.30). The link goes on working when the app updates itself, because the new copy is put at the same path.
+- **The Share extension** is `Share.appex`, with `russmd-share` from `crates/share` in it (the plan, section 3.17). It is Rust like the rest and needs no Xcode. macOS finds it when the app is opened for the first time, and leaves it off until the user turns it on. Its identifier is `md.russ.RussMD.Share`: it has to begin with the app's, and must not change, because macOS keeps under it whether it is on.
 - **The bundle identifier is `md.russ.RussMD`** (decision 9). It must not change once the app is in use. macOS files what a person has granted the app under it: access to Documents, Desktop and the other protected folders, the entry in Login Items, and the app's saved state and preferences. An app that comes back under another identifier is a stranger to all of them.
 - **The version** is the workspace's, from the root `Cargo.toml`, written over `CFBundleShortVersionString` and `CFBundleVersion` as the bundle is assembled, and `russmd-mcp --version` gives the same. It is 0.0.1, the first release's, which the user chose on 20 December 2026 ("lets roll our first 0.0.1 release"); `packaging/Info.plist` says the same so as not to mislead. `CFBundleVersion` is the version too, with no build number of its own: Homebrew compares the cask's version, the app has no updater that would read a build number, and each release has a version of its own.
-- **The licence notices.** `Contents/Resources/THIRD-PARTY-NOTICES.txt` gives, for each of the 599 crates the three programs are built from, its version, its licence, where its source is and the licence files it is published with, and names first the four crates under the Mozilla Public License 2.0 with where their source can be had, as that licence asks (decision 19 of the plan). `scripts/notices.py` writes it from the locked dependencies each time the bundle is made, so it cannot fall behind `Cargo.lock`, and stops the bundle if a crate is under a licence that is not on its list of permissive ones. A crate published without a licence file is given the standard text of the licence its manifest names: MIT, with its authors as the holders, or Apache-2.0 from `packaging/licences/`. A crate with neither a file nor one of those two stops it, for a person to look at.
+- **The licence notices.** `Contents/Resources/THIRD-PARTY-NOTICES.txt` gives, for each of the 602 crates the four programs are built from, its version, its licence, where its source is and the licence files it is published with, and names first the four crates under the Mozilla Public License 2.0 with where their source can be had, as that licence asks (decision 19 of the plan). `scripts/notices.py` writes it from the locked dependencies each time the bundle is made, so it cannot fall behind `Cargo.lock`, and stops the bundle if a crate is under a licence that is not on its list of permissive ones. A crate published without a licence file is given the standard text of the licence its manifest names: MIT, with its authors as the holders, or Apache-2.0 from `packaging/licences/`. A crate with neither a file nor one of those two stops it, for a person to look at.
 - **Apple silicon only.** The programs are built for `arm64` and the scripts refuse anything else. A universal build was dropped on 22 December 2026 (decision 44 in the plan).
 - **macOS 15 or later** (`LSMinimumSystemVersion`), which is what GPUI Kit asks for. The programs themselves are built for macOS 11 and later, Rust's default; the bundle is the stricter of the two.
 - **What the app opens.** `CFBundleDocumentTypes` offers it for markdown files with the rank `Alternate`, so that installing it does not change which app opens them; `UTImportedTypeDeclarations` says what a markdown file is on a Mac where nothing else has; and `CFBundleURLTypes` gives it `russmd://` addresses (the plan, section 3.17).
@@ -45,7 +51,7 @@ Each runs on this Mac with the Command Line Tools alone, whose Python runs `scri
 
 | Script | What it does | What it uses |
 |--------|--------------|--------------|
-| `scripts/bundle.sh` | Writes the licence notices, builds the three programs in release mode, or takes built ones with `--bin-dir`, assembles the bundle and signs it: ad hoc by default, with a Developer ID given `--identity` | `cargo`, `python3`, `plutil`, `codesign`, `file` |
+| `scripts/bundle.sh` | Writes the licence notices, builds the four programs in release mode, or takes built ones with `--bin-dir`, assembles the bundle and signs it: ad hoc by default, with a Developer ID given `--identity` | `cargo`, `python3`, `plutil`, `codesign`, `file` |
 | `scripts/notices.py` | Writes the third-party licence notices from `cargo metadata`, under `target/` | `cargo`, `python3` and its standard library |
 | `scripts/dmg.sh` | Packs the bundle in a compressed disk image with a link to the Applications folder, and writes its SHA-256 checksum beside it | `hdiutil`, `ditto`, `shasum`, `codesign` |
 | `scripts/verify.sh` | Checks a bundle or a disk image; with `--notarised`, that it is signed with a Developer ID, notarised and stapled | `codesign`, `spctl`, `stapler`, `hdiutil`, `plutil`, `lipo`, `otool`, `shasum` |
@@ -80,9 +86,9 @@ An ad hoc signature is good for the Mac that made it and nowhere else. Opening t
 
 First, whatever it is given: that `Cargo.lock` builds `gpui-base`, and the `accesskit_macos` that GPUI's macOS platform uses, from the patched copies in `vendor/` and not from crates.io; and that each copy holds its patches, which it finds by undoing them, last first, on a temporary copy. Cargo takes a crate from crates.io with only a warning when the lock file asks for a version that `vendor/` does not have, so without these a build could lose the patches without failing ([vendor/README.md](../../vendor/README.md)). The same lock-file check runs with `cargo test`. The workflows on GitHub build from the checkout, which holds `vendor/`, so they fetch nothing more for it.
 
-Then, always: `Info.plist` is a property list with the right identifier, program and package type, a version, an icon that is in the bundle, the entry in the Services menu and no App Transport Security exception; the licence notices and the command's shell completions are in the bundle; the three programs are there, built for Apple silicon alone, use only libraries that are part of macOS, and ask for no newer macOS than the bundle says; the app's signature verifies with everything inside it (`codesign --verify --deep --strict`), and the server's and the command's verify on their own; each has its own identifier (`md.russ.RussMD`, `md.russ.RussMD.mcp`, `md.russ.RussMD.cli`), the hardened runtime and no entitlements; the app's program starts and prints its usage; the server gives the bundle's version, and answers a client's first message from inside the bundle; and the command gives the version too, and reads an empty notes folder through a link, as Homebrew has it.
+Then, always: `Info.plist` is a property list with the right identifier, program and package type, a version, an icon that is in the bundle, the entry in the Services menu and no App Transport Security exception; the Share extension's own `Info.plist` has the app's version, the right identifier, and the class that macOS starts it by; the licence notices and the command's shell completions are in the bundle; the four programs are there, built for Apple silicon alone, use only libraries that are part of macOS, and ask for no newer macOS than the bundle says; the app's signature verifies with everything inside it (`codesign --verify --deep --strict`), and the server's, the command's and the extension's verify on their own; each has its own identifier (`md.russ.RussMD`, `md.russ.RussMD.mcp`, `md.russ.RussMD.cli`, `md.russ.RussMD.Share`) and the hardened runtime; none has an entitlement but the extension, which has the sandbox and nothing else; the app's program starts and prints its usage; the server gives the bundle's version, and answers a client's first message from inside the bundle; and the command gives the version too, and reads an empty notes folder through a link, as Homebrew has it.
 
-With `--notarised`, also: both are signed with a Developer ID Application certificate, by the same team, with a secure timestamp; a ticket is stapled to the app (`stapler validate`); Gatekeeper accepts it (`spctl -a -t execute`); and Apple confirms it has notarised the app, and the server and the command on their own (`codesign --verify -R=notarized --check-notarization`), which needs the network.
+With `--notarised`, also: both are signed with a Developer ID Application certificate, by the same team, with a secure timestamp; a ticket is stapled to the app (`stapler validate`); Gatekeeper accepts it (`spctl -a -t execute`); and Apple confirms it has notarised the app, and the server, the command and the extension on their own (`codesign --verify -R=notarized --check-notarization`), which needs the network.
 
 Given a disk image it checks the image first (intact, its checksum, its signature or its UNSIGNED name, and with `--notarised` its ticket and Gatekeeper's answer), then opens it read-only without showing it in the Finder and runs all of the above on the app inside, which is the copy a person receives.
 
@@ -109,11 +115,13 @@ It wrote an `Assets.car`, which is what macOS 26 and later read the layered icon
 
 ## 3. Signing
 
-`scripts/bundle.sh` signs from the inside out: `russmd-mcp` first, with the identifier `md.russ.RussMD.mcp`, and `russmd-cli`, with `md.russ.RussMD.cli`, then the bundle, whose signature is that of its main program `russmd` and seals `Info.plist` and the icon. `--deep` is not used for signing; it is used only to verify. Both programs get the hardened runtime, and with a Developer ID a secure timestamp from Apple. Notarisation requires all three: a Developer ID signature, the hardened runtime and the timestamp.
+`scripts/bundle.sh` signs from the inside out: `russmd-mcp` first, with the identifier `md.russ.RussMD.mcp`, then `russmd-cli`, with `md.russ.RussMD.cli`, then the Share extension, with the one entitlement it needs, and then the bundle, whose signature is that of its main program `russmd` and seals `Info.plist` and the icon. `--deep` is not used for signing; it is used only to verify. Every program gets the hardened runtime, and with a Developer ID a secure timestamp from Apple. Notarisation requires all three: a Developer ID signature, the hardened runtime and the timestamp.
 
-### Entitlements: none
+### Entitlements: none, but for the Share extension
 
-The hardened runtime takes away a short list of abilities unless an entitlement gives one back. The app was read for each, and needs none. An ad hoc bundle with the hardened runtime and no entitlements was run on this Mac: the window drew, notes opened and saved, the read view and its diagrams drew, Settings opened, and Connect and Repair wrote a stand-in client configuration.
+**The extension** has `app-sandbox`, from `packaging/Share.entitlements`. macOS refuses one that is not sandboxed, with "plug-ins must be sandboxed" in its log ([spike 7](spikes.md#spike-7-shortcuts-and-the-share-menu)). It is given nothing else, so it cannot reach the notes, any other file or the network, and hands what is shared to the app. `scripts/verify.sh` fails a bundle in which it has more, or in which any other program has one at all.
+
+**The app.** The hardened runtime takes away a short list of abilities unless an entitlement gives one back. The app was read for each, and needs none. An ad hoc bundle with the hardened runtime and no entitlements was run on this Mac: the window drew, notes opened and saved, the read view and its diagrams drew, Settings opened, and Connect and Repair wrote a stand-in client configuration.
 
 | Entitlement | What it allows | Why the app does not need it |
 |-------------|----------------|------------------------------|
@@ -126,7 +134,7 @@ The hardened runtime takes away a short list of abilities unless an entitlement 
 
 What the app does do needs permission of another kind or none: reading a notes folder in Documents, Desktop, Downloads or a sync service's folder is asked of the user by macOS, with the usage descriptions in `Info.plist`; the system-wide shortcuts, the menu bar icon, the spelling checker, fetching an image, starting the `claude` command for Connect and registering to open at login need no entitlement outside the sandbox.
 
-If a later feature needs one, it goes in a file under `packaging/` with its reason beside it, `scripts/bundle.sh` passes it to `codesign`, and `scripts/verify.sh`, which today fails a bundle that has any, is changed to expect it.
+If a later feature needs one, it goes in a file under `packaging/` with its reason beside it, `scripts/bundle.sh` passes it to `codesign`, and `scripts/verify.sh` is changed to expect it, as was done for the extension.
 
 ## 4. The checks: on this Mac, not on GitHub
 
@@ -160,7 +168,7 @@ flowchart TD
     pre -- "all six set" --> try["macOS, about a minute:<br/>right form? certificate imports?<br/>signs? notary service accepts the key?"]
     try -- "no" --> stop2["Stops, saying which secret<br/>and what is wrong with it"]
     try -- "yes, secrets-check" --> done["Ends: nothing is built"]
-    try -- "yes, signed" --> build["Fresh macOS runner: build russmd, russmd-mcp<br/>and russmd-cli, release,<br/>from main's cache"]
+    try -- "yes, signed" --> build["Fresh macOS runner: build russmd, russmd-mcp,<br/>russmd-cli and russmd-share, release,<br/>from main's cache"]
     kind -- "unsigned-proof" --> build
     build -- "signed" --> keychain["Certificate into a keychain<br/>made for this run"]
     keychain --> sign["Assemble; sign the server,<br/>then the app"]
@@ -305,7 +313,7 @@ flowchart TD
 
 For any release, before its tag:
 
-1. Set `version` under `[workspace.package]` in the root `Cargo.toml` to the new version, and in `packaging/Info.plist`, and commit them to `main` with the lock file it changes.
+1. Set `version` under `[workspace.package]` in the root `Cargo.toml` to the new version, and in `packaging/Info.plist` and `packaging/Share-Info.plist`, and commit them to `main` with the lock file it changes.
 2. Write the release notes in `docs/releases/<version>.md`, from what `docs/releases/unreleased.md` has gathered since the last release, with the install lines and the known limits the last notes have, less those that "Tried with the installed app" in section 6 of [the plan](plan.md) says have been tried, and put `unreleased.md` back to its empty headings. The new file becomes the text of the GitHub Release, and the release stops without it. `unreleased.md` was started with 0.0.2, at the user's asking: "Moving forward we should track the changes in an unreleased.md file in the releases folder".
 3. On this Mac, [refresh and review the screenshots](site.md#refreshing-the-screenshots-before-pushing), include them in the release commit and run the format check, clippy and the tests, and `scripts/bundle.sh` and `scripts/verify.sh`, which also writes the licence notices and so finds a new dependency under a licence the app may not use. Push `main`.
 4. Tag that commit and push the tag.

@@ -40,7 +40,11 @@ impl Workspace {
                 self.search_for(text, window, cx);
             }
             // `crate::opening` answers these without the window.
-            Asked::Capture(_) | Asked::AddTodo(_) | Asked::SaveLink { .. } | Asked::File(_) => {}
+            Asked::Capture(_)
+            | Asked::AddTodo(_)
+            | Asked::SaveLink { .. }
+            | Asked::Shared(_)
+            | Asked::File(_) => {}
         }
     }
 

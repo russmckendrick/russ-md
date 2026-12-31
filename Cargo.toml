@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/app", "crates/mcp", "crates/cli", "crates/web"]
+members = ["crates/core", "crates/app", "crates/mcp", "crates/cli", "crates/share", "crates/web"]
 # Spikes are throwaway code with their own workspace and lock file (see spikes/README.md).
 # The patched crates in vendor/ are dependencies, not members.
 exclude = ["spikes", "vendor"]

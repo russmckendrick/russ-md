@@ -223,6 +223,8 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **Where choosing one changes notes at once,** as when a note is merged into another, the sheet says what will happen under the choices, and what will be left behind. Nothing is chosen until something is typed or an arrow is pressed, so that `↩` alone does nothing.
 - **What a kind of note needs while it is written** is in a bar over the note for as long as it is open, as on a template: what it is, at the left, and what can be done, at the right. It is not a callout, which is about something that happened.
 
+**The box that another app's Share menu opens** (`crates/share`) is a sheet of that app's, not of ours, so it is made of macOS's own controls and colours. The rules above hold in it: Cancel, then the verbs, at the right; `⌘↩` for the last, because the field takes several lines; `esc` closes it with nothing done; and what was shared is shown, and can be changed, before anything is added.
+
 ## 7. Selected text
 
 - A press anywhere clears selected text before the click is heard. A button that acts on it must be marked with GPUI Kit's `.keep_text_selection("…")`, or do its work on the press, as Inline's bar does. Without that, Highlight in a saved page did nothing until 27 December 2026.
@@ -276,7 +278,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **Nothing found** says so, and not in the words for an empty place. **No note selected** is not an error: the sheet has what its place has without a note: the calendar under Today, the page of Todo, Links or Explore, and otherwise the empty sheet.
 - **Loading** is said where the thing will be, only when it lasts long enough to notice. What is shown already stays until the new thing is ready.
 - **A failure** keeps what was typed. It is said where it happened, or in a callout above the note, or in an alert when it is the answer to something just asked for.
-- What worked is not announced unless it cannot be seen. A file saved elsewhere gives a notification, and so does text that another app's Services menu added to today's note.
+- What worked is not announced unless it cannot be seen. A file saved elsewhere gives a notification, and so does what another app's Share or Services menu added to today's note.
 
 ## 10. Motion and accessibility
 
@@ -405,7 +407,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 | In the app | Why, and what there is instead |
 |------------|--------------------------------|
-| The menu bar icon, the capture panel, the entry in the Services menu and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
+| The menu bar icon, the capture panel, the entry in the Services menu, Russ.MD in the Share menu of other apps and shortcuts that work from them | They belong to macOS. `russmd add` does it from any shell |
 | Opening the app at login, sending a reminder to see how it looks, looking for a new release and installing it | They are the app's own doing. Settings has each in its place, and says "In the app" where its switch or button would be |
 | Putting the `russmd` command in place and taking it away | macOS asks for a password in a panel of its own, for the app. Settings → Terminal says so |
 | Recording a shortcut by pressing it | A terminal passes on few keys with `⌃`, `⌥` or `⌘`, and not which they were. It is typed: ctrl+alt+space |

@@ -88,11 +88,11 @@ fn rust_files(folder: &Path, into: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every source file of the shared code, the app and the terminal version: its name, as
-/// `app/src/main.rs`, and its text.
+/// Every source file of the shared code, the app, the terminal version and the extension for
+/// the Share menu: its name, as `app/src/main.rs`, and its text.
 fn sources() -> Vec<(String, String)> {
     let mut files = Vec::new();
-    for name in ["core", "app", "cli"] {
+    for name in ["core", "app", "cli", "share"] {
         rust_files(&crates().join(name).join("src"), &mut files);
     }
     files

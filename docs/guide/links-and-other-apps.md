@@ -1,6 +1,6 @@
 # Links and other apps
 
-Russ.MD can be reached from Finder, the Dock, Spotlight, the Services menu, Shortcuts and any app that opens links.
+Russ.MD can be reached from Finder, the Dock, Spotlight, the Share menu, the Services menu, Shortcuts and any app that opens links.
 
 ## Opening a markdown file
 
@@ -28,6 +28,24 @@ Russ.MD does not make itself the app that opens markdown files. To choose that, 
 ## Spotlight
 
 Your notes are ordinary files, so Spotlight finds them by what is in them, if it indexes the place they are kept.
+
+## The Share menu
+
+Share a web page or some text with Russ.MD from any app that has a Share menu, such as Safari.
+
+macOS leaves this off until you turn it on, once:
+
+1. Open Russ.MD at least once after installing it.
+2. In the other app's Share menu choose **Edit Extensions…**, or open System Settings → **General → Login Items & Extensions** and look for sharing.
+3. Turn on **Russ.MD**.
+
+Then choose **Share → Russ.MD**. A small box opens with the address or the text in it. Change it or add to it if you like, and choose:
+
+- **Add to Today’s Note**, or `⌘↩`. It goes into today's note under the time. You stay in the app you are in, and a notification says it was added. Click that to see the note. A web page becomes a card.
+- **Add a Link…**, for a web page. Russ.MD comes to the front with the page in the box that [saves a link](saving-links.md). What else you typed is the link's note.
+- **Cancel**, or `esc`. Nothing is added.
+
+Russ.MD starts if it is not running. If the text cannot be saved, the capture panel opens with it and says why. Files and pictures cannot be shared with Russ.MD.
 
 ## The Services menu
 

@@ -235,7 +235,7 @@ Both shortcuts work while the app is running, with or without its window open. T
 
 You can open the same panel from **File → Quick Capture**, from the command palette, and from the menu bar icon's menu.
 
-To add text you have selected in another app without opening the panel, use [the Services menu](links-and-other-apps.md#the-services-menu).
+To add text from another app without opening the panel, use its [Share menu](links-and-other-apps.md#the-share-menu) or [the Services menu](links-and-other-apps.md#the-services-menu).
 
 ## The menu bar icon
 

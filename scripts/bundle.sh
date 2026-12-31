@@ -7,20 +7,24 @@
 # where the app looks for it (core::clients::Server::beside), wherever the app is moved.
 # The command, `russmd-cli`, is there too, and the Homebrew cask links it as `russmd`.
 # Contents/Resources holds the icon, the command's shell completions and
-# THIRD-PARTY-NOTICES.txt, the licence notices of every crate the three programs are built
+# THIRD-PARTY-NOTICES.txt, the licence notices of every crate the four programs are built
 # from, written from Cargo.lock by scripts/notices.py, which stops the bundle if a crate is
 # under a licence the app may not use.
 #
+# Contents/PlugIns/Share.appex is Russ.MD in the Share menu of other apps (crates/share), a
+# bundle of its own with packaging/Share-Info.plist and its program `russmd-share`.
+#
 # With no --identity the bundle is signed ad hoc, for trying on this Mac only. With one,
 # it is signed with that Developer ID Application identity and a secure timestamp, which
-# is what the release workflow does. Either way every program gets the hardened runtime,
-# and no entitlements: the app needs none (docs/development/release.md says why).
+# is what the release workflow does. Either way every program gets the hardened runtime.
+# The Share extension alone has an entitlement, packaging/Share.entitlements: macOS runs an
+# extension only in a sandbox. The rest need none (docs/development/release.md says why).
 #
 # Everything it uses is part of macOS or of the Command Line Tools, Python included. It
 # writes only under target/, and never installs anything.
 #
 # Usage: scripts/bundle.sh [options]
-#   --bin-dir <folder>    Use the three programs already built in this folder.
+#   --bin-dir <folder>    Use the four programs already built in this folder.
 #                         Without it, a release build is made first.
 #   --out <folder>        Where to put Russ.MD.app. Under target/. Default: target/bundle
 #   --identity <name>     A Developer ID Application identity to sign with, as codesign
@@ -35,6 +39,7 @@ app_name="Russ.MD"
 program="russmd"
 server="russmd-mcp"
 command="russmd-cli"
+share="russmd-share"
 # The other programs' identifiers in their signatures. The app's own comes from its
 # Info.plist.
 server_identifier="md.russ.RussMD.mcp"
@@ -63,7 +68,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --help|-h)
-            sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *) fail "$1 is not an option" ;;
@@ -87,10 +92,10 @@ command -v python3 > /dev/null || fail "python3, which comes with the Command Li
 python3 -I scripts/notices.py --out "$notices" || fail "the licence notices could not be written"
 
 if [ -z "$bin_dir" ]; then
-    cargo build --release --locked -p russmd-app -p russmd-mcp -p russmd-cli
+    cargo build --release --locked -p russmd-app -p russmd-mcp -p russmd-cli -p russmd-share
     bin_dir="${CARGO_TARGET_DIR:-target}/release"
 fi
-for built in "$program" "$server" "$command"; do
+for built in "$program" "$server" "$command" "$share"; do
     [ -f "$bin_dir/$built" ] || fail "$bin_dir/$built is not there"
     # Apple silicon only (docs/development/release.md).
     case "$(file -b "$bin_dir/$built")" in
@@ -126,7 +131,18 @@ plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"
 plutil -lint "$plist" > /dev/null || fail "$plist is not a valid property list"
 
-# Sign from the inside out: the server and the command first, then the bundle. Signing the bundle signs
+# The extension, which has the app's version.
+extension="$app/Contents/PlugIns/Share.appex"
+mkdir -p "$extension/Contents/MacOS"
+cp "$bin_dir/$share" "$extension/Contents/MacOS/$share"
+chmod 755 "$extension/Contents/MacOS/$share"
+share_plist="$extension/Contents/Info.plist"
+cp packaging/Share-Info.plist "$share_plist"
+plutil -replace CFBundleShortVersionString -string "$version" "$share_plist"
+plutil -replace CFBundleVersion -string "$version" "$share_plist"
+plutil -lint "$share_plist" > /dev/null || fail "$share_plist is not a valid property list"
+
+# Sign from the inside out: the server, the command and the extension first, then the bundle. Signing the bundle signs
 # its own program, `russmd`, because a bundle's signature is its main program's, and
 # seals Info.plist and the icon with it. `--deep` is not used: it is not how nested code
 # is meant to be signed.
@@ -147,6 +163,7 @@ sign() {
 }
 sign --identifier "$server_identifier" "$app/Contents/MacOS/$server"
 sign --identifier "$command_identifier" "$app/Contents/MacOS/$command"
+sign --entitlements packaging/Share.entitlements "$extension"
 sign "$app"
 
 codesign --verify --deep --strict "$app" || fail "the signature of $app does not verify"

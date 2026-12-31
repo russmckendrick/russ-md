@@ -19,7 +19,7 @@ There are several ways, and all but the last open the same box, with the address
 |------|-----|
 | The Links page | Copy an address and press `⌘V`, or click `+` |
 | Any app | Copy an address and press `⌃⌥L` |
-| Your browser | Use the bookmark described below |
+| Your browser | Use the bookmark described below, or its [Share menu](links-and-other-apps.md#the-share-menu) |
 | The menu bar icon | Choose **Link** in the quick entry box, and type or paste the address with any words you want as its note |
 | A terminal | Type `russmd save` and the address, or press `u` in [the terminal version](from-a-terminal.md#the-terminal-version) |
 | A card in a note | Click **Save to Links** on the card. It then says **In Links**, and a click shows the link there |

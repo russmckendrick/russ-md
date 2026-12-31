@@ -252,6 +252,20 @@ impl Render for Page {
     }
 }
 
+/// What the real extension (`crates/share`) leaves for the app, when it is tried with this one.
+fn collect(url: &str) {
+    let Some((_, board)) = url.split_once("shared?on=") else {
+        return;
+    };
+    let board = NSPasteboard::pasteboardWithName(&NSString::from_str(board));
+    let words = board.stringForType(ns_string!("md.russ.RussMD.shared"));
+    log(&format!("collected {words:?}"));
+    if let Some(words) = words {
+        let _ = add(&words.to_string());
+    }
+    board.clearContents();
+}
+
 /// How the app was started, which is what decides whether it should show a window.
 fn watch_launch() {
     let told = RcBlock::new(|note: std::ptr::NonNull<NSNotification>| {
@@ -286,7 +300,10 @@ fn main() {
     ));
     watch_launch();
     let application = gpui_kit::application();
-    application.on_open_urls(|urls| log(&format!("asked to open the address {urls:?}")));
+    application.on_open_urls(|urls| {
+        log(&format!("asked to open the address {urls:?}"));
+        urls.iter().for_each(|url| collect(url));
+    });
     application.run(|cx: &mut App| {
         gpui_kit::init(cx);
         let main = MainThreadMarker::new().expect("the main thread");

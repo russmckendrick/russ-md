@@ -3,7 +3,9 @@
 //!
 //! An address can come from anywhere: a shortcut the user made, but also a web page. So
 //! none of them changes a note. They show something, or put words in a box for the user to
-//! save. A note is only ever found by name among the notes there are, never by a path on
+//! save. `shared` alone has words added to a note, and has none of its own: it names the
+//! pasteboard that the app's extension for the Share menu has left them on, which a web page
+//! cannot make. A note is only ever found by name among the notes there are, never by a path on
 //! the disk, so an address cannot reach a file that is not a note.
 //!
 //! | Address | What it does |
@@ -15,6 +17,7 @@
 //! | `russmd://capture?text=Call%20Sam` | Opens the capture panel with the words in it |
 //! | `russmd://add-todo?text=Call%20Sam` | Opens the box that adds a todo, the same way |
 //! | `russmd://save-link?url=…&title=…&note=…` | Opens the box that saves a web page to Links |
+//! | `russmd://shared?on=…` | Adds what the Share menu's extension has left to today's note |
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +29,14 @@ pub const SCHEME: &str = "russmd";
 /// The most text an address can bring, in bytes. macOS passes longer ones on, and the
 /// boxes the words go in are for notes and not for files.
 const LONGEST: usize = 64 * 1024;
+
+/// What the name of a pasteboard from the Share menu's extension begins with. The rest is
+/// different each time.
+pub const SHARED_BOARD: &str = "md.russ.RussMD.shared.";
+
+/// The type of what is on it. No other app has words of this type, so an address cannot have
+/// the app take in somebody else's pasteboard, such as the clipboard.
+pub const SHARED_TYPE: &str = "md.russ.RussMD.shared";
 
 /// The bookmark that sends the page a browser is on, with its title and what is selected
 /// on it. It only opens an address of the app's, so nothing is saved until the user says.
@@ -51,6 +62,8 @@ pub enum Asked {
         title: String,
         words: String,
     },
+    /// Words that the Share menu's extension has left on the pasteboard of this name.
+    Shared(String),
     /// A file, by its full path: opened from Finder or with Open With.
     File(PathBuf),
 }
@@ -114,8 +127,21 @@ pub fn read(address: &str) -> Option<Asked> {
                 words: value("note").trim().to_owned(),
             })
         }
+        "shared" => Some(value("on"))
+            .filter(|board| is_shared(board))
+            .map(Asked::Shared),
         _ => None,
     }
+}
+
+/// Whether this is a name that the extension gives a pasteboard, and not another's.
+fn is_shared(board: &str) -> bool {
+    board.strip_prefix(SHARED_BOARD).is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    })
 }
 
 /// The words in a value: decoded, without characters that cannot be seen, and no longer
@@ -132,18 +158,46 @@ fn words(value: &str) -> String {
 
 /// The address that shows the note at `rel`, for pasting into another app.
 pub fn of_note(rel: &Path) -> String {
-    let mut address = format!("{SCHEME}://open?note=");
-    for byte in rel.to_string_lossy().bytes() {
+    format!("{SCHEME}://open?note={}", escaped(&rel.to_string_lossy()))
+}
+
+/// The address that has the app collect what was shared from the pasteboard of this name,
+/// which begins with [`SHARED_BOARD`].
+pub fn to_shared(board: &str) -> String {
+    format!("{SCHEME}://shared?on={}", escaped(board))
+}
+
+/// The address that puts a web page in the box that saves one to Links. `None` if the note
+/// is more than an address can bring.
+pub fn to_save_link(page: &str, title: &str, note: &str) -> Option<String> {
+    [page, title, note]
+        .iter()
+        .all(|value| value.len() <= LONGEST)
+        .then(|| {
+            format!(
+                "{SCHEME}://save-link?url={}&title={}&note={}",
+                escaped(page),
+                escaped(title),
+                escaped(note)
+            )
+        })
+}
+
+/// A value as an address has it.
+fn escaped(value: &str) -> String {
+    let mut written = String::with_capacity(value.len());
+    for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
-            address.push(byte as char);
+            written.push(byte as char);
         } else {
-            address.push_str(&format!("%{byte:02X}"));
+            written.push_str(&format!("%{byte:02X}"));
         }
     }
-    address
+    written
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -260,5 +314,42 @@ mod tests {
             let address = of_note(Path::new(rel));
             assert_eq!(read(&address), Some(Asked::Note(rel.into())), "{address}");
         }
+    }
+
+    #[test]
+    fn what_is_shared_arrives_whole() {
+        let page = "https://example.com/a?b=1&c=caf%C3%A9#d";
+        let address = to_save_link(page, "This & that", "One\nTwo #tag").unwrap();
+        assert_eq!(
+            read(&address),
+            Some(Asked::SaveLink {
+                address: page.into(),
+                title: "This & that".into(),
+                words: "One\nTwo #tag".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn only_a_pasteboard_of_the_extension_s_can_be_named() {
+        let board = format!("{SHARED_BOARD}1B4E28BA-2FA1-11D2");
+        assert_eq!(read(&to_shared(&board)), Some(Asked::Shared(board)));
+        // The clipboard, another app's, and one with more in its name than there should be.
+        for board in [
+            "",
+            "Apple CFPasteboard general",
+            "com.example.board",
+            SHARED_BOARD,
+            "md.russ.RussMD.shared.a b",
+            "md.russ.RussMD.shared.../x",
+        ] {
+            assert_eq!(read(&to_shared(board)), None, "{board}");
+        }
+    }
+
+    #[test]
+    fn an_address_is_not_made_of_more_than_it_can_bring() {
+        assert!(to_save_link("https://example.com", "", &"a".repeat(LONGEST)).is_some());
+        assert!(to_save_link("https://example.com", "", &"a".repeat(LONGEST + 1)).is_none());
     }
 }

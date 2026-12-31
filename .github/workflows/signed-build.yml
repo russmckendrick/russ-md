@@ -311,8 +311,8 @@ jobs:
           restore-keys: |
             release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
 
-      - name: "🦀 Build the three programs"
-        run: cargo build --release --locked -p russmd-app -p russmd-mcp -p russmd-cli
+      - name: "🦀 Build the four programs"
+        run: cargo build --release --locked -p russmd-app -p russmd-mcp -p russmd-cli -p russmd-share
 
       # Saved now, before any secret reaches this runner, and only from `main`: a
       # cache saved from another branch or a tag could be used by nothing else.
@@ -378,7 +378,7 @@ jobs:
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: scripts/ci-keychain.sh
 
-      # The server first, then the app around it, both with the hardened runtime and a
+      # The programs inside first, then the app around them, all with the hardened runtime and a
       # secure timestamp (scripts/bundle.sh).
       - name: "✍️ Assemble the app and sign it"
         if: inputs.kind == 'signed'

@@ -241,7 +241,7 @@ opens the terminal version on the sample folder, and `todos`, `add` and the rest
 
 ### The app bundle
 
-`scripts/bundle.sh` makes a release build and assembles `target/bundle/Russ.MD.app`, with the MCP server and the command inside it and the licence notices of every crate it is built from, signed for this Mac only. `scripts/dmg.sh` packs it in a disk image and `scripts/verify.sh` checks either. They need only the Command Line Tools, whose Python writes the licence notices, and write only under `target/`.
+`scripts/bundle.sh` makes a release build and assembles `target/bundle/Russ.MD.app`, with the MCP server, the command and the Share menu's extension inside it and the licence notices of every crate it is built from, signed for this Mac only. `scripts/dmg.sh` packs it in a disk image and `scripts/verify.sh` checks either. They need only the Command Line Tools, whose Python writes the licence notices, and write only under `target/`.
 
 ```bash
 scripts/bundle.sh
@@ -266,6 +266,7 @@ russ-md/
 │   ├── app/     the GPUI window (binary: russmd)
 │   ├── mcp/     the MCP server for AI assistants (binary: russmd-mcp)
 │   ├── cli/     the russmd command and the terminal version (binary: russmd-cli)
+│   ├── share/   Russ.MD in the Share menu of other apps (binary: russmd-share)
 │   └── web/     the diagram editor of the tools on russ.md, as WebAssembly
 ├── docs/
 │   ├── guide/         the user guide
