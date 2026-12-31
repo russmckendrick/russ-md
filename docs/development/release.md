@@ -426,7 +426,6 @@ Not proven:
 
 ## 11. Left for later
 
-- The first release: `HOMEBREW_TAP_TOKEN`, the repository made public, and the tag `v0.0.1` (section 8). The version and the notes are done.
 - The programs are not stripped. `russmd` is 98 MB and `strip` takes about 15% off it; the disk image is 35 MB. Whether to strip, and whether to keep the symbols for reading a crash report, is a decision for the release.
 - `hdiutil create` prints a warning on macOS 27.3 that the way it is called is deprecated. It works there and on the runner's macOS 26; it will want looking at when the runner moves.
 - The Icon Composer icon (section 2) and a universal build are not on this list: both were dropped on 22 December 2026 (decision 44 in the plan). The update check is built (section 8).

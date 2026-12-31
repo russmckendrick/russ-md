@@ -52,7 +52,7 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 - Both are new: `gpui` 0.3.0 is pre-1.0 and `gpui-kit` reached 1.0 on 14 December 2026. Do not write their APIs from memory. Read the docs, the crate source in `~/.cargo/registry`, or the examples in the repositories before using a component.
 - Versions are pinned exactly. Do not upgrade a dependency as a side effect of other work.
 - **`gpui-base` and `accesskit_macos` are patched copies in `vendor/`,** so that writing tools such as LanguageTool work in the editor. Never edit them by hand: changes go in `patches/<crate>/`, and `scripts/vendor.sh <crate> <version>` makes the copies again. `vendor/README.md` has the steps for updating GPUI Kit and for taking it all out once the fixes are released upstream. A test (`crates/app/tests/vendored_crates.rs`) and `scripts/verify.sh` fail if Cargo builds either crate from crates.io. Offering the patches upstream waits until the user asks.
-- This Mac has the Command Line Tools, not full Xcode. GPUI Kit enables `runtime_shaders`, so the build does not need the `metal` compiler. Do not add a step that needs Xcode without saying so.
+- This Mac builds with the Command Line Tools. Xcode is installed too and is not the one selected. GPUI Kit enables `runtime_shaders`, so the build does not need the `metal` compiler. Do not add a step that needs Xcode without saying so.
 - Reference apps to read for how a problem was solved: Quiet.md (MIT), Velotype (Apache-2.0), MarkForge (MIT according to its README; the repository has no licence file). Attribute anything borrowed.
 
 ## Inline, Read and long notes
