@@ -39,13 +39,18 @@ macOS leaves this off until you turn it on, once:
 2. In the other app's Share menu choose **Edit Extensions…**, or open System Settings → **General → Login Items & Extensions** and look for sharing.
 3. Turn on **Russ.MD**.
 
-Then choose **Share → Russ.MD**. A small box opens. It shows a web page as a card, with room for a note of your own about it. From Safari the card has the page's title, and any words you had selected in the page are in the note. Text is in the box for you to change. Then choose:
+Then choose **Share → Russ.MD**. A small box opens. It shows a web page as a card, with room for a note of your own about it. Text is in the box for you to change. Then choose:
 
 - **Add to Today’s Note**, or `⌘↩`. It goes into today's note under the time. You stay in the app you are in, and a notification says it was added. Click that to see the note. A web page becomes a card there, with your note above it.
 - **Add a Link…**, for a web page. Russ.MD comes to the front with the page in the box that [saves a link](saving-links.md). What you typed is the link's note.
 - **Cancel**, or `esc`. Nothing is added.
 
 Russ.MD starts if it is not running. If the text cannot be saved, the capture panel opens with it and says why. Files and pictures cannot be shared with Russ.MD.
+
+In Safari, which Share you use decides what is sent:
+
+- **The Share button in the toolbar** sends the page. The card has its title, and any words you had selected in the page are in the note.
+- **Share on a right-click of selected words** sends the words alone. Safari does not say which page they are from, so there is no card and no address.
 
 To learn the title and the selected words, Safari reads them from the page when you choose Russ.MD there, and not before. Nothing in the page is changed. Other apps may share only the address, and the card then has the name of the site.
 
