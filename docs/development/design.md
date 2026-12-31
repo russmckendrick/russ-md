@@ -847,7 +847,7 @@ Built on 31 December 2026 (milestone 33d), and drawn again the same day when the
 It opens as a sheet of the app that shares, so its colours are AppKit's own and none of our themes. They follow that app's light or dark. A sandboxed program cannot read which theme Russ.MD is in.
 
 - **At the top** the app's icon and "Add to Russ.MD", at 13 points semibold, so that it is plain whose box it is.
-- **A web page is a card,** 76 high with the 12-point radius of the Add box, on `textBackgroundColor` with an edge in `separatorColor`. It has a tile of 56 with the letter that a link without a picture has, the page's title at 15 points semibold, or the name of its server when the app gave none, and its address in two lines at 12.
+- **A web page is a card,** 76 high with the 12-point radius of the Add box, on `textBackgroundColor` with an edge in `separatorColor`. It has a tile of 56 with the letter that a link without a picture has, the page's title at 15 points semibold, which Safari gives (section 3.17 of the plan), or the name of its server when the app gave none, and its address in two lines at 12.
 - **Under it is Your note,** with the label, the hint "Why you kept it" and the soft fill of a field in the app, in `tertiarySystemFillColor` with an 8-point radius. Its scroll bar is over the words and only there while it is used.
 - **Words that were shared** are in the field, which then has the place of the card as well. There is no card and no label.
 - **What went wrong** is one line at 11 points in the system's red, under the field. It is empty unless there is nothing to add or no app to give it to.
