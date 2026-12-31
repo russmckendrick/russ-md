@@ -7,7 +7,7 @@ use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSApplication, NSBackingStoreType, NSBitmapImageFileType, NSColor, NSPasteboard,
-    NSPasteboardTypePNG, NSView, NSWindow, NSWindowStyleMask,
+    NSPasteboardTypePNG, NSPasteboardTypeString, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSData, NSDictionary, NSString};
 
@@ -102,4 +102,15 @@ pub fn leave(view: &NSView) {
     if let Some(png) = drawn(view) {
         board.setData_forType(Some(&png), unsafe { NSPasteboardTypePNG });
     }
+}
+
+/// Leaves a list of what another app gave, on a pasteboard of its own, when the box is tried
+/// in a test app: the kinds of its parts, and what came of the ones that are read.
+pub fn tell(what: &str) {
+    let board = NSPasteboard::pasteboardWithName(&NSString::from_str("md.russ.spike.sent"));
+    let kind = unsafe { NSPasteboardTypeString };
+    let had = board.stringForType(kind).map(|had| had.to_string());
+    board.clearContents();
+    let now = format!("{}{what}\n", had.unwrap_or_default());
+    board.setString_forType(&NSString::from_str(&now), kind);
 }

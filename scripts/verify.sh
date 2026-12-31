@@ -262,6 +262,12 @@ check_bundle() {
             bad "the Share extension's $key is \"$found\", not $wanted"
         fi
     done
+    script="$(plutil -extract NSExtension.NSExtensionAttributes.NSExtensionJavaScriptPreprocessingFile raw -o - "$share_plist" 2>/dev/null || true)"
+    if [ -n "$script" ] && [ -s "$extension/Contents/Resources/$script.js" ]; then
+        ok "the Share extension has the script it names, $script.js"
+    else
+        bad "the Share extension names the script \"$script\" and has none of that name"
+    fi
     if [ -s "$extension/Contents/Resources/Icon.png" ]; then
         ok "the Share extension has the icon for its box"
     else

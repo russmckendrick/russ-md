@@ -25,7 +25,9 @@ Russ.MD.app/
     │       └── Contents/
     │           ├── Info.plist           from packaging/Share-Info.plist, with the version written in
     │           ├── MacOS/russmd-share   its program
-    │           └── Resources/Icon.png   the app's icon at 64 pixels, for the top of its box
+    │           └── Resources/
+    │               ├── Icon.png         the app's icon at 64 pixels, for the top of its box
+    │               └── SharePage.js     what Safari runs in the page that is shared, to learn its title
     ├── Resources/
     │   ├── AppIcon.icns      from packaging/AppIcon.icns
     │   ├── completions/      the command's completions for zsh, bash and fish, which it writes itself

@@ -22,8 +22,10 @@ use objc2_app_kit::{
     NSView, NSViewController,
 };
 use objc2_foundation::{
-    NSArray, NSBundle, NSCocoaErrorDomain, NSData, NSError, NSExtensionItem, NSItemProvider,
-    NSNotification, NSPoint, NSRect, NSSize, NSString, NSURL, NSUserCancelledError,
+    NSArray, NSBundle, NSCocoaErrorDomain, NSData, NSDictionary, NSError, NSExtensionItem,
+    NSExtensionJavaScriptPreprocessingResultsKey, NSItemProvider, NSNotification, NSPoint,
+    NSPropertyListMutabilityOptions, NSPropertyListSerialization, NSRect, NSSize, NSString, NSURL,
+    NSUserCancelledError,
 };
 use russmd_core::lang;
 use russmd_core::share::Shared;
@@ -56,6 +58,8 @@ const FOOT: f64 = BUTTON + 2. * 10.;
 
 const ADDRESS: &str = "public.url";
 const WORDS: &str = "public.plain-text";
+/// What packaging/SharePage.js returned.
+const PAGE: &str = "com.apple.property-list";
 
 #[derive(Default)]
 pub struct Ivars {
@@ -137,6 +141,12 @@ define_class!(
         #[unsafe(method(takeWords:))]
         fn words_came(&self, words: &NSString) {
             self.take(|shared| shared.take_words(&words.to_string()));
+        }
+
+        #[unsafe(method(takePage:))]
+        fn page_came(&self, page: &NSDictionary) {
+            let said = |name| said(page, name);
+            self.take(|shared| shared.take_page(&said("address"), &said("title"), &said("words")));
         }
 
         #[unsafe(method(add:))]
@@ -347,6 +357,8 @@ impl Controller {
             let Ok(item) = item.downcast::<NSExtensionItem>() else {
                 continue;
             };
+            #[cfg(feature = "driver")]
+            picture::tell(&format!("an item: {item:?}"));
             {
                 let mut shared = self.ivars().shared.borrow_mut();
                 if let Some(title) = item.attributedTitle() {
@@ -358,6 +370,8 @@ impl Controller {
                 }
             }
             for part in item.attachments().iter().flat_map(|parts| parts.iter()) {
+                #[cfg(feature = "driver")]
+                picture::tell(&format!("a part: {:?}", part.registeredTypeIdentifiers()));
                 self.ask_for(&part);
             }
         }
@@ -366,24 +380,40 @@ impl Controller {
 
     fn ask_for(&self, part: &NSItemProvider) {
         let has = |kind| part.hasItemConformingToTypeIdentifier(&NSString::from_str(kind));
-        let (kind, take) = if has(ADDRESS) {
-            (ADDRESS, sel!(takeAddress:))
+        // What a page says of itself, which can come in the same part as its address.
+        if has(PAGE) {
+            self.ask_for_kind(part, PAGE, sel!(takePage:), |value| said_in(value).into());
+        }
+        if has(ADDRESS) {
+            self.ask_for_kind(part, ADDRESS, sel!(takeAddress:), |value| {
+                words_in(value).into()
+            });
         } else if has(WORDS) {
-            (WORDS, sel!(takeWords:))
-        } else {
-            return;
-        };
+            self.ask_for_kind(part, WORDS, sel!(takeWords:), |value| {
+                words_in(value).into()
+            });
+        }
+    }
+
+    /// Asks for one kind of what is in a part, to be read by `read` and given to `take`.
+    fn ask_for_kind(
+        &self,
+        part: &NSItemProvider,
+        kind: &str,
+        take: Sel,
+        read: fn(Option<&AnyObject>) -> Retained<AnyObject>,
+    ) {
         self.ivars().waiting.set(self.ivars().waiting.get() + 1);
         // The answer comes on a thread of its own, and a view controller must be let go on the
         // main one. So this hold on it is never let go: the program ends with the box.
         let to = ManuallyDrop::new(self.retain());
         let answer = RcBlock::new(move |value: *mut AnyObject, _: *mut NSError| {
             // SAFETY: Foundation gives an object that lives for the call, or null.
-            let words = unsafe { value.as_ref() }.map(words_in).unwrap_or_default();
+            let read = read(unsafe { value.as_ref() });
             // SAFETY: this message may be sent from any thread, and is what goes to the main
-            // one. It keeps the words until they have been taken.
+            // one. It keeps what was read until that has been taken.
             let () = unsafe {
-                msg_send![&**to, performSelectorOnMainThread: take, withObject: &*words, waitUntilDone: false]
+                msg_send![&**to, performSelectorOnMainThread: take, withObject: &*read, waitUntilDone: false]
             };
         });
         let none: *const AnyObject = std::ptr::null();
@@ -396,6 +426,8 @@ impl Controller {
     /// Takes a part that was asked for.
     fn take(&self, part: impl FnOnce(&mut Shared)) {
         part(&mut self.ivars().shared.borrow_mut());
+        #[cfg(feature = "driver")]
+        picture::tell(&format!("so far: {:?}", self.ivars().shared.borrow()));
         let waiting = self.ivars().waiting.get();
         self.ivars().waiting.set(waiting.saturating_sub(1));
         self.show();
@@ -404,7 +436,7 @@ impl Controller {
     /// Shows what has arrived. What the user has begun to change in the field stays.
     fn show(&self) {
         let ivars = self.ivars();
-        let words = ivars.shared.borrow().words().to_owned();
+        let words = ivars.shared.borrow().words();
         if self.typed() == *ivars.shown.borrow() {
             if let Some(parts) = &*ivars.parts.borrow() {
                 parts.field.setString(&NSString::from_str(&words));
@@ -625,7 +657,10 @@ fn field_of(scroll: &NSScrollView) -> Option<Retained<NSTextView>> {
 }
 
 /// The words in a part. Safari gives an address as bytes, and others give it as an address.
-fn words_in(value: &AnyObject) -> Retained<NSString> {
+fn words_in(value: Option<&AnyObject>) -> Retained<NSString> {
+    let Some(value) = value else {
+        return NSString::new();
+    };
     if let Some(address) = value.downcast_ref::<NSURL>() {
         address.absoluteString().unwrap_or_default()
     } else if let Some(words) = value.downcast_ref::<NSString>() {
@@ -637,12 +672,50 @@ fn words_in(value: &AnyObject) -> Retained<NSString> {
     }
 }
 
+/// What packaging/SharePage.js returned, or nothing. It comes inside a dictionary of
+/// Foundation's, and that as itself or as bytes, as an address does.
+fn said_in(value: Option<&AnyObject>) -> Retained<NSDictionary> {
+    let read = value.and_then(|value| {
+        value
+            .downcast_ref::<NSDictionary>()
+            .map(Message::retain)
+            .or_else(|| {
+                let bytes = value.downcast_ref::<NSData>()?;
+                // SAFETY: the format is not asked for.
+                unsafe {
+                    NSPropertyListSerialization::propertyListWithData_options_format_error(
+                        bytes,
+                        NSPropertyListMutabilityOptions::Immutable,
+                        std::ptr::null_mut(),
+                    )
+                }
+                .ok()?
+                .downcast::<NSDictionary>()
+                .ok()
+            })
+    });
+    // SAFETY: the name is a constant of Foundation's.
+    let inside = unsafe { NSExtensionJavaScriptPreprocessingResultsKey };
+    read.and_then(|read| read.objectForKey(inside?)?.downcast::<NSDictionary>().ok())
+        .unwrap_or_default()
+}
+
+/// One of the things that the page said.
+fn said(of: &NSDictionary, name: &str) -> String {
+    of.objectForKey(&NSString::from_str(name))
+        .and_then(|value| value.downcast::<NSString>().ok())
+        .map(|value| value.to_string())
+        .unwrap_or_default()
+}
+
 #[cfg(feature = "driver")]
 pub mod picture;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use objc2_foundation::NSPropertyListFormat;
 
     const PLIST: &str = include_str!("../../../packaging/Share-Info.plist");
 
@@ -661,11 +734,51 @@ mod tests {
     #[test]
     fn an_address_that_comes_as_bytes_is_read() {
         let bytes = NSData::with_bytes("https://example.com/café".as_bytes());
-        assert_eq!(words_in(&bytes).to_string(), "https://example.com/café");
         assert_eq!(
-            words_in(&NSString::from_str("Call Sam")).to_string(),
-            "Call Sam"
+            words_in(Some(&bytes)).to_string(),
+            "https://example.com/café"
         );
-        assert_eq!(words_in(&NSArray::<NSString>::new()).to_string(), "");
+        let words = NSString::from_str("Call Sam");
+        assert_eq!(words_in(Some(&words)).to_string(), "Call Sam");
+        let other = NSArray::<NSString>::new();
+        assert_eq!(words_in(Some(&other)).to_string(), "");
+        assert_eq!(words_in(None).to_string(), "");
+    }
+
+    /// As Safari gives it: the results inside a dictionary of their own.
+    #[test]
+    fn what_a_page_says_is_read_as_itself_and_as_bytes() {
+        let results = NSDictionary::from_slices(
+            &[&*NSString::from_str("title")],
+            &[&*NSString::from_str("Café & bar")],
+        );
+        let inside = unsafe { NSExtensionJavaScriptPreprocessingResultsKey }.unwrap();
+        let whole = NSDictionary::from_slices(&[inside], &[&*results]);
+        let bytes = unsafe {
+            NSPropertyListSerialization::dataWithPropertyList_format_options_error(
+                &whole,
+                NSPropertyListFormat::BinaryFormat_v1_0,
+                0,
+            )
+        }
+        .unwrap();
+        for value in [AsRef::<AnyObject>::as_ref(&*whole), (*bytes).as_ref()] {
+            let read = said_in(Some(value));
+            assert_eq!(said(&read, "title"), "Café & bar");
+            assert_eq!(said(&read, "words"), "");
+        }
+        assert_eq!(said(&said_in(None), "title"), "");
+    }
+
+    #[test]
+    fn the_script_in_the_bundle_is_the_one_that_is_named() {
+        let script = include_str!("../../../packaging/SharePage.js");
+        assert!(PLIST.contains(
+            "<key>NSExtensionJavaScriptPreprocessingFile</key>\n            <string>SharePage</string>"
+        ));
+        assert!(script.contains("var ExtensionPreprocessingJS = {"));
+        for name in ["address:", "title:", "words:"] {
+            assert!(script.contains(name), "{name}");
+        }
     }
 }

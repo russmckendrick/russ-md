@@ -140,6 +140,8 @@ chmod 755 "$extension/Contents/MacOS/$share"
 mkdir -p "$extension/Contents/Resources"
 sips -s format png -z 64 64 packaging/AppIcon.icns --out "$extension/Contents/Resources/Icon.png" > /dev/null \
     || fail "the icon of the Share extension was not made"
+# What Safari runs in the page that is shared, to learn its title.
+cp packaging/SharePage.js "$extension/Contents/Resources/SharePage.js"
 share_plist="$extension/Contents/Info.plist"
 cp packaging/Share-Info.plist "$share_plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$share_plist"
