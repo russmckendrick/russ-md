@@ -1,0 +1,73 @@
+[
+  {
+    "themes": ["dracula"],
+    "name": "Dracula",
+    "sources": [
+      {"address": "https://github.com/dracula/dracula-theme", "licence": "MIT", "copyright": "Copyright (c) 2023 Dracula Theme"},
+      {"address": "https://github.com/dracula/visual-studio-code", "licence": "MIT", "copyright": "Copyright (c) 2016 Dracula Theme"}
+    ]
+  },
+  {
+    "themes": ["nord"],
+    "name": "Nord",
+    "sources": [
+      {"address": "https://github.com/nordtheme/nord", "licence": "MIT", "copyright": "Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)"},
+      {"address": "https://github.com/nordtheme/visual-studio-code", "licence": "MIT", "copyright": "Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)"},
+      {"address": "https://github.com/doomemacs/themes", "licence": "MIT", "copyright": "Copyright (c) 2016-2026 Henrik Lissner."}
+    ]
+  },
+  {
+    "themes": ["tokyo-night"],
+    "name": "Tokyo Night",
+    "sources": [
+      {"address": "https://github.com/tokyo-night/tokyo-night-vscode-theme", "licence": "MIT", "copyright": "Copyright (c) 2018-present Enkia"},
+      {"address": "https://github.com/folke/tokyonight.nvim", "licence": "Apache-2.0", "copyright": null}
+    ]
+  },
+  {
+    "themes": ["one-dark"],
+    "name": "One Dark",
+    "sources": [
+      {"address": "https://github.com/atom/one-dark-syntax", "licence": "MIT", "copyright": "Copyright (c) 2016 GitHub Inc."},
+      {"address": "https://github.com/atom/one-dark-ui", "licence": "MIT", "copyright": "Copyright (c) 2014 GitHub Inc."}
+    ]
+  },
+  {
+    "themes": ["catppuccin-latte", "catppuccin-mocha"],
+    "name": "Catppuccin Latte and Catppuccin Mocha",
+    "sources": [
+      {"address": "https://github.com/catppuccin/palette", "licence": "MIT", "copyright": "Copyright (c) 2021 Catppuccin"}
+    ]
+  },
+  {
+    "themes": ["gruvbox-light", "gruvbox-dark"],
+    "name": "Gruvbox Light and Gruvbox Dark",
+    "note": "By morhetz. The project says in its README that it is under the MIT licence, and publishes no licence file or copyright line.",
+    "sources": [
+      {"address": "https://github.com/morhetz/gruvbox", "licence": "MIT", "copyright": null}
+    ]
+  },
+  {
+    "themes": ["solarized-light", "solarized-dark"],
+    "name": "Solarized Light and Solarized Dark",
+    "sources": [
+      {"address": "https://github.com/altercation/solarized", "licence": "MIT", "copyright": "Copyright (c) 2011 Ethan Schoonover"}
+    ]
+  },
+  {
+    "themes": ["monokai"],
+    "name": "Monokai",
+    "note": "First made by Wimer Hazenberg for TextMate in 2006. No licence was found for that first one. The colours are those that these projects publish.",
+    "sources": [
+      {"address": "https://github.com/Colorsublime/Colorsublime-Themes", "licence": "MIT", "copyright": "Copyright (c) 2015 Colorsublime.com"},
+      {"address": "https://github.com/microsoft/vscode", "licence": "MIT", "copyright": "Copyright (c) 2015 - present Microsoft Corporation"}
+    ]
+  },
+  {
+    "themes": ["github-light", "github-dark"],
+    "name": "GitHub Light and GitHub Dark",
+    "sources": [
+      {"address": "https://github.com/primer/primitives", "licence": "MIT", "copyright": "Copyright (c) 2018 GitHub Inc."}
+    ]
+  }
+]

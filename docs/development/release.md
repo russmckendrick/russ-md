@@ -55,7 +55,7 @@ Each runs on this Mac with the Command Line Tools alone, whose Python runs `scri
 | Script | What it does | What it uses |
 |--------|--------------|--------------|
 | `scripts/bundle.sh` | Writes the licence notices, builds the four programs in release mode, or takes built ones with `--bin-dir`, assembles the bundle and signs it: ad hoc by default, with a Developer ID given `--identity` | `cargo`, `python3`, `plutil`, `codesign`, `file` |
-| `scripts/notices.py` | Writes the third-party licence notices from `cargo metadata`, under `target/` | `cargo`, `python3` and its standard library |
+| `scripts/notices.py` | Writes the third-party licence notices from `cargo metadata` and, for the colour themes, `packaging/licences/themes.json`, under `target/` | `cargo`, `python3` and its standard library |
 | `scripts/dmg.sh` | Packs the bundle in a compressed disk image with a link to the Applications folder, and writes its SHA-256 checksum beside it | `hdiutil`, `ditto`, `shasum`, `codesign` |
 | `scripts/verify.sh` | Checks a bundle or a disk image; with `--notarised`, that it is signed with a Developer ID, notarised and stapled | `codesign`, `spctl`, `stapler`, `hdiutil`, `plutil`, `lipo`, `otool`, `shasum` |
 | `scripts/notarise.sh` | Sends one file to Apple's notary service, waits, and prints the service's log | `notarytool` |
@@ -440,4 +440,3 @@ Not proven:
 - The programs are not stripped. `russmd` is 98 MB and `strip` takes about 15% off it; the disk image is 35 MB. Whether to strip, and whether to keep the symbols for reading a crash report, is a decision for the release.
 - `hdiutil create` prints a warning on macOS 27.3 that the way it is called is deprecated. It works there and on the runner's macOS 26; it will want looking at when the runner moves.
 - The Icon Composer icon (section 2) and a universal build are not on this list: both were dropped on 22 December 2026 (decision 44 in the plan). The update check is built (section 8).
-- The bundled themes checked against their sources, with each theme's licence recorded, which the design document asks for before release (section 5.6).

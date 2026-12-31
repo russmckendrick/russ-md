@@ -18,6 +18,10 @@ The crates under the Mozilla Public License 2.0 (decision 19 of the plan) are na
 first, with where their source can be had, as that licence asks of a program that
 contains them.
 
+The colour themes that come with the app are other people's work too. Where each is from
+and its licence are in packaging/licences/themes.json, which a test in crates/core holds
+against the themes there are.
+
 It uses Cargo and Python's standard library, and reads only what Cargo has already
 downloaded. It writes one file, under target/.
 
@@ -34,6 +38,7 @@ import os
 import re
 import subprocess
 import sys
+import textwrap
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = "aarch64-apple-darwin"
@@ -308,9 +313,29 @@ def main():
             refs.append((name, order.index(digest) + 1))
         entries.append((package, declared, under, refs, note))
 
+    themes = []
+    if not args.website:
+        with open(os.path.join(ROOT, "packaging", "licences", "themes.json"), encoding="utf-8") as file:
+            themes = json.load(file)
+    for theme in themes:
+        for source in theme["sources"]:
+            name = source["licence"]
+            if name not in STANDARD:
+                refused.append(f"the theme {theme['name']}: there is no text here for {name}")
+                continue
+            # The copyright lines are given with the themes, so one text does for them all.
+            text = mit_permission() if name == "MIT" else standard_text(name, None)
+            digest = hashlib.sha256(re.sub(r"\s+", " ", text).encode()).hexdigest()
+            if digest not in texts:
+                texts[digest] = [text, []]
+                order.append(digest)
+            if "the colour themes" not in texts[digest][1]:
+                texts[digest][1].append("the colour themes")
+            source["text"] = order.index(digest) + 1
+
     if refused:
         fail(
-            "these crates are not under a licence this app may use, or need looking at:\n  "
+            "these are not under a licence this app may use, or need looking at:\n  "
             + "\n  ".join(refused)
         )
 
@@ -359,6 +384,26 @@ def main():
         for name, number in refs:
             lines.append(f"  {name}: text {number} below")
         lines.append("")
+    if themes:
+        lines += [
+            rule,
+            f"The colour themes ({sum(len(theme['themes']) for theme in themes)})",
+            rule,
+            "",
+            "Pro Light and Pro Dark were made for Russ.MD. The colours of the others were chosen",
+            "from what these projects publish.",
+            "",
+        ]
+        for theme in themes:
+            lines.append(theme["name"])
+            if theme.get("note"):
+                lines += textwrap.wrap(theme["note"], 78, initial_indent="  ", subsequent_indent="  ")
+            for source in theme["sources"]:
+                lines.append(f"  Source: {source['address']}")
+                if source["copyright"]:
+                    lines.append(f"      {source['copyright']}")
+                lines.append(f"      Licence: {source['licence']}, text {source['text']} below")
+            lines.append("")
     lines += [rule, "The licence texts", rule, ""]
     for number, digest in enumerate(order, start=1):
         text, users = texts[digest]
@@ -369,7 +414,7 @@ def main():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as file:
         file.write("\n".join(lines))
-    print(f"notices: {out}: {len(entries)} crates, {len(order)} licence texts, {len(mpl)} under MPL-2.0")
+    print(f"notices: {out}: {len(entries)} crates, {sum(len(theme['themes']) for theme in themes)} themes, {len(order)} licence texts, {len(mpl)} under MPL-2.0")
 
 
 if __name__ == "__main__":

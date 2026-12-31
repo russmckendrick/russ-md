@@ -241,14 +241,36 @@ Pro Light and Pro Dark are the defaults for new settings. Saved Paper choices mo
 | Solarized Dark | `#002b36` | `#073642` | `#93a1a1` | `#586e75` | `#268bd2` | `#859900` | `#268bd2` | `#b58900` | `#2aa198` |
 | Monokai | `#272822` | `#1e1f1c` | `#f8f8f2` | `#75715e` | `#a6e22e` | `#f92672` | `#a6e22e` | `#66d9ef` | `#e6db74` |
 | GitHub Dark | `#0d1117` | `#161b22` | `#e6edf3` | `#7d8590` | `#2f81f7` | `#ff7b72` | `#d2a8ff` | `#ffa657` | `#a5d6ff` |
-| GitHub Light | `#ffffff` | `#f6f8fa` | `#1f2328` | `#8c959f` | `#0969da` | `#cf222e` | `#8250df` | `#953800` | `#0a3069` |
+| GitHub Light | `#ffffff` | `#f6f8fa` | `#1f2328` | `#656d76` | `#0969da` | `#cf222e` | `#8250df` | `#953800` | `#0a3069` |
 | Solarized Light | `#fdf6e3` | `#eee8d5` | `#586e75` | `#93a1a1` | `#268bd2` | `#859900` | `#268bd2` | `#b58900` | `#2aa198` |
 | Catppuccin Latte | `#eff1f5` | `#e6e9ef` | `#4c4f69` | `#9ca0b0` | `#8839ef` | `#8839ef` | `#1e66f5` | `#df8e1d` | `#40a02b` |
 | Gruvbox Light | `#fbf1c7` | `#f2e5bc` | `#3c3836` | `#928374` | `#af3a03` | `#9d0006` | `#427b58` | `#b57614` | `#79740e` |
 
-These values were chosen from each theme's published palette for the mockup. Before release they are checked against the upstream definitions, and each theme's licence is recorded.
+These values were chosen from each theme's published palette for the mockup. Pro Light and Pro Dark were made for the app. The others were checked against what each project publishes, value for value, on 31 December 2026, and every value is one that a project publishes. Where each is from:
 
-As built in milestone 8: each row is a file of the app's theme format in `crates/core/themes/`, compiled into the app, and a test reads this table and compares it with the files value for value, so the table stays the one place the values are decided. The picker lists them in this order. A theme from a file brings its own accent, which is the first swatch of section 7.10 while that theme is in use. The check against the upstream definitions and the record of each theme's licence have not been made; they are still to do before release.
+| Theme | Its values are from | Licence |
+|-------|---------------------|---------|
+| Dracula | [dracula-theme](https://github.com/dracula/dracula-theme). `panel` is its Visual Studio Code theme's | MIT |
+| Nord | [nord](https://github.com/nordtheme/nord). `muted` is its Visual Studio Code theme's comment, and `panel` is from the Nord in [Doom Emacs's themes](https://github.com/doomemacs/themes), because Nord has no colour darker than its background | MIT |
+| Tokyo Night | [tokyo-night-vscode-theme](https://github.com/tokyo-night/tokyo-night-vscode-theme). `muted` is from [tokyonight.nvim](https://github.com/folke/tokyonight.nvim), whose choice of `fg` it has as well | MIT, and Apache-2.0 for the second |
+| One Dark | [one-dark-syntax](https://github.com/atom/one-dark-syntax), worked out from the formulas it is written in. `panel` is from [one-dark-ui](https://github.com/atom/one-dark-ui) | MIT |
+| Catppuccin | [palette](https://github.com/catppuccin/palette) | MIT |
+| Gruvbox | [gruvbox](https://github.com/morhetz/gruvbox) | MIT, as its README says. It publishes no licence file |
+| Solarized | [solarized](https://github.com/altercation/solarized) | MIT |
+| Monokai | [Colorsublime-Themes](https://github.com/Colorsublime/Colorsublime-Themes), which [Visual Studio Code](https://github.com/microsoft/vscode) names as the source of its own. `panel` is that program's. No licence was found for the first Monokai, of 2006 | MIT |
+| GitHub | [primer/primitives](https://github.com/primer/primitives), as it was in version 7.15 | MIT |
+
+Which colour does which job is the app's choice in a few places:
+
+- Solarized has its text in the stronger of its two text colours, because the usual one is faint.
+- The functions of Gruvbox are aqua, so that they are not the green of its strings.
+- The accent of One Dark is its blue for functions, not the brighter one it has for the cursor.
+
+One value was corrected. `muted` in GitHub Light was a lighter grey of GitHub's, 3.0 to 1 on the background. When the check found it the user said to make the change, and it is now the one GitHub has for muted text, as in GitHub Dark, at 5.3 to 1.
+
+`packaging/licences/themes.json` has each source with its licence and copyright line. `scripts/notices.py` puts them in the notices inside the app, and a test in `core` fails if a theme is added that the list does not have.
+
+As built in milestone 8: each row is a file of the app's theme format in `crates/core/themes/`, compiled into the app, and a test reads this table and compares it with the files value for value, so the table stays the one place the values are decided. The picker lists them in this order. A theme from a file brings its own accent, which is the first swatch of section 7.10 while that theme is in use.
 
 ### 5.7 The colours of the map
 

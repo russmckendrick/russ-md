@@ -1081,6 +1081,48 @@ mod tests {
             .collect()
     }
 
+    /// The notices in the app are made from this list (scripts/notices.py), so a theme that
+    /// is added is not shipped without saying whose it is.
+    #[test]
+    fn every_theme_that_was_not_made_for_the_app_says_whose_it_is() {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/licences/themes.json");
+        let text = fs::read_to_string(path).unwrap_or_default();
+        let list: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
+        let mut named: Vec<&str> = Vec::new();
+        for entry in &list {
+            named.extend(
+                entry["themes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| id.as_str()),
+            );
+            let sources = entry["sources"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            assert!(!sources.is_empty(), "{entry}");
+            for source in sources {
+                let licence = source["licence"].as_str().unwrap_or_default();
+                assert!(["MIT", "Apache-2.0"].contains(&licence), "{source}");
+                assert!(
+                    source["address"]
+                        .as_str()
+                        .is_some_and(|at| at.starts_with("https://"))
+                );
+            }
+        }
+        named.sort_unstable();
+        let mut shipped: Vec<&str> = BUNDLED
+            .iter()
+            .map(|(id, _)| *id)
+            .filter(|id| ![PRO_LIGHT, PRO_DARK].contains(id))
+            .collect();
+        shipped.sort_unstable();
+        assert_eq!(named, shipped);
+    }
+
     #[test]
     fn the_bundled_themes_are_the_design_document_s_table_value_for_value() {
         let table = design_table("### 5.6 Bundled themes");

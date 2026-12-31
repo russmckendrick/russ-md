@@ -3037,7 +3037,7 @@ Departures from the plan:
 Not checked:
 
 - **Opening at login for real.** Registering needs the installed, signed app, and no test build may register a login item on this Mac. What macOS shows in Login Items, whether the app then opens at login, whether it opens with or without its window, and the state that waits for approval have been seen only as the stand-in draws them.
-- The bundled themes' values against their upstream definitions, and each theme's licence. The design document, section 5.6, asks for both before release. The values are the design document's, checked value for value by a test; where the design document got them is not checked.
+- The bundled themes' values against their upstream definitions, and each theme's licence. **Both done on 31 December 2026,** when the user chose it from what was left: every value is one that its project publishes, all of them are under MIT or Apache-2.0, and the notices in the app name them (the design document, section 5.6).
 - The glass in each theme. A driver screenshot does not show the window's blur, and it flattens the glass over white, which makes the sidebar and the note list of every dark theme look greyer and fainter than they will be. Solarized Dark and One Dark, whose text is a mid grey by their authors' choice, were the faintest; with the glass set to 100% all three columns were clear to read in both, and in Solarized Light. How they read over a real desktop at the default 70% has not been seen.
 - The Finder opening the themes folder. The stand-in of section 5.4 was used, so the folder and its note were seen on disk and no Finder window was opened.
 - The folder being read when the Settings window comes forward. The driver does not make a window the active one, so the re-reading was seen when Settings was closed and opened, and the same code runs when it comes forward.
@@ -3328,7 +3328,7 @@ Left, and why:
 
 - The Icon Composer file: it is drawn in the Icon Composer app, which is not on this Mac, and compiled by Xcode's `actool` ([`release.md`](release.md), section 2).
 - The update check and a universal build: both wait on the user's answer (section 10), and the brief for this part said not to build them. The update check was built later as milestone 12 (decision 34). The universal build and the Icon Composer file were dropped on 22 December 2026 (decision 44).
-- Whether to strip the programs, and the check of the bundled themes against their sources with each one's licence recorded (the design document, section 5.6): neither was asked for in this part, and both are listed for the user.
+- Whether to strip the programs, which was not asked for in this part and is listed for the user. The check of the bundled themes against their sources was listed with it, and was made on 31 December 2026 (the design document, section 5.6).
 - The release itself: the token for the cask, the repository's visibility, and the tag.
 
 **The icon rethought.** After 0.0.1 was released on 20 December 2026 the user said the icon did not work: too busy when small, the colour, and the idea. They asked for new directions rather than another round of the old one, chose a notebook from four ([`mockups/icon-rethink.html`](mockups/icon-rethink.html)), asked for it in each accent with the Dock following the accent, and chose an outline of it for the menu bar from four more ([`mockups/menu-bar-mark.html`](mockups/menu-bar-mark.html)). The design document, section 14, describes it, and [`mockups/brand.html`](mockups/brand.html) shows it.

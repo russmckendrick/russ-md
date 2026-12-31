@@ -290,4 +290,4 @@ russ-md/
 
 MIT. See [LICENSE](LICENSE).
 
-The app is built from open-source Rust crates, each under its own licence: MIT, Apache-2.0 and others like them, and, for four crates used unmodified, the Mozilla Public License 2.0. Their notices are in the app, in `Russ.MD.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`, which `scripts/notices.py` writes from `Cargo.lock` when the app is bundled.
+The app is built from open-source Rust crates, each under its own licence: MIT, Apache-2.0 and others like them, and, for four crates used unmodified, the Mozilla Public License 2.0. Their notices are in the app, in `Russ.MD.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`, which `scripts/notices.py` writes from `Cargo.lock` when the app is bundled. The thirteen familiar themes are other people's work, and the notices say whose.

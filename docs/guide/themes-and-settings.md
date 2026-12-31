@@ -64,6 +64,8 @@ New installations follow your Mac with Pro Light and Pro Dark. If you used Paper
 
 A theme applies to the whole window, the capture panel and the quick entry box.
 
+These thirteen are other people's work, used under the MIT and Apache licences. `Russ.MD.app/Contents/Resources/THIRD-PARTY-NOTICES.txt` says whose each one is.
+
 ### Your own themes
 
 A theme is a small file of nine colours. Under **Your own themes**, **Themes folder** has an **Open Folder** button. It opens the folder in the Finder, making it first if it is not there. The folder is `themes` inside `~/Library/Application Support/Russ.MD/`, and never your notes folder. A short file called `How to add a theme.txt` is put in it to explain the format.
