@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key><string>Russ.MD Widget Spike</string>
+    <key>CFBundleExecutable</key><string>spike-widgets</string>
+    <key>CFBundleIdentifier</key><string>md.russ.spike.Widgets.Widgets</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>Russ.MD Widget Spike</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleShortVersionString</key><string>0.0.1</string>
+    <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+    <key>CFBundleVersion</key><string>BUILD_NUMBER</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
+    </dict>
+    <!-- Where the app leaves the list. The real one would be told apart by the home folder. -->
+    <key>SpikeData</key><string>SPIKE_DIR/widget/todos.json</string>
+</dict>
+</plist>

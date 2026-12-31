@@ -6941,7 +6941,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-core"
-version = "0.0.20"
+version = "0.0.21"
 dependencies = [
  "block2 0.6.2",
  "emojis",
@@ -7645,6 +7645,15 @@ name = "spike-textview"
 version = "0.0.0"
 dependencies = [
  "gpui-kit",
+]
+
+[[package]]
+name = "spike-widget"
+version = "0.0.0"
+dependencies = [
+ "gpui-kit",
+ "russmd-core",
+ "serde_json",
 ]
 
 [[package]]

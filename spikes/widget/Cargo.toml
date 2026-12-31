@@ -1,0 +1,11 @@
+[package]
+name = "spike-widget"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+russmd-core = { path = "../../crates/core" }
+serde_json = "=1.0.157"

@@ -4,7 +4,7 @@ Written 19 December 2026, at the end of milestone 0 of the [development plan](pl
 
 Each section gives the question, what was tried, the answer, the evidence (what was run and what was seen), and what it changes in the plan. The spike code is in [`spikes/`](../../spikes/) and is throwaway.
 
-Everything here was run on the development Mac: Apple silicon, macOS 27.3, the Command Line Tools without Xcode, Rust 1.100, `gpui` 0.3.0 and `gpui-kit` 1.0.0. Spikes 6 and 7 came later. Spike 6 needs Xcode, and spike 7 needs one tool of it.
+Everything here was run on the development Mac: Apple silicon, macOS 27.3, the Command Line Tools without Xcode, Rust 1.100, `gpui` 0.3.0 and `gpui-kit` 1.0.0. Spikes 6 to 8 came later. Spike 6 needs Xcode, and spike 7 needs one tool of it.
 
 ## Summary
 
@@ -18,6 +18,7 @@ Everything here was run on the development Mac: Apple silicon, macOS 27.3, the C
 | 5 | What would the inline editor take? | About 6,000 to 10,000 lines plus tests if built on a GPUI Kit API the plan did not know about; 25,000 to 35,000 if built from GPUI's text layout as the reference apps did. |
 | 6 | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a folder outside the app? (Added 26 December 2026.) | Yes to the first, in the simulator, with `core` unchanged. Yes to the second, on an iPhone, with a folder in iCloud Drive. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
 | 7 | Can Shortcuts actions and a Share extension be built by a script and signed inside the app? | Yes, both, with no Xcode project. The actions are Swift and need one tool of Xcode's; the extension is Rust. It must be sandboxed, so it hands over through an address of the app's, and it works from Safari. An action needs an app signed with a team, and running one is not yet seen. Nor is notarising. |
+| 8 | Can the app have widgets, built by a script? (Added 31 December 2026.) | Yes, in Swift, with the Command Line Tools alone, and macOS takes them. One that is placed by hand has not been seen yet. |
 | - | Which bundled themes does GPUI Kit already ship? | None of the named ones. Its theme format can carry the nine tokens. |
 
 What a person still needs to check, and the decisions that are now needed, are listed at the [end](#not-verified).
@@ -414,6 +415,52 @@ flowchart LR
 
 **What was left on this Mac.** The test app and its extension were unregistered. macOS keeps two folders in `~/Library/Containers`, `md.russ.spike.Shortcuts.Share` and `md.russ.spike.Unsandboxed.Share`, and did not let a script remove them. They hold no notes and can be put in the Trash in the Finder.
 
+## Spike 8: Widgets
+
+Added on 31 December 2026. The user asked "macOS Widgets?" and, of three ways to go on, chose "Try a test widget".
+
+**Question.** Can Russ.MD have widgets on the desktop and in Notification Centre, built by a script with no Xcode project, and how do they get what they show?
+
+**What was tried.** [`spikes/widget`](../../spikes/widget/) is a test app with an identifier, an address and sample notes of its own. It is a GPUI window in Rust. In its bundle is an extension in Swift with two widgets: Today's Todos, in three sizes, and Quick Add, with three buttons that open the app. `build.sh` makes and signs all of it, ad hoc and with the hardened runtime. `draw.sh` draws the widgets to files and tries their sandbox.
+
+**Answer.** They can be built that way, and macOS takes them. Nothing of Xcode's is needed. A widget placed by hand has not been seen yet.
+
+```mermaid
+flowchart LR
+    N["Notes folder"] --> R["The app, in Rust"]
+    R -->|"writes the todos that are due"| L["A small file in the app's own folder"]
+    R -->|"asks for a refresh, by five lines of Swift"| M["macOS"]
+    M -->|"starts, when it needs drawing"| W["Widgets, in Swift, sandboxed"]
+    L -->|"read only"| W
+    W -->|"a click opens an address"| R
+    W -.->|"refused by the sandbox"| N
+```
+
+**What worked.**
+
+- The Command Line Tools have WidgetKit and SwiftUI and compile the widgets. The program is 217 KB and needs no library that is not part of macOS. As with every app extension it has to begin at `NSExtensionMain`, which is one option to the linker. macOS finds the widgets by a section that the compiler writes for `@main`. Apple's Reminders widget is made the same way.
+- macOS listed the extension as soon as the app was opened from `target/`, with an ad hoc signature. Its widget service, `chronod`, then logs an error, "purging instead because we shouldn't cache it". It logged the same for another company's widget on the day that was installed. It asks for the description of a widget that is not Apple's when the gallery is opened.
+- The app can ask for a refresh. `WidgetCenter` is only for Swift, so two functions of a few lines are compiled by `build.rs` and linked into the Rust program. They were answered in an app with no team, where the Shortcuts actions of spike 7 were not.
+- The app leaves the widgets a file with the todos that have a date, and nothing else of the notes. Gathering and writing it took 1 to 3 ms for the three sample todos. The extension has the sandbox and one more entitlement, to read that folder. A program signed with the same two could read the file. It was refused a note, the log beside it and any writing.
+- What is late is worked out as a widget is drawn. The widget gives macOS one entry for now and one for each of the next seven midnights, so the list should turn over with the app closed. Drawn for tomorrow, it did.
+- `syspolicy_check notary-submission` had one complaint: the app is signed ad hoc.
+
+**What it changes,** if widgets are to be built:
+
+- Swift comes into the app, as it would for the actions of milestone 33c: about 200 lines for the widgets, and a few that are linked into the app itself. The README's "Full Xcode is not needed" can stay true.
+- The usual way for an app and its widget to share a file is an app group, which needs a team or a provisioning profile. The entitlement used here is one that Apple calls a temporary exception. It needs neither, and is not for the App Store, where Russ.MD is not.
+- `scripts/bundle.sh` and `scripts/verify.sh` know of one extension, the Share menu's. They would have to make and check this one, with its two entitlements and no others.
+- The names in the gallery and the words in a widget would be made from `en-GB.toml` by a script, or left in the file with the todos, since the Swift cannot call `core::lang`.
+- Todos on a desktop can be read by anyone who can see the screen. The todos of private folders should be left out of the file.
+- A terminal has no widgets, so section 11 of the interface guide would list them.
+
+**Not verified.**
+
+- A widget in the gallery, on the desktop and in Notification Centre: that it is drawn, how it looks when macOS takes its colours away, how soon it follows a change, and that a click opens the app at the right place.
+- The three buttons of Quick Add at the small size, where macOS may allow only one place to click.
+- Ticking a todo in the widget. It needs an action, as in spike 7, and so may need an app signed with a team.
+- Notarising, and whether a widget stays in its place through an update.
+
 ## Themes check
 
 **Question.** Which of the bundled themes in section 4.1 does GPUI Kit already ship, and can its theme format carry the nine design tokens?
@@ -461,9 +508,10 @@ The spikes are their own Cargo workspace and build into the repository's `target
 | Diagrams, no window | `cargo run -p spike-diagrams --bin render -- probe` |
 | Diagrams, painted | `cargo run -p spike-diagrams --features parity -- --theme paper-dark --route svg` |
 | iOS, in the simulator | `ios/build.sh`, then `xcrun simctl install booted ../target/spike-ios/SpikeIos.app` and `xcrun simctl launch booted md.russ.spike.ios` |
+| Widgets | `widget/build.sh`, then `open "../target/spike-widget/Russ.MD Widget Spike.app"`; `widget/draw.sh` after it draws them to `target/spike-widget/drawn/` |
 | Shortcuts and Share | `shortcuts/build.sh`, then `open "../target/spike-shortcuts/Russ.MD Spike.app"`; what the actions do, without macOS, is the program inside it with `--try-actions` |
 
-The Shortcuts spike needs Xcode for the actions' metadata and for the tests in `shortcuts/harness`; `XCODE` names its developer directory if it is not in `/Applications`. Opening the test app registers it with macOS. To take it out again, run `pluginkit -r` on the extension in its `Contents/PlugIns` and `lsregister -u` on the app.
+The Shortcuts spike needs Xcode for the actions' metadata and for the tests in `shortcuts/harness`; `XCODE` names its developer directory if it is not in `/Applications`. Opening the test app registers it with macOS. To take it out again, run `pluginkit -r` on the extension in its `Contents/PlugIns` and `lsregister -u` on the app. The same goes for the widgets' test app.
 
 The iOS spike needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`. If Xcode is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before the `xcrun` commands; the script sets it for itself.
 
