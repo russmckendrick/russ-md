@@ -18,8 +18,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::link;
 use crate::reading::percent_bytes;
+use crate::{link, text};
 
 pub const SCHEME: &str = "russmd";
 
@@ -121,10 +121,7 @@ pub fn read(address: &str) -> Option<Asked> {
 /// The words in a value: decoded, without characters that cannot be seen, and no longer
 /// than [`LONGEST`].
 fn words(value: &str) -> String {
-    let mut text = String::from_utf8_lossy(&percent_bytes(value))
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
-    text.retain(|character| !character.is_control() || matches!(character, '\n' | '\t'));
+    let mut text = text::plain(&String::from_utf8_lossy(&percent_bytes(value)));
     let mut end = text.len().min(LONGEST);
     while !text.is_char_boundary(end) {
         end -= 1;

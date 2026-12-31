@@ -75,6 +75,30 @@
             </array>
         </dict>
     </array>
+    <!-- The entry in the Services menu of every app (crates/app/src/services.rs). The empty
+         context has macOS show it without the user turning it on first. Its name is in the
+         language file too, and a test compares the two. -->
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Add to Today’s Note in Russ.MD</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>addToToday</string>
+            <key>NSPortName</key>
+            <string>Russ.MD</string>
+            <key>NSRequiredContext</key>
+            <dict/>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+        </dict>
+    </array>
     <!-- russmd:// addresses (core::address). -->
     <key>CFBundleURLTypes</key>
     <array>

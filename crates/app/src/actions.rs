@@ -1449,6 +1449,10 @@ actions!(
         /// for each press, as if macOS had asked for them. Driver builds only: a build
         /// outside a bundle is not one macOS sends them to.
         OpenDriverAddress,
+        /// Ask for the service that adds the words in `RUSSMD_DRIVER_SERVICE` to today's
+        /// note, as another app's Services menu would. Driver builds only, for the same
+        /// reason.
+        AskDriverService,
     ]
 );
 
@@ -3379,6 +3383,10 @@ pub fn register_for_driver(cx: &mut App) {
             None => eprintln!("russmd: open: RUSSMD_DRIVER_OPEN names no more addresses"),
         }
     });
+    cx.on_action(|_: &AskDriverService, _| {
+        let words = std::env::var("RUSSMD_DRIVER_SERVICE").unwrap_or_default();
+        crate::services::ask(&words);
+    });
     cx.on_action(|_: &OpenInlineProof, cx| crate::inline_proof::open(cx));
     cx.on_action(|_: &ComposeInInlineProof, cx| compose_in("Inline proof", cx));
     cx.on_action(|_: &ComposeInNote, cx| compose_in(russmd_core::APP_NAME, cx));
@@ -3437,6 +3445,7 @@ pub fn register_for_driver(cx: &mut App) {
         KeyBinding::new("ctrl-alt-shift-v", PasteDriverImage, None),
         KeyBinding::new("ctrl-alt-shift-d", DropDriverFiles, None),
         KeyBinding::new("ctrl-alt-shift-o", OpenDriverAddress, None),
+        KeyBinding::new("ctrl-alt-shift-s", AskDriverService, None),
         // The driver cannot hold ⌘ while it moves the pointer, which is how the editor
         // learns where a ⌘-click would lead. This asks the editor the same question for
         // the place the caret is at, and follows the answer the same way.

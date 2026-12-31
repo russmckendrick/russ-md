@@ -2140,6 +2140,10 @@ hdiutil-could-not-be-run = "hdiutil could not be run: {error}"
 the-disk-image-could-not-be = "the disk image could not be opened: {said}"
 
 # Alerts and callouts.
+[services]
+add-to-todays-note-in-russ-md = "Add to Today’s Note in Russ.MD"
+added-to-todays-note = "Added to today’s note"
+
 [notices]
 compare = "Compare"
 show-my-version = "Show My Version"

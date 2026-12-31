@@ -6,7 +6,8 @@
 //! - A **notification**, in macOS's Notification Centre, for what happened while the user
 //!   was doing something else: a release the app found by itself, an update that has
 //!   finished installing, an export that is written, a todo that is due
-//!   ([`crate::reminders`]). It may carry a button.
+//!   ([`crate::reminders`]), words that another app's Services menu added
+//!   ([`crate::services`]). It may carry a button.
 //! - An **alert**, the system's sheet on the window in front, for the answer to something
 //!   the user has just asked for: Check for Updates, an export that could not be made,
 //!   a note put back under a new name.
@@ -39,6 +40,7 @@ use crate::actions::{
 };
 use crate::main_window;
 use crate::reminders;
+use crate::{capture, services};
 
 /// A button on a notification, by what it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,7 +117,8 @@ pub fn init(cx: &mut App) {
 }
 
 /// What a click on a notification, or on one of its buttons, does: the button's named
-/// action, or, for a click on the notification itself, the main window brought forward.
+/// action, or, for a click on the notification itself, the main window brought forward,
+/// with today's note if it is about that.
 fn answered(tag: &str, button: Option<&str>, cx: &mut App) {
     let button = button.and_then(Button::from_id);
     if reminders::answered(tag, button, cx) {
@@ -132,6 +135,7 @@ fn answered(tag: &str, button: Option<&str>, cx: &mut App) {
                 });
             }
         }
+        None if tag == services::TAG => capture::show_today(cx),
         Some(Button::MarkAsDone | Button::InTenMinutes | Button::InAnHour) | None => {
             cx.dispatch_action(&ShowMainWindow)
         }

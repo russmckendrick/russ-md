@@ -287,6 +287,8 @@ struct Panel {
     opening: bool,
     /// When the box last closed because the keyboard was taken from it.
     box_lost_keyboard: Option<Instant>,
+    /// Why the words that the panel is about to open with could not be saved.
+    problem: Option<SharedString>,
 }
 
 impl Global for Panel {}
@@ -717,7 +719,7 @@ impl CaptureView {
             to,
             open_after,
             sending: false,
-            problem: None,
+            problem: cx.default_global::<Panel>().problem.take(),
             closing: false,
             was_active: false,
             text: kept.into(),
@@ -1369,12 +1371,46 @@ impl Wait {
 
 /// "Open in Russ.MD after saving": the main window, with the note that was saved to.
 fn show_saved(to: To, note: Option<PathBuf>, cx: &mut App) {
+    if matches!(to, To::Today | To::Todo) {
+        return show_today(cx);
+    }
     main_window::show_and(cx, move |workspace, window, cx| match (to, note) {
-        (To::Today | To::Todo, _) => workspace.bring_up_today(window, cx),
         (To::Inbox, Some(note)) => workspace.show_saved_note(note, window, cx),
         (To::Link, Some(link)) => workspace.show_saved_link(link, window, cx),
-        (To::Inbox | To::Link, None) => {}
+        _ => {}
     });
+}
+
+/// Brings the main window forward with today's note.
+pub fn show_today(cx: &mut App) {
+    main_window::show_and(cx, |workspace, window, cx| {
+        workspace.bring_up_today(window, cx)
+    });
+}
+
+/// Adds words from another app to today's note as an entry, as the panel does with what is
+/// typed in it.
+pub fn add_to_today(typed: String, cx: &mut App) -> Task<Result<(), SharedString>> {
+    let session = Session::global(cx);
+    let Some(root) = session.notes_folder().map(PathBuf::from) else {
+        return Task::ready(Err(lang::common::there_is_no_notes_folder_to().into()));
+    };
+    let when = session.clock.now();
+    let note = daily::rel(session.settings.daily_folder(), when.date);
+    let cards = clip::captured(&typed);
+    let saved = capture_to_today(root.clone(), when, typed, false, cx);
+    let saved = Wait::Today(saved, note.clone());
+    cx.spawn(async move |cx| {
+        saved.outcome().await?;
+        cx.update(|cx| make_cards(root, note, cards, cx));
+        Ok(())
+    })
+}
+
+/// Opens the panel with words that could not be saved, and why.
+pub fn with_problem(words: String, problem: SharedString, cx: &mut App) {
+    with_words(Form::Panel, words, cx);
+    cx.default_global::<Panel>().problem = Some(problem);
 }
 
 /// How often, and how many times, a note that is being read is looked at again before its
@@ -1638,6 +1674,9 @@ impl Render for CaptureView {
             // What went wrong takes the place of the two ways to save; the text is kept.
             Some(problem) => footer.child(
                 div()
+                    .id("capture-problem")
+                    .role(Role::Alert)
+                    .aria_label(problem.clone())
                     .flex_1()
                     .min_w_0()
                     .text_color(palette.status(Status::Error).mark)

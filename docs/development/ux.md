@@ -273,7 +273,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **Nothing found** says so, and not in the words for an empty place. **No note selected** is not an error: the sheet has what its place has without a note: the calendar under Today, the page of Todo, Links or Explore, and otherwise the empty sheet.
 - **Loading** is said where the thing will be, only when it lasts long enough to notice. What is shown already stays until the new thing is ready.
 - **A failure** keeps what was typed. It is said where it happened, or in a callout above the note, or in an alert when it is the answer to something just asked for.
-- What worked is not announced unless it cannot be seen. A file saved elsewhere gives a notification.
+- What worked is not announced unless it cannot be seen. A file saved elsewhere gives a notification, and so does text that another app's Services menu added to today's note.
 
 ## 10. Motion and accessibility
 
@@ -398,7 +398,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 | In the app | Why, and what there is instead |
 |------------|--------------------------------|
-| The menu bar icon, the capture panel and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
+| The menu bar icon, the capture panel, the entry in the Services menu and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
 | Opening the app at login, sending a reminder to see how it looks, looking for a new release and installing it | They are the app's own doing. Settings has each in its place, and says "In the app" where its switch or button would be |
 | Putting the `russmd` command in place and taking it away | macOS asks for a password in a panel of its own, for the app. Settings → Terminal says so |
 | Recording a shortcut by pressing it | A terminal passes on few keys with `⌃`, `⌥` or `⌘`, and not which they were. It is typed: ctrl+alt+space |

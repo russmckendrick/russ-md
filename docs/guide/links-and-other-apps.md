@@ -1,6 +1,6 @@
 # Links and other apps
 
-Russ.MD can be reached from Finder, the Dock, Spotlight, Shortcuts and any app that opens links.
+Russ.MD can be reached from Finder, the Dock, Spotlight, the Services menu, Shortcuts and any app that opens links.
 
 ## Opening a markdown file
 
@@ -28,6 +28,16 @@ Russ.MD does not make itself the app that opens markdown files. To choose that, 
 ## Spotlight
 
 Your notes are ordinary files, so Spotlight finds them by what is in them, if it indexes the place they are kept.
+
+## The Services menu
+
+Select some text in any app, right-click it and choose **Services → Add to Today’s Note in Russ.MD**. The text is added to today's note under the time, as it is from the [capture panel](daily-notes-and-capture.md#the-capture-panel). You stay in the app you are in, and a notification says it was added. Click that to see the note.
+
+- The same menu is in the menu bar, under the name of the app you are in. Some apps have it only there.
+- The words are added without their formatting.
+- If the text cannot be saved, the capture panel opens with it and says why.
+- Russ.MD starts if it is not running.
+- To give it a shortcut or take it out of the menu, open System Settings → **Keyboard → Keyboard Shortcuts… → Services** and look under **Text**.
 
 ## The Dock
 

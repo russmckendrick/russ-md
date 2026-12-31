@@ -1061,11 +1061,11 @@ mod tests {
         let read = || std::fs::read_to_string(&path);
         std::fs::write(&path, "\u{feff}# Plan\r\n\r\n- [x] One\r\n- [ ] Two\r\n")?;
         let ticked = Lines::between("# Plan\n\n- [ ] One\n", "# Plan\n\n- [x] One\n");
-        let step = Step::of_lines("Tick", Path::new("Plan.md"), ticked.unwrap());
+        let step = Step::of_lines("Tick", Path::new("Plan.md"), ticked.ok_or("the same")?);
         let mut steps = Steps::default();
         steps.done(Way::Forward, step);
         let turn = |steps: &mut Steps, way: Way| {
-            let step = steps.take(way).unwrap();
+            let step = steps.take(way).unwrap_or_else(|| step_named("none"));
             let back = |change: Change| change.back(|_, _| unreachable!("nothing came"));
             let done = tools.run(step.changes.into_iter().map(back).collect(), None, None);
             let changes = done.changes;

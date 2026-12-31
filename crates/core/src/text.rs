@@ -67,6 +67,14 @@ pub fn encode(text: &str, format: Format) -> String {
     contents
 }
 
+/// Words that came from another app: with plain line ends, and without characters that
+/// cannot be seen.
+pub fn plain(words: &str) -> String {
+    let mut text = words.replace("\r\n", "\n").replace('\r', "\n");
+    text.retain(|character| !character.is_control() || matches!(character, '\n' | '\t'));
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

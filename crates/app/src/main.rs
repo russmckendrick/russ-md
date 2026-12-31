@@ -48,6 +48,7 @@ mod preview;
 mod reader;
 mod recent;
 mod reminders;
+mod services;
 mod session;
 mod settings_window;
 mod shared;
@@ -343,6 +344,8 @@ fn main() -> ExitCode {
         let reopened = recent::reopen(cx);
         // What macOS asked for while the app started, and whatever it asks for later.
         opening::init(asked, reopened, cx);
+        // The entry in the Services menu of other apps, which may have started this one.
+        services::init(cx);
         if open_settings {
             settings_window::open(cx);
         }

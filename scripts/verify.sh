@@ -229,6 +229,15 @@ check_bundle() {
         bad "the icon Info.plist names, \"$icon\", is not in Contents/Resources"
     fi
 
+    # The entry in the Services menu of other apps, by the message that the app answers
+    # (crates/app/src/services.rs).
+    service="$(plutil -extract NSServices.0.NSMessage raw -o - "$plist" 2>/dev/null || true)"
+    if [ "$service" = "addToToday" ]; then
+        ok "Info.plist has the entry in the Services menu"
+    else
+        bad "Info.plist has no entry for the Services menu"
+    fi
+
     # The licence notices of the crates the programs are built from (scripts/notices.py).
     notices="$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
     if [ -s "$notices" ] && head -n 1 "$notices" | grep -q "third-party licence notices"; then

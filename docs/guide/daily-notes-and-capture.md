@@ -235,6 +235,8 @@ Both shortcuts work while the app is running, with or without its window open. T
 
 You can open the same panel from **File → Quick Capture**, from the command palette, and from the menu bar icon's menu.
 
+To add text you have selected in another app without opening the panel, use [the Services menu](links-and-other-apps.md#the-services-menu).
+
 ## The menu bar icon
 
 While the app is running, its mark, the outline of a notebook, is in the menu bar, unless you have turned the icon off. It is also the sign that the app is still running after you have closed its window.
