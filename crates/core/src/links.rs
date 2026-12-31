@@ -553,7 +553,7 @@ impl Name {
 }
 
 /// A name as links compare it: lower case, with each run of white space as one space.
-fn fold(name: &str) -> String {
+pub(crate) fn fold(name: &str) -> String {
     name.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")

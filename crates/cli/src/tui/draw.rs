@@ -2254,6 +2254,15 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
     };
     let mut spots = Vec::new();
     if app.hits.is_empty() && app.found.is_some() {
+        if let Some(why) = &app.no_folder {
+            // Whole, since the name of the folder is at its end.
+            let area = inside(area);
+            let lines = wrapped(&[(clean(why), look.muted)], usize::from(area.width));
+            for (at, line) in lines.into_iter().take(height).enumerate() {
+                put(frame, row(area, at), line);
+            }
+            return;
+        }
         let none = match (app.query.is_empty(), &app.place) {
             (false, place) if place.links().is_some() => lang::terminal::no_link_holds_that(),
             (false, _) => lang::terminal::no_note_holds_that(),

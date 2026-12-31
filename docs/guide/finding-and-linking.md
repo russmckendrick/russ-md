@@ -66,6 +66,28 @@ To turn it off, see [Search](themes-and-settings.md#search). `russmd search` and
 | `changed:2026-12-19` | On that date |
 | `changed:2026-12` | In that month |
 
+### In a folder
+
+`in:Work` keeps to the notes in a folder called Work and in the folders inside it, wherever that folder is. `in:Work/Clients` is the Clients folder inside Work. Put a name with a space in it in quotes: `in:"Big Project"`. If no note is in a folder of that name, the results say so.
+
+### Notes with todos
+
+`todo:open` keeps to the notes with something still to do, and `todo:done` to those with something done. With no other words, the todos themselves are listed under each note. An empty box, as a new daily note has, does not count.
+
+### Leaving notes out
+
+Put a `-` before anything in a search to leave out the notes it would find.
+
+| Type | To leave out |
+|------|--------------|
+| `budget -draft` | Notes with the word "draft" |
+| `budget -"first draft"` | Notes with those words together |
+| `budget -#work` | Notes with the tag, or one nested under it |
+| `budget -in:Archive` | Notes in that folder |
+| `#work -todo:open` | Notes with something still to do |
+
+A search can have several of these, and nothing else if you like: `-#work` finds every note without the tag. A `-` leaves out what comes straight after it when that is a letter, a number, a tag or in quotes. Something with two dashes, such as `--json`, is looked for as it is. To look for a word that has one dash before it, put it all in quotes: `"-5"`.
+
 ### Keeping a search
 
 Click the bookmark in the search field to keep what you typed, and give it a name. It goes in the sidebar under **Searches**, and in the palette as **Search:** and its name. Choosing it searches again, so it always shows what matches now.

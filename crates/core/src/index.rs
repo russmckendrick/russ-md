@@ -19,6 +19,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 use jiff::civil::Date;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::dates;
 use crate::file_text::{self, Said, Texts};
@@ -147,9 +148,17 @@ pub struct Results {
     /// The words that are in no note, each with the nearest that is, which was looked for in
     /// its place. Empty when what was typed was found.
     pub instead: Vec<(String, String)>,
+    /// The folder that `in:` named, as it was typed, when nothing is in one of that name.
+    pub no_folder: Option<String>,
 }
 
 impl Results {
+    /// Why nothing was found, when it is that no folder is called what `in:` said.
+    pub fn no_folder_label(&self) -> Option<String> {
+        let folder = self.no_folder.as_ref()?;
+        Some(lang::search::nothing_is_in_a_folder_called(folder))
+    }
+
     /// What was looked for in place of what was typed, in words, or `None` for just what was
     /// typed: `Nothing for “budgte”. Showing “budget”`.
     pub fn instead_label(&self) -> Option<String> {
@@ -210,6 +219,46 @@ impl Word {
             places.extend(words::with_stem(folded, stem));
         }
         places
+    }
+}
+
+/// What a part of a search asks of a note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Ask {
+    /// It has the word, or the tag when the word is one.
+    Has(Word),
+    /// It was last changed from the first of these days to the second.
+    Changed(Date, Date),
+    /// It is in a folder of this name, or in one inside it: the names of the folders, in
+    /// lower case.
+    In(Vec<String>),
+    /// It has a todo that is still to be done, or with `true` one that is done.
+    Todo { done: bool },
+}
+
+/// One part of a search as it was typed: `budget`, `#work`, `in:Work` or `-draft`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Part {
+    ask: Ask,
+    /// It had a `-` before it: the notes it would find are left out.
+    without: bool,
+    /// How it was typed, without the `-` and the quotes, for saying it back.
+    typed: String,
+}
+
+impl Part {
+    /// Whether what it asks is so of a note. A `-` before it is not looked at here.
+    fn is_so(&self, entry: &Entry, files: &Texts) -> bool {
+        match &self.ask {
+            Ask::Has(word) => match tags::searched(&word.text) {
+                Some(tag) => entry.tag_keys.contains(&tag),
+                None => entry.has(word, files),
+            },
+            Ask::Changed(first, last) => dates::local(entry.modified)
+                .is_some_and(|when| (*first..=*last).contains(&when.date)),
+            Ask::In(folder) => entry.is_in(folder),
+            Ask::Todo { done } => entry.todos(*done).next().is_some(),
+        }
     }
 }
 
@@ -566,6 +615,12 @@ impl Index {
     /// A word that is a tag, `#work`, matches the notes with that tag or one nested under
     /// it, written in the text or in the front matter, and not a note that only has the
     /// letters. With no other words, the lines listed are those where the tag is written.
+    ///
+    /// Three more narrow it to some of the notes. `changed:week` is those changed lately,
+    /// `in:Work` those in a folder of that name or one inside it, and `todo:open` or
+    /// `todo:done` those with such a todo, whose lines are listed when there are no other
+    /// words. A `-` before any of these, or before a word, leaves out the notes it would
+    /// have found.
     pub fn search(&self, typed: &str, limits: Limits) -> Results {
         self.search_with(typed, limits, &Texts::default())
     }
@@ -592,40 +647,67 @@ impl Index {
         limits: Limits,
         files: &Texts,
     ) -> Results {
-        let mut words = typed_words(typed);
-        if words.is_empty() {
+        let today = limits.today.unwrap_or_else(dates::today);
+        let parts = typed_parts(typed, today);
+        if parts.is_empty() {
             return Results::default();
         }
-        let today = limits.today.unwrap_or_else(dates::today);
-        let mut within: Vec<(Date, Date)> = Vec::new();
-        words.retain(|word| match changed_within(word, today) {
-            Some(days) => {
-                within.push(days);
-                false
+        // A word that is wanted is what is looked for and shown. Everything else says which
+        // notes to look in.
+        let mut tag_words: Vec<Word> = Vec::new();
+        let mut text_words: Vec<Word> = Vec::new();
+        let mut within: Vec<Part> = Vec::new();
+        for part in parts {
+            match part.ask {
+                Ask::Has(word) if !part.without => {
+                    if tags::searched(&word.text).is_some() {
+                        tag_words.push(word);
+                    } else {
+                        text_words.push(word);
+                    }
+                }
+                _ => within.push(part),
             }
-            None => true,
+        }
+        let no_folder = within
+            .iter()
+            .filter(|part| !part.without && matches!(part.ask, Ask::In(_)))
+            .find(|part| !entries.clone().any(|entry| part.is_so(entry, files)))
+            .map(|part| part.typed.clone());
+        if no_folder.is_some() {
+            return Results {
+                no_folder,
+                ..Results::default()
+            };
+        }
+        // The todos asked for are what to show when no word is.
+        let todos = within.iter().find_map(|part| match part.ask {
+            Ask::Todo { done } if !part.without && text_words.is_empty() => Some(done),
+            _ => None,
         });
         let within = &within;
+        let every = entries.clone();
         let entries = entries.filter(move |entry| {
-            within.is_empty()
-                || dates::local(entry.modified).is_some_and(|when| {
-                    within
-                        .iter()
-                        .all(|(first, last)| (*first..=*last).contains(&when.date))
-                })
+            within
+                .iter()
+                .all(|part| part.is_so(entry, files) != part.without)
         });
-        let (tag_words, mut text_words): (Vec<Word>, Vec<Word>) = words
-            .into_iter()
-            .partition(|word| tags::searched(&word.text).is_some());
-        let results = matching(entries.clone(), &tag_words, &text_words, limits, files);
+        let results = matching(
+            entries.clone(),
+            &tag_words,
+            &text_words,
+            todos,
+            limits,
+            files,
+        );
         if results.notes > 0 || text_words.is_empty() {
             return results;
         }
-        let instead = nearest(entries.clone(), &mut text_words, files);
+        let instead = nearest(every, entries.clone(), &mut text_words, files);
         if instead.is_empty() {
             return results;
         }
-        let mut results = matching(entries, &tag_words, &text_words, limits, files);
+        let mut results = matching(entries, &tag_words, &text_words, todos, limits, files);
         if results.notes > 0 {
             results.instead = instead;
         }
@@ -718,6 +800,58 @@ impl Entry {
             .iter()
             .filter_map(|rel| Some((rel.as_path(), files.get(rel)?)))
             .collect()
+    }
+
+    /// Whether a word is in the note, its title or the files it shows, in some form.
+    fn has(&self, word: &Word, files: &Texts) -> bool {
+        word.or_a_form_is_in(&self.folded)
+            || word.or_a_form_is_in(&self.folded_title)
+            || self
+                .said(files)
+                .iter()
+                .any(|(_, said)| said.folded().iter().any(|page| word.or_a_form_is_in(page)))
+    }
+
+    /// Whether it is in a folder of this name, wherever that is, or in one inside it.
+    fn is_in(&self, folder: &[String]) -> bool {
+        let Some(place) = self.rel.parent() else {
+            return false;
+        };
+        let place: Vec<String> = place
+            .components()
+            .map(|name| folder_name(&name.as_os_str().to_string_lossy()))
+            .collect();
+        place.windows(folder.len()).any(|names| names == folder)
+    }
+
+    /// Its todos that are done, or those that are not. A box with nothing after it, as a
+    /// new daily note has, is not one yet.
+    fn todos(&self, done: bool) -> impl Iterator<Item = &Task> {
+        self.tasks
+            .iter()
+            .filter(move |task| task.done == done && !task.text.is_empty())
+    }
+
+    /// The lines of its todos that are done, or of those that are not, up to `limit`, and
+    /// how many more there are. Nothing in them is marked: the whole line is what was found.
+    fn todo_lines(&self, done: bool, limit: usize) -> (Vec<Line>, usize) {
+        let mut lines = Vec::new();
+        let mut more = 0;
+        for task in self.todos(done) {
+            if lines.len() == limit {
+                more += 1;
+                continue;
+            }
+            let (_, line) = line_at(&self.text, task.marker.start);
+            let words = self.text[task.marker.end..line.end].trim();
+            let from = words.as_ptr() as usize - self.text.as_ptr() as usize;
+            let words = from..from + words.len();
+            lines.push(Line {
+                ranges: Vec::new(),
+                ..shown(&self.text, task.line, line, &[words], LEAD)
+            });
+        }
+        (lines, more)
     }
 
     /// Whether `#name` at `range` of the text is written as a tag there, or as the start
@@ -930,11 +1064,13 @@ fn shown_in_file(page: &str, number: usize, line: Range<usize>, hits: &[Range<us
 }
 
 /// The entries with every one of the words, those whose title has them first and those that
-/// needed one of their `files` last.
+/// needed one of their `files` last. With `todos`, the lines shown are of the todos that are
+/// done, or are not.
 fn matching<'a>(
     entries: impl Iterator<Item = &'a Arc<Entry>>,
     tag_words: &[Word],
     text_words: &[Word],
+    todos: Option<bool>,
     limits: Limits,
     files: &Texts,
 ) -> Results {
@@ -1000,7 +1136,11 @@ fn matching<'a>(
         // Past the limit the note is only counted. Each list is kept to the limit on its
         // own, since those of one come before all of the next.
         if lists[list].len() < limits.notes {
-            lists[list].push(entry.found_with(shown_words, limits.lines, &said, !in_note));
+            let mut found = entry.found_with(shown_words, limits.lines, &said, !in_note);
+            if let Some(done) = todos {
+                (found.lines, found.more) = entry.todo_lines(done, limits.lines);
+            }
+            lists[list].push(found);
         }
     }
     let mut found: Vec<Found> = lists.into_iter().flatten().collect();
@@ -1008,15 +1148,16 @@ fn matching<'a>(
     Results {
         found,
         notes,
-        instead: Vec::new(),
+        ..Results::default()
     }
 }
 
-/// Puts the nearest word there is in place of each that is in none of the entries, and says
-/// which. Nothing is changed when one of them has none near it, since the search would find
-/// nothing still. A word is looked for in the notes first, and only when there is none near it
-/// in what their files say, where a word may be one that was read wrongly.
+/// Puts the nearest word there is in `entries` in place of each that is in none of `every`
+/// one, and says which. Nothing is changed when one of them has none near it, since the search
+/// would find nothing still. A word is looked for in the notes first, and only when there is
+/// none near it in what their files say, where a word may be one that was read wrongly.
 fn nearest<'a>(
+    every: impl Iterator<Item = &'a Arc<Entry>> + Clone,
     entries: impl Iterator<Item = &'a Arc<Entry>> + Clone,
     wanted: &mut [Word],
     files: &Texts,
@@ -1024,15 +1165,8 @@ fn nearest<'a>(
     let mut instead = Vec::new();
     let mut changed = wanted.to_vec();
     for word in &mut changed {
-        let known = |entry: &Arc<Entry>| {
-            word.or_a_form_is_in(&entry.folded)
-                || word.or_a_form_is_in(&entry.folded_title)
-                || entry
-                    .said(files)
-                    .iter()
-                    .any(|(_, said)| said.folded().iter().any(|page| word.or_a_form_is_in(page)))
-        };
-        if entries.clone().any(known) {
+        // One that is in a note the search does not look in is no slip.
+        if every.clone().any(|entry| entry.has(word, files)) {
             continue;
         }
         let Some(mut to) = words::Nearest::new(&word.text).filter(|_| !word.quoted) else {
@@ -1119,14 +1253,18 @@ pub(crate) fn occurrences(text: &str, typed: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// The word that asks when a note was last changed.
+/// What asks when a note was last changed.
 const CHANGED: &str = "changed:";
+/// What asks which folder it is in.
+const IN: &str = "in:";
+/// What asks whether it has a todo of a kind, and the two kinds.
+const TODO: &str = "todo:";
+const OPEN: &str = "open";
+const DONE: &str = "done";
 
-/// The first and the last day a word such as `changed:week` asks for: `today`, `yesterday`, a
+/// The first and the last day that what follows `changed:` asks for: `today`, `yesterday`, a
 /// `week`, a `month` or a `year` up to today, a day as `2026-12-25`, or a month as `2026-12`.
-/// Anything else is a word like any other.
-fn changed_within(word: &Word, today: Date) -> Option<(Date, Date)> {
-    let asked = word.text.strip_prefix(CHANGED).filter(|_| !word.quoted)?;
+fn changed_within(asked: &str, today: Date) -> Option<(Date, Date)> {
     let back = |days: i64| Some((dates::add_days(today, -days), today));
     match asked {
         "today" => back(0),
@@ -1148,30 +1286,96 @@ fn changed_within(word: &Word, today: Date) -> Option<(Date, Date)> {
     }
 }
 
-/// The words of a search. A part in double quotes is one word.
-fn typed_words(typed: &str) -> Vec<Word> {
-    let mut words: Vec<Word> = Vec::new();
-    let mut rest = typed;
-    while !rest.trim_start().is_empty() {
-        rest = rest.trim_start();
-        let quoted = rest.starts_with('"');
-        let (word, after) = match rest.strip_prefix('"') {
-            Some(quoted) => match quoted.find('"') {
-                Some(close) => (&quoted[..close], &quoted[close + 1..]),
-                None => (quoted, ""),
-            },
-            None => {
-                let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-                (&rest[..end], &rest[end..])
+/// A folder's name as two of them are compared. A disk may keep an accent apart from its
+/// letter, which a keyboard does not.
+fn folder_name(name: &str) -> String {
+    links::fold(&name.nfc().collect::<String>())
+}
+
+/// The names of the folders in `Work/Clients`, or `None` when there are none.
+fn folder_names(typed: &str) -> Option<Vec<String>> {
+    let names: Vec<String> = typed
+        .split('/')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(folder_name)
+        .collect();
+    (!names.is_empty()).then_some(names)
+}
+
+/// What begins with a quotation mark, up to the next one, and what is after that.
+fn in_quotes(text: &str) -> Option<(&str, &str)> {
+    let inside = text.strip_prefix('"')?;
+    Some(inside.split_once('"').unwrap_or((inside, "")))
+}
+
+/// The parts of a search, split at white space.
+///
+/// Double quotes keep words together, at the start of a part, after its `-` or after
+/// `in:`. What is in them is only words, whatever it says. A `-` leaves out what is after it
+/// when that is a letter, a number, a tag or in quotes, so `--json` and `->` are looked for as
+/// they are. `changed:` and `todo:` with something they do not know is a word like any other.
+fn typed_parts(typed: &str, today: Date) -> Vec<Part> {
+    let mut parts: Vec<Part> = Vec::new();
+    let mut rest = typed.trim_start();
+    while !rest.is_empty() {
+        let after = rest.strip_prefix('-').filter(|after| {
+            after.starts_with(|next: char| next.is_alphanumeric() || matches!(next, '"' | '#'))
+        });
+        let without = after.is_some();
+        rest = after.unwrap_or(rest);
+        let folder = rest
+            .get(..IN.len())
+            .filter(|start| start.eq_ignore_ascii_case(IN))
+            .and_then(|_| in_quotes(&rest[IN.len()..]));
+        let (ask, said, after) = if let Some((said, after)) = in_quotes(rest) {
+            let word = fold(said.trim());
+            let ask = (!word.is_empty()).then(|| Ask::Has(Word::new(word, true)));
+            (ask, said.trim(), after)
+        } else if let Some((said, after)) = folder {
+            (folder_names(said).map(Ask::In), said.trim(), after)
+        } else {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            let (said, after) = rest.split_at(end);
+            let word = fold(said);
+            if word.starts_with(IN) {
+                // A folder that is still to be typed asks for nothing yet.
+                let named = &said[IN.len()..];
+                (folder_names(named).map(Ask::In), named, after)
+            } else {
+                let days = word
+                    .strip_prefix(CHANGED)
+                    .and_then(|asked| changed_within(asked, today))
+                    .map(|(first, last)| Ask::Changed(first, last));
+                let todo = match word.strip_prefix(TODO) {
+                    Some(OPEN) => Some(Ask::Todo { done: false }),
+                    Some(DONE) => Some(Ask::Todo { done: true }),
+                    _ => None,
+                };
+                let ask = days.or(todo).unwrap_or(Ask::Has(Word::new(word, false)));
+                (Some(ask), said, after)
             }
         };
-        let word = fold(word.trim());
-        if !word.is_empty() && !words.iter().any(|other| other.text == word) {
-            words.push(Word::new(word, quoted));
+        rest = after.trim_start();
+        let Some(ask) = ask else {
+            continue;
+        };
+        let same = |other: &Part| {
+            other.without == without
+                && match (&other.ask, &ask) {
+                    (Ask::Has(one), Ask::Has(other)) => one.text == other.text,
+                    (one, other) => one == other,
+                }
+        };
+        if !parts.iter().any(same) {
+            parts.push(Part {
+                ask,
+                without,
+                typed: said.trim_matches('/').to_owned(),
+            });
         }
-        rest = after;
     }
-    words
+    parts
 }
 
 /// Text in lower case, byte for byte as long as it was. A character whose lower case
@@ -1292,6 +1496,174 @@ fn shown(
 mod tests {
     use super::*;
     use std::fs;
+
+    /// The titles a search of `notes`, each a path and its text, finds, in order of name.
+    fn titles_for(notes: &[(&str, &str)], typed: &str) -> String {
+        let index = Index::of_texts(notes.iter().copied());
+        let found = index.search(typed, Limits::default()).found;
+        let mut names: Vec<String> = found
+            .iter()
+            .filter_map(|note| Some(note.rel.file_stem()?.to_string_lossy().into_owned()))
+            .collect();
+        names.sort_unstable();
+        names.join(" ")
+    }
+
+    #[test]
+    fn a_part_with_a_dash_before_it_leaves_out_what_it_would_find() {
+        let notes = [
+            ("Work/A.md", "# A\n\nThe budget is a draft. #work/clients"),
+            (
+                "Work/B.md",
+                "# B\n\nThe budget, agreed. #work\n\n- [ ] Send it",
+            ),
+            ("Home/C.md", "# C\n\nTwo invoices and a budget\n\n- [x] Pay"),
+            ("D.md", "# D\n\nUse --json, or a -> b. A first draft"),
+        ];
+        for (typed, wanted) in [
+            ("budget", "A B C"),
+            ("budget -draft", "B C"),
+            ("-draft budget", "B C"),
+            ("budget -DRAFT", "B C"),
+            // Another form of a word is found, so it is left out too.
+            ("budget -invoice", "A B"),
+            ("budget -\"a draft\"", "B C"),
+            ("budget -\"draft a\"", "A B C"),
+            ("budget -#work", "C"),
+            ("budget -#work/clients", "B C"),
+            ("budget -in:work", "C"),
+            ("budget -todo:open", "A C"),
+            ("budget -draft -invoice", "B"),
+            // Nothing need be wanted.
+            ("-budget", "D"),
+            ("-in:Work -in:Home", "D"),
+            // The same word both ways finds nothing, and is no slip.
+            ("budget -budget", ""),
+            // A dash that is only a dash.
+            ("--json", "D"),
+            ("->", "D"),
+            ("\"-> b\"", "D"),
+            ("\"-draft\"", ""),
+        ] {
+            assert_eq!(titles_for(&notes, typed), wanted, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_search_can_keep_to_a_folder() {
+        let notes = [
+            ("Work/A.md", "Budget"),
+            ("Work/Clients/B.md", "Budget"),
+            ("Old/Work/C.md", "Budget"),
+            ("Workshop/D.md", "Budget"),
+            ("Big Project/E.md", "Budget"),
+            ("F.md", "Budget, in:Work"),
+            // As a disk may have it, with the accent apart.
+            ("Cafe\u{301}/G.md", "Menu"),
+        ];
+        for (typed, wanted) in [
+            ("in:Work", "A B C"),
+            ("in:work budget", "A B C"),
+            ("IN:work/", "A B C"),
+            ("in:Work/Clients", "B"),
+            ("in:Clients", "B"),
+            ("in:caf\u{e9}", "G"),
+            ("in:Old in:Work", "C"),
+            ("in:\"Big Project\"", "E"),
+            ("in:\"big  project\" budget", "E"),
+            ("budget -in:\"Big Project\" -in:Work", "D F"),
+            // It is a word in quotes.
+            ("\"in:Work\"", "F"),
+            // A folder still to be typed asks for nothing.
+            ("budget in:", "A B C D E F"),
+            ("in:", ""),
+            ("in:Wor", ""),
+        ] {
+            assert_eq!(titles_for(&notes, typed), wanted, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_folder_nothing_is_in_is_said() {
+        let index = Index::of_texts([("Work/A.md", "Budget"), ("B.md", "Into")]);
+        let named = |typed: &str| index.search(typed, Limits::default()).no_folder;
+        assert_eq!(named("budget in:Wrok"), Some("Wrok".to_owned()));
+        assert_eq!(named("in:\"Big Project\""), Some("Big Project".to_owned()));
+        assert_eq!(named("in:to"), Some("to".to_owned()));
+        // There is such a folder, with nothing in it that has the word.
+        assert_eq!(named("nothing in:Work"), None);
+        assert_eq!(named("budget -in:Wrok"), None);
+        assert_eq!(
+            titles_for(&[("Work/A.md", "Budget")], "budget -in:Wrok"),
+            "A"
+        );
+    }
+
+    #[test]
+    fn a_search_can_keep_to_notes_with_todos_and_lists_them() {
+        let text = "# Plan #work\n\n- [ ] One\n- [x] Two\n- [ ] \n- [ ] Three due:2026-12-28\n\
+                    - [ ] Four\n- [ ] Five\n\nBudget";
+        let notes = [
+            ("Plan.md", text),
+            ("Done.md", "# Done\n\n- [x] All of it"),
+            ("Blank.md", "# Blank #work\n\n- [ ] \n"),
+            ("None.md", "# None\n\nNo boxes, and `- [ ] this`"),
+        ];
+        assert_eq!(titles_for(&notes, "todo:open"), "Plan");
+        assert_eq!(titles_for(&notes, "todo:done"), "Done Plan");
+        assert_eq!(titles_for(&notes, "todo:done -todo:open"), "Done");
+        assert_eq!(titles_for(&notes, "-todo:open"), "Blank Done None");
+        assert_eq!(titles_for(&notes, "todo:later"), "");
+
+        let index = Index::of_texts(notes);
+        let lines = |typed: &str| {
+            let mut found = index.search(typed, Limits::default()).found;
+            let found = found.remove(0);
+            let lines: Vec<(usize, String, String)> = found
+                .lines
+                .iter()
+                .map(|line| {
+                    assert!(line.ranges.is_empty() || !typed.starts_with("todo"));
+                    let at = text[line.at.clone()].to_owned();
+                    (line.number, line.text.clone(), at)
+                })
+                .collect();
+            (lines, found.more)
+        };
+        let line = |number, shown: &str, at: &str| (number, shown.to_owned(), at.to_owned());
+        assert_eq!(
+            lines("todo:open"),
+            (
+                vec![
+                    line(3, "- [ ] One", "One"),
+                    line(6, "- [ ] Three due:2026-12-28", "Three due:2026-12-28"),
+                    line(7, "- [ ] Four", "Four"),
+                ],
+                1
+            )
+        );
+        // With a tag it is the todos that are listed still, and with a word it is the word.
+        assert_eq!(lines("#work todo:open").0.len(), 3);
+        assert_eq!(
+            lines("budget todo:open"),
+            (vec![line(10, "Budget", "Budget")], 0)
+        );
+    }
+
+    #[test]
+    fn a_word_that_is_only_where_the_search_does_not_look_is_no_slip() {
+        let index = Index::of_texts([("Work/A.md", "Budget"), ("Home/B.md", "Budgets, budged")]);
+        let search = |typed: &str| index.search(typed, Limits::default());
+        let missed = Index::of_texts([("Work/A.md", "Budget"), ("Home/B.md", "Budged")])
+            .search("budget in:Home", Limits::default());
+        assert_eq!((missed.notes, missed.instead), (0, Vec::new()));
+        // One that is in no note is put right from those it does look in.
+        let slip = search("budgte in:Work");
+        assert_eq!(slip.notes, 1);
+        assert_eq!(slip.instead, [("budgte".to_owned(), "budget".to_owned())]);
+        // What is left out is never put right.
+        assert_eq!(search("-budgte").notes, 2);
+    }
 
     #[test]
     fn notes_are_found_by_when_they_were_changed() {
@@ -1427,6 +1799,9 @@ mod tests {
             "e",
             "paragraphs",
             "paragarph",
+            "-paragraph",
+            "budget in:Work -#work todo:open",
+            "in:Nowhere",
         ] {
             let (took, results) = best(5, || index.search(typed, Limits::default()));
             eprintln!(

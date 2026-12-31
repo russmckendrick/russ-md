@@ -577,11 +577,10 @@ impl Workspace {
             } else {
                 ""
             };
-            return Some(over_foot(say(lang::search::no_notes_contain(
-                so_far,
-                search.typed.trim(),
-            )
-            .into())));
+            let why = results
+                .no_folder_label()
+                .unwrap_or_else(|| lang::search::no_notes_match(so_far, search.typed.trim()));
+            return Some(over_foot(say(why.into())));
         }
         let found = list(
             search.list.clone(),

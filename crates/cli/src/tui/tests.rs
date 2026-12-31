@@ -476,6 +476,23 @@ fn another_theme_is_drawn_at_once() {
 }
 
 #[test]
+fn a_search_keeps_to_a_folder_and_says_when_there_is_none() {
+    let mut run = Run::new(120, 24, &sample());
+    run.keys("/in:Work");
+    assert_eq!(run.app.matched, 1);
+    assert_eq!(run.app.hits[0].rel, Path::new("Work/Plan.md"));
+    run.keys(" -budget");
+    assert!(run.app.hits.is_empty());
+    assert!(run.screen().contains("No note holds that"));
+    run.press(KeyCode::Esc);
+    run.keys("/in:Wrok");
+    let screen = run.screen();
+    assert!(screen.contains("Nothing is in a folder called"), "{screen}");
+    // The name is on the next line of a narrow column, and not cut off.
+    assert!(screen.contains("“Wrok”"), "{screen}");
+}
+
+#[test]
 fn s_goes_through_the_searches_kept_in_the_app() {
     let mut run = Run::new(100, 24, &sample());
     run.keys("3s");

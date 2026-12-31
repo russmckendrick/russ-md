@@ -43,7 +43,7 @@ pub fn search_schema() -> Value {
         "properties": {
             "query": {
                 "type": "string",
-                "description": "The words to look for. A note must hold all of them. \"Double quotes\" keep a phrase together.",
+                "description": "The words to look for. A note must hold all of them. \"Double quotes\" keep a phrase together, and -word leaves out the notes with a word.",
             },
             "folder": {
                 "type": "string",
@@ -984,6 +984,27 @@ mod tests {
             json!([{"typed": "budgte", "searched": "budget"}])
         );
         assert!(sample.call("search_notes", json!({"query": "  "})).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn what_narrows_a_search_says_nothing_of_a_private_folder() -> Test {
+        let mut sample = Sample::new(AccessLevel::Read)?;
+        let mut ask = |query: &str| sample.ask("search_notes", json!({"query": query}));
+        assert_eq!(ask("budget in:Work")?["total"], 2);
+        // A private folder answers as one that is not there does.
+        let without = |mut reply: Value| {
+            reply["query"] = Value::Null;
+            reply
+        };
+        assert_eq!(without(ask("in:Journal")?), without(ask("in:Nowhere")?));
+        assert_eq!(ask("in:Journal")?["total"], 0);
+        // Nor does leaving something out bring in what is private.
+        for query in ["-budget", "-in:Work", "-in:Journal", "-todo:open", "-worry"] {
+            let whole = ask(query)?.to_string();
+            assert!(!whole.contains("Secret"), "{query}: {whole}");
+            assert!(!whole.contains("Hidden"), "{query}: {whole}");
+        }
         Ok(())
     }
 

@@ -85,7 +85,12 @@ pub fn all() -> &'static [Spec] {
                           A word written as a tag, #work, matches only the notes with \
                           that tag or one nested under it, such as #work/clients. \
                           changed:today, changed:week, changed:month or changed:2026-12 \
-                          matches only the notes changed then. Notes whose \
+                          matches only the notes changed then. in:Work or \
+                          in:\"Big Project\" matches only the notes in a folder of that name \
+                          or in one inside it. todo:open and todo:done match only the notes \
+                          with such a todo, and list them when no word is given. A - before \
+                          any of these, or before a word or a phrase, leaves out the notes it \
+                          would match: budget -draft -#work. Notes whose \
                           title matches come first, then the most recently changed. Returns \
                           paths, titles and the matching lines, a page at a time. Can be limited \
                           to a folder and to a range of dates. Web pages the user has saved to \

@@ -902,6 +902,8 @@ pub struct App {
     pub matched: usize,
     /// What was searched for in place of a word with a slip in it.
     pub instead: Vec<String>,
+    /// Why nothing was found, when it is that there is no folder of that name.
+    pub no_folder: Option<String>,
     pub hit: usize,
     pub hits_top: usize,
     /// The notes in the list that are selected together.
@@ -1057,6 +1059,7 @@ impl App {
             kept_days: Vec::new(),
             matched: 0,
             instead: Vec::new(),
+            no_folder: None,
             hit: 0,
             hits_top: 0,
             selected: Selected::default(),
@@ -1932,6 +1935,7 @@ impl App {
         };
         let typed = self.query.text();
         self.instead.clear();
+        self.no_folder = None;
         if typed.trim().is_empty() {
             (self.hits, self.pinned) = self.pin_first(self.in_place(found));
             self.part();
@@ -1955,6 +1959,7 @@ impl App {
                 results.notes = results.found.len();
             }
             self.matched = results.notes;
+            self.no_folder = results.no_folder_label();
             self.instead = results.instead.into_iter().map(|(_, used)| used).collect();
             // Beside what was found, what the lists say of it.
             let known = |rel: &Path| match self.listed(rel) {

@@ -4,10 +4,15 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-Nothing yet.
+- **Leave notes out of a search** with a `-`: `budget -draft` finds the notes about the budget that do not mention a draft. It works before a phrase in quotes, a tag and everything below.
+- **Search in one folder** with `in:Work`, or `in:"Big Project"` for a name with a space in it.
+- **Find the notes with something left to do** with `todo:open`, or something done with `todo:done`. The todos are listed under each note.
+- All of these work in the app, in searches you keep, in `russmd search`, in the terminal version and for AI assistants.
 
 ## Changed
 
+- A search that has a `-` before a word now leaves that word out. Put it in quotes, as in `"-5"`, to look for it as it is. This applies to searches you have kept too.
+- When you search for a misspelt word in part of your notes, it is only put right if the word is in none of them. Before, `budget changed:today` could offer a different word when "budget" was only in older notes.
 - Link previews for russ.md now show a sample Markdown note with a Search API release checklist.
 
 ## Fixed

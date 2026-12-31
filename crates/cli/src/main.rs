@@ -26,7 +26,7 @@ use crate::notes::Notes;
 use crate::print::Output;
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(args::dashed(std::env::args_os()));
     match run(cli) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,

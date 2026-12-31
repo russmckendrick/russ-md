@@ -49,7 +49,7 @@ For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd 
 |---------|--------------|
 | `russmd today` | Shows today's note |
 | `russmd show Project kickoff` | Shows a note, by its name or its path in the notes folder |
-| `russmd search budget` | Searches every note, as the app does. `russmd search '#work budget'` keeps to a tag, and `russmd search changed:week` to [notes changed lately](finding-and-linking.md#by-when-a-note-was-changed) |
+| `russmd search budget` | Searches every note, as the app does. `russmd search '#work budget'` keeps to a tag, and `russmd search changed:week` to [notes changed lately](finding-and-linking.md#by-when-a-note-was-changed). `in:Work`, `todo:open` and `-draft` [do as they do in the app](finding-and-linking.md#in-a-folder) |
 | `russmd open Project kickoff` | Shows the note in the app. With no name, shows today's |
 
 A search also looks in the [PDFs and pictures](finding-and-linking.md#in-pdfs-and-pictures) your notes show, as far as the app has read them. The command does not read them itself, so words in a new file are found once Russ.MD has been open for a while. The file is named under its note, with the page before a line from a PDF:

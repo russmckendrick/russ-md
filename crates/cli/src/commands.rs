@@ -85,7 +85,13 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
             let rel = find(&note.join(" "), notes)?;
             shown_note(&rel, notes, output)
         }
-        Command::Search { words, most, json } => {
+        Command::Search {
+            mut words,
+            without,
+            most,
+            json,
+        } => {
+            words.extend(without.iter().map(|word| format!("-{word}")));
             let limits = Limits {
                 notes: most,
                 lines: LINES,
@@ -187,7 +193,7 @@ fn wrote(what: &str, rel: Option<PathBuf>) -> Result<Ended, String> {
 }
 
 /// The words of a search as one line. A word the shell took the quotes off is a phrase
-/// again, as it was typed.
+/// again, as it was typed: after a dash, and after the `in:` that names a folder.
 fn searched(words: &[String]) -> String {
     match words {
         [only] => only.clone(),
@@ -195,7 +201,13 @@ fn searched(words: &[String]) -> String {
             .iter()
             .map(|word| {
                 if word.contains(char::is_whitespace) && !word.contains('"') {
-                    format!("\"{word}\"")
+                    let (dash, rest) = word
+                        .strip_prefix('-')
+                        .map_or(("", word.as_str()), |rest| ("-", rest));
+                    let (folder, rest) = rest
+                        .strip_prefix("in:")
+                        .map_or(("", rest), |rest| ("in:", rest));
+                    format!("{dash}{folder}\"{rest}\"")
                 } else {
                     word.clone()
                 }
@@ -348,6 +360,10 @@ mod tests {
     fn a_phrase_the_shell_unquoted_is_one_again() {
         let words = |words: &[&str]| searched(&words.map_to_strings());
         assert_eq!(words(&["#work", "two words"]), "#work \"two words\"");
+        assert_eq!(
+            words(&["budget", "-two words", "in:Big Project", "-in:Old Work"]),
+            "budget -\"two words\" in:\"Big Project\" -in:\"Old Work\""
+        );
         // One argument is the whole search, as it would be typed in the app.
         assert_eq!(words(&["two words"]), "two words");
     }

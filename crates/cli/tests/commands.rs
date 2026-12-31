@@ -287,6 +287,49 @@ fn search_finds_as_the_app_does_and_says_when_it_does_not() {
 }
 
 #[test]
+fn a_search_can_leave_notes_out_and_keep_to_some() {
+    let place = Place::new();
+    place.write("Work/Plan.md", "# Plan\n\nThe budget is a draft\n");
+    place.write("Work/Costs.md", "# Costs\n\nThe budget\n\n- [ ] Send it\n");
+    place.write("Big Project/Notes.md", "# Notes\n\nA budget, two words\n");
+    let found = |typed: &[&str]| {
+        let mut asked = vec!["search", "--json"];
+        asked.extend(typed);
+        let said = out(&place.run(&asked));
+        let json: serde_json::Value = serde_json::from_str(&said).unwrap();
+        let found = json["found"].as_array().unwrap().iter();
+        let mut notes: Vec<String> = found
+            .map(|note| note["note"].as_str().unwrap().to_owned())
+            .collect();
+        notes.sort();
+        notes.join(" ")
+    };
+    // A word with a dash is not taken for an option, before or after another.
+    assert_eq!(
+        found(&["budget", "-draft"]),
+        "Big Project/Notes.md Work/Costs.md"
+    );
+    assert_eq!(found(&["-draft", "in:Work"]), "Work/Costs.md");
+    assert_eq!(found(&["todo:open"]), "Work/Costs.md");
+    // The shell takes the quotes off, after a dash and a folder's name as well.
+    assert_eq!(found(&["budget", "in:Big Project"]), "Big Project/Notes.md");
+    assert_eq!(
+        found(&["budget", "-two words"]),
+        "Work/Costs.md Work/Plan.md"
+    );
+    // What was an option still is one, after a word that begins with a dash too.
+    let said = out(&place.run(&["search", "budget", "-draft", "--most", "1"]));
+    assert!(said.ends_with("2 notes, the first 1 listed\n"), "{said}");
+
+    let none = place.run(&["search", "budget", "in:Wrok"]);
+    assert_eq!(none.status.code(), Some(1));
+    assert_eq!(
+        out(&none),
+        "Nothing is in a folder called “Wrok”\n\n0 notes\n"
+    );
+}
+
+#[test]
 fn the_app_s_settings_are_followed_and_never_written() {
     let place = Place::new();
     let settings = place.dir.path().join("data/settings.json");
