@@ -17,7 +17,7 @@ Everything here was run on the development Mac: Apple silicon, macOS 27.3, the C
 | 4 | Can `merman` draw the six diagram types in theme colours, and how should they be painted? | Yes, from the nine tokens. Paint the SVG through GPUI's `resvg`. With default features only, some common Mermaid syntax is refused; one optional feature that adds no new crates fixes that and needs a decision. |
 | 5 | What would the inline editor take? | About 6,000 to 10,000 lines plus tests if built on a GPUI Kit API the plan did not know about; 25,000 to 35,000 if built from GPUI's text layout as the reference apps did. |
 | 6 | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a folder outside the app? (Added 26 December 2026.) | Yes to the first, in the simulator, with `core` unchanged. Yes to the second, on an iPhone, with a folder in iCloud Drive. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
-| 7 | Can Shortcuts actions and a Share extension be built by a script and signed inside the app? | Yes, both, with no Xcode project. The actions are Swift and need one tool of Xcode's; the extension is Rust. It must be sandboxed, so it hands over through the app's Services entry. macOS running either of them, and notarising, are not yet seen. |
+| 7 | Can Shortcuts actions and a Share extension be built by a script and signed inside the app? | Yes, both, with no Xcode project. The actions are Swift and need one tool of Xcode's; the extension is Rust. It must be sandboxed, so it hands over through the app's Services entry, and it works from Safari. An action needs an app signed with a team, and running one is not yet seen. Nor is notarising. |
 | - | Which bundled themes does GPUI Kit already ship? | None of the named ones. Its theme format can carry the nine tokens. |
 
 What a person still needs to check, and the decisions that are now needed, are listed at the [end](#not-verified).
@@ -356,7 +356,7 @@ Added on 31 December 2026, as milestone 33b.
 
 **What was tried.** [`spikes/shortcuts`](../../spikes/shortcuts/) is a test app with an identifier, an address and a folder of sample notes of its own. It is a GPUI window in Rust with three actions in Swift linked into it: Add to Today's Note, Get the Text of a Note, and Open Note. What they do is done by `russmd-core`, through five C functions. Beside it in the bundle is a Share extension written in Rust. `build.sh` makes and signs the whole of it, ad hoc and with the hardened runtime, in the order `scripts/bundle.sh` uses.
 
-**Answer.** Both can be built and signed that way. A build without Xcode can have both too, if one small folder is committed. Neither has been seen working from macOS's own menus, and notarising was not tried, for the reasons under Not verified.
+**Answer.** Both can be built and signed that way. A build without Xcode can have both too, if one small folder is committed. The extension works from Safari's Share menu. Spotlight offers the action, and running it needs an app signed with a team, which the test app was not. Notarising was not tried.
 
 ```mermaid
 flowchart LR
@@ -378,6 +378,7 @@ flowchart LR
 
 **The actions: what did not.**
 
+- **An action does not run in an app that is signed ad hoc.** On the same day the user opened Spotlight, which offered Add to Today's Note from the test app and took a word for it. Nothing came of it: the app was never asked. When an app starts it registers with `linkd`, which carries actions to it, and AppKit does that without being told to. `linkd` turned this one away, with "Unable to get teamId" and "Rejecting invalid client due to requiresValidatedBundle" in the log. A bundle signed with a certificate has a team. So an action can be tried only in a signed app, which a build with the Command Line Tools and no certificate is not.
 - Xcode 27 has a framework for running an installed app's actions from a test, `AppIntentsTesting`. macOS refused it: "The device needs to be running in Automation Mode for running this action." That is a security setting of the Mac's, and it was left alone. The test is in `harness/`.
 
 **The Share extension: what worked.**
@@ -386,7 +387,13 @@ flowchart LR
 - It has to be sandboxed. The same extension signed without the sandbox was refused, with "plug-ins must be sandboxed" in the log, and was accepted when it was signed again with it.
 - Run directly, and so in its sandbox, it was refused a note written straight into the folder. It could open the app's address, which waits for the user to save. It could also use the app's own entry in the Services menu, through `NSPerformService` and a pasteboard of its own. The app got the words and nothing waited. With the app closed macOS started it, and it did not come to the front. This is the entry Russ.MD has had since 33a, so Add in the extension can save at once.
 
-**The Share extension: what did not.** macOS knew of the extension but did not offer it for sharing. As far as is known a new one is off until the user turns it on in System Settings, under Login Items & Extensions. That is the user's setting, so it was not turned on here. The app would have to say where it is.
+- The user turned it on and shared a page from Safari with it. Its box came up over the page, Add closed it, and the app came to the front with an entry in today's sample note. An ad hoc signature is enough for this. It stayed on when the test app was built again.
+- Text and an address shared from a test program were added to the note whole.
+
+**The Share extension: what did not.**
+
+- macOS knew of the extension but did not offer it for sharing until the user turned it on. The app would have to say where that is done.
+- The first page from Safari was added as `{length = 212, bytes = …}`. `loadItemForTypeIdentifier` gives an address as bytes, not as an `NSURL`, and the spike wrote down their description. Words on their own come another way again, as the item's `attributedContentText` with no attachment. Both are put right in the spike.
 
 **Signing and notarising.** `codesign --verify --deep --strict` passes. `syspolicy_check notary-submission`, which is macOS's own check before an app is sent to Apple, had one complaint: the app is signed ad hoc. It cannot say what it would find with a Developer ID, or what Apple's service would.
 
@@ -400,8 +407,8 @@ flowchart LR
 
 **Not verified.**
 
-- An action run by Shortcuts, Spotlight or Siri. It needs Automation Mode, or a person.
-- The extension opened from another app's Share menu, with its view on screen and text or a web address passed to it. That the Rust class is found there is not shown yet.
+- An action run by Shortcuts, Spotlight or Siri, which needs the test app signed with a certificate: `shortcuts/build.sh --identity <name>`.
+- The extension from an app other than Safari, and whether Safari passes a page's title with its address.
 - Notarising, which needs the signing certificate and so a run on GitHub.
 - Whether macOS remembers that an extension was turned on after an update of the app.
 

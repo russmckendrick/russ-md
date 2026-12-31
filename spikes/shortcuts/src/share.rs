@@ -3,7 +3,7 @@
 //! each way there might be of getting it to the app or into the notes, and logs what
 //! happened to `log/share.log`, which its entitlements let it write to.
 //!
-//! Text that begins with `AUTO` is added without a click, so that a script can try it.
+//! Text with `AUTO` in it is added without a click, so that a script can try it.
 //!
 //! Throwaway code. Findings are in docs/development/spikes.md.
 
@@ -21,8 +21,8 @@ use objc2_app_kit::{
     NSWorkspace,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSArray, NSError, NSExtensionItem, NSItemProvider, NSPoint, NSRect, NSSize,
-    NSString, NSURL, ns_string,
+    MainThreadMarker, NSArray, NSData, NSError, NSExtensionItem, NSItemProvider, NSPoint, NSRect,
+    NSSize, NSString, NSURL, ns_string,
 };
 
 const DIR: &str = env!("SPIKE_DIR");
@@ -95,14 +95,7 @@ define_class!(
 
         #[unsafe(method(heard:))]
         fn heard(&self, words: &NSString) {
-            log(&format!("shared: {words}"));
-            *self.ivars().words.borrow_mut() = words.to_string();
-            if let Some(label) = &*self.ivars().label.borrow() {
-                label.setStringValue(words);
-            }
-            if words.to_string().starts_with("AUTO") {
-                self.hand_over();
-            }
+            self.take(words);
         }
 
         #[unsafe(method(add:))]
@@ -119,6 +112,18 @@ define_class!(
 );
 
 impl Controller {
+    /// Shows what was shared, and goes on by itself if a script shared it.
+    fn take(&self, words: &NSString) {
+        log(&format!("shared: {words}"));
+        *self.ivars().words.borrow_mut() = words.to_string();
+        if let Some(label) = &*self.ivars().label.borrow() {
+            label.setStringValue(words);
+        }
+        if words.to_string().contains("AUTO") {
+            self.hand_over();
+        }
+    }
+
     /// Reads the text and the addresses that were shared.
     fn read(&self) {
         let Some(context) = self.extensionContext() else {
@@ -130,6 +135,19 @@ impl Controller {
             let Ok(item) = item.downcast::<NSExtensionItem>() else {
                 continue;
             };
+            log(&format!(
+                "titled {:?}, with the text {:?}",
+                item.attributedTitle().map(|text| text.string().to_string()),
+                item.attributedContentText()
+                    .map(|text| text.string().to_string())
+            ));
+            // Words on their own come this way, with no attachment.
+            let text = item.attributedContentText().map(|text| text.string());
+            if let Some(text) = text.filter(|_| item.attachments().is_none_or(|all| all.is_empty()))
+            {
+                self.take(&text);
+                continue;
+            }
             for provider in item.attachments().iter().flat_map(|all| all.iter()) {
                 let provider: Retained<NSItemProvider> = provider;
                 let kinds = provider.registeredTypeIdentifiers();
@@ -153,6 +171,9 @@ impl Controller {
                                 url.absoluteString().unwrap_or_default()
                             } else if let Some(text) = value.downcast_ref::<NSString>() {
                                 text.into()
+                            } else if let Some(bytes) = value.downcast_ref::<NSData>() {
+                                // What Safari gives for an address.
+                                NSString::from_str(&String::from_utf8_lossy(&bytes.to_vec()))
                             } else {
                                 unsafe { msg_send![value, description] }
                             };
