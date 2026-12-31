@@ -130,6 +130,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 93 | Empty daily notes are left out of their list | On 28 December 2026 the user wrote, with a picture of the list: "There are a few empty daily notes now (see attached) we should hide these by default and also add an option (maybe an eye icon) next to the new note icon (just on the daily ones) to show the hidden notes?" The files are from before decision 78, or were cleared since, and are still never deleted. An eye at the top of the list shows them, while there are any (section 3.1). Then they asked where else the eye could go, and of All notes and Todo chose All notes: "Put it beside New Note there, to show or hide the daily notes". Todo keeps its Show completed checkbox |
 | 94 | Templates are managed in Settings, and four come with the app | On 28 December 2026 the user wrote: "we show some example templates in the settings - can we have those as defaults - also make the templates folder hidden in the folder list please - they should be managed via the settings area only". Asked what a default is, they chose that the four stay in the app and not that they are written to the folder: listed with the user's own from the start, a file once changed, and gone once removed. So nothing is written to the notes folder until one of them is changed. The templates' folder is left out of Folders in the sidebar, and rename, duplicate, delete and what a template is used for are on its card in Settings → Templates. Decision 59 stands, for a template of the user's own is a note in a folder. In decision 85 Add to Your Templates goes, and so does what the panel's cards had for managing them. Told that the folder was still in Move To, and its notes in All notes, search and the palette, they chose: "All notes and Move To. Leave them out of both; search and ⌘K still find them". Section 3.32 |
 | 95 | What other notes apps have that this does not | On 31 December 2026 the user asked: "please do a quick review against other Markdown editors and notes apps - are we missing anything feature wise?" Of the ways on they chose "Plan them all", to have the gaps written into the plan as milestones for them to order, with nothing built, and then took one out: "Ignore 6. more importers". The rest were put in order the same day, "Quick wins first", and are milestones 26 to 33 (section 6.1). Only the order is agreed: each one's design is still to be. |
+| 96 | A board for todos and then for notes, with nothing in a database | On 31 December 2026 the user asked: "Think we can also add a Kanban board view to the todos / notes? think will need to to track them using an internal database - maybe SQLite?" Told that a card's column can be written in the todo's own line, as its due day is, and in a note's front matter, and that a database would lose a card whose line is changed in another app and would not go with the notes to another Mac, they chose "Plan the board": "Write it into the plan as milestone 34, todos then notes; build nothing yet". So the goal of plain files in section 1 stands: nothing is stored in a database. The design is still to be agreed ([section 6.2](#62-milestone-34-a-board)) |
 
 ## 3. How it behaves
 
@@ -2099,8 +2100,9 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 31 | **Linking extras** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 31a: headings are offered after `[[Note#`. 31b: a note is found by the other names in its front matter. 31c: note info lists the notes that name this one without linking to it, and can make the link. 31d: a note is merged into another, and selected text is moved to a note of its own, with every link still working. |
 | 32 | **Calendar and Reminders** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 32a: a day's events from macOS are shown with its daily note and in the calendars. 32b: todos with a day, and Reminders, are kept in step. |
 | 33 | **Shortcuts, Services and the Share menu** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 33a: selected text in any app is added to today's note from the Services menu. 33b: a spike on what 33c and 33d need. 33c: Shortcuts has actions of the app's own. 33d: a page or some text is sent to the app from the Share menu of another. |
+| 34 | **A board** (planned 31 December 2026; decision 96; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
 
-What is known of milestones 26 to 33, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33).
+What is known of milestones 26 to 33, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -3469,6 +3471,56 @@ On 31 December 2026 the user asked for a review of the app against other Markdow
 - *For the user:* whether Swift in the app is acceptable, which decides 33c and 33d.
 
 **Looked at and not planned.** Locked notes, because a note is a plain file that any app can read. A canvas, which the review found in Obsidian. Plugins, publishing, sync of the app's own, an iPhone app and AI inside the app stay out, as section 1 says.
+
+### 6.2 Milestone 34, a board
+
+Asked for on 31 December 2026 (decision 96). It comes after 33 unless the user moves it. As with the others, nothing here is designed or built: what is marked *for the user* is asked before it is started. The rest is a proposal.
+
+**Where a card's column is kept.** In the note, as everything about a todo is (section 3.14).
+
+| Kept | Why, or why not |
+|------|-----------------|
+| **`status:doing` in the todo's line** | What is proposed. It has the form of `due:` and `every:`, goes wherever the line goes, and any app can show or change it |
+| SQLite, or a file with the app's data | A todo has no name of its own, only its words and its line. When either is changed in another app the card would be lost, and another Mac would not have it |
+| `- [/]`, as the Tasks plugin for Obsidian has | Markdown has two kinds of box. The app, and others that read plain markdown, take this for a list item and not a todo |
+| `#doing` | It would be in the Tags list, and in every search for a tag |
+| A note for the board, its headings the columns | Obsidian's Kanban plugin does this. A todo would have to leave the note it was written in |
+
+**34a. Todos.**
+
+```mermaid
+flowchart LR
+    todo["To do<br/>no mark"]
+    doing["Doing<br/>status:doing"]
+    done["Done<br/>the box is ticked"]
+    todo -->|"the mark is written"| doing
+    doing -->|"the mark is taken off"| todo
+    doing -->|"ticked, mark kept"| done
+    todo -->|"ticked"| done
+    done -->|"unticked"| doing
+```
+
+- *What it is:* a third way to see the Todo page, beside the list and the calendar, with the field over it as they have. Each column has its name, how many are in it, and its todos with their note's name under them. A drag moves one, and so does the todo's menu.
+- *The columns:* To do, Doing and Done to begin with. To do is a todo with no mark, and Done is a ticked box, so nothing already written has to change. The user's own columns go between them, named in Settings → Todos. A name with a space is written with a hyphen, `status:on-hold`, as `due:next-week` is typed.
+- *A tick wins.* A todo that is ticked is in Done whatever its mark says, and the mark stays, so that unticking puts it back. The next of one that repeats begins in To do.
+- *A mark that is no column's,* because it was typed or comes from another Mac, gets a column of its own at the end, so that no todo is out of sight.
+- *The order in a column* is the calendar's: by day and time, then as the Todo page has them. A todo that is dragged up or down in its column goes back to its place, because plain text has nowhere good to keep an order by hand.
+- *Done* is always there to drop on, and lists its todos while Show completed is on. When a todo was done is not written anywhere, so "done this week" cannot be shown.
+- *To build on:* `todo::Plan` and `set_plan` already change one mark in one line, through the open editor or safely on the disk, in one step of undo. The calendar already drags todos. `status:doing` can be searched for today, as words, and so could be kept as a search.
+- *To do with it:* the mark is taken off wherever a todo is drawn without its `due:`; it is offered while it is typed, as days are; `list_tasks` gives it.
+- *In the way:* a folder with hundreds of open todos has them all in To do. The board needs an icon of its own, since each has one meaning ([the guide](ux.md#3-one-icon-one-meaning), section 3), and a place in the design document and the mockups.
+- *In a terminal:* columns side by side, as the week is drawn, and one at a time where there is no room for them. A key moves a todo to the next column or the one before, and a drag does too.
+- *For the user:* whether the board has every todo, or can be kept to a folder or a tag, which is what is proposed for the many in To do. Whether an assistant may move a card, with `set_task`.
+
+**34b. Notes.** Built after 34a has been lived with.
+
+- *What it is:* a way to see a folder or a tag. Its notes are cards in columns by the `status` field of their front matter, which 27 already reads and shows. Notes without one are in a column of their own at the start.
+- *What moving a card writes:* that one field and no other byte. `core::retag` has the manner of it, with every form of front matter and line ending, and refuses what it cannot change exactly. A note with no front matter would be given some.
+- *In the way:* the app does not change front matter by itself, and [AGENTS.md](../../AGENTS.md) has only two exceptions. This would be the third, and only for what the user drags. A note that is moved has been changed, so it goes to the top of a list by date.
+- *In a terminal:* as 34a.
+- *For the user:* whether that exception is allowed, without which 34b cannot be built. Whether the columns are the todos' own, or whatever is written in the notes shown: a folder that has `status: draft` and `status: published` already is a board of those two.
+
+**Left out.** An order by hand in a column, limits on how many a column may hold, rows across the columns, and boards that are saved with names. Each can be asked for later.
 
 ## 7. Risks
 
