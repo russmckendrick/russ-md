@@ -3,7 +3,7 @@
 # docs/development/spikes.md.
 [workspace]
 resolver = "3"
-members = ["editor", "hotkey", "textview", "diagrams", "ios"]
+members = ["editor", "hotkey", "textview", "diagrams", "ios", "shortcuts"]
 
 [workspace.package]
 version = "0.0.0"

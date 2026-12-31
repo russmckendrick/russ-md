@@ -4,7 +4,7 @@ Written 19 December 2026, at the end of milestone 0 of the [development plan](pl
 
 Each section gives the question, what was tried, the answer, the evidence (what was run and what was seen), and what it changes in the plan. The spike code is in [`spikes/`](../../spikes/) and is throwaway.
 
-Everything here was run on the development Mac: Apple silicon, macOS 27.3, the Command Line Tools without Xcode, Rust 1.100, `gpui` 0.3.0 and `gpui-kit` 1.0.0. Spike 6 came later and needs Xcode.
+Everything here was run on the development Mac: Apple silicon, macOS 27.3, the Command Line Tools without Xcode, Rust 1.100, `gpui` 0.3.0 and `gpui-kit` 1.0.0. Spikes 6 and 7 came later. Spike 6 needs Xcode, and spike 7 needs one tool of it.
 
 ## Summary
 
@@ -17,6 +17,7 @@ Everything here was run on the development Mac: Apple silicon, macOS 27.3, the C
 | 4 | Can `merman` draw the six diagram types in theme colours, and how should they be painted? | Yes, from the nine tokens. Paint the SVG through GPUI's `resvg`. With default features only, some common Mermaid syntax is refused; one optional feature that adds no new crates fixes that and needs a decision. |
 | 5 | What would the inline editor take? | About 6,000 to 10,000 lines plus tests if built on a GPUI Kit API the plan did not know about; 25,000 to 35,000 if built from GPUI's text layout as the reference apps did. |
 | 6 | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a folder outside the app? (Added 26 December 2026.) | Yes to the first, in the simulator, with `core` unchanged. Yes to the second, on an iPhone, with a folder in iCloud Drive. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
+| 7 | Can Shortcuts actions and a Share extension be built by a script and signed inside the app? | Yes, both, with no Xcode project. The actions are Swift and need one tool of Xcode's; the extension is Rust. It must be sandboxed, so it hands over through the app's Services entry. macOS running either of them, and notarising, are not yet seen. |
 | - | Which bundled themes does GPUI Kit already ship? | None of the named ones. Its theme format can carry the nine tokens. |
 
 What a person still needs to check, and the decisions that are now needed, are listed at the [end](#not-verified).
@@ -347,6 +348,65 @@ Added on 26 December 2026, at the user's request, long after milestone 0. iOS is
 
 **Not verified in either part.** Opening a note that has not been downloaded; an iPad; a folder of another provider's; the bookmark after a restart of the phone or an update of the app; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; and dark mode, which the spike does not follow.
 
+## Spike 7: Shortcuts and the Share menu
+
+Added on 31 December 2026, as milestone 33b.
+
+**Question.** Can actions for Shortcuts and a Share extension be built by a script with no Xcode project, signed inside an app like ours, and pass notarisation?
+
+**What was tried.** [`spikes/shortcuts`](../../spikes/shortcuts/) is a test app with an identifier, an address and a folder of sample notes of its own. It is a GPUI window in Rust with three actions in Swift linked into it: Add to Today's Note, Get the Text of a Note, and Open Note. What they do is done by `russmd-core`, through five C functions. Beside it in the bundle is a Share extension written in Rust. `build.sh` makes and signs the whole of it, ad hoc and with the hardened runtime, in the order `scripts/bundle.sh` uses.
+
+**Answer.** Both can be built and signed that way. A build without Xcode can have both too, if one small folder is committed. Neither has been seen working from macOS's own menus, and notarising was not tried, for the reasons under Not verified.
+
+```mermaid
+flowchart LR
+    S["Shortcuts, Spotlight, Siri"] --> A["Action, in Swift"]
+    A --> R["The app, in Rust"]
+    M["Share menu"] --> E["Extension, in Rust, sandboxed"]
+    E -->|"Services entry: saves"| R
+    E -->|"russmd:// address: waits for the user"| R
+    E -.->|"refused by the sandbox"| N["Notes folder"]
+    R --> N
+```
+
+**The actions: what worked.**
+
+- The Command Line Tools compile the Swift. `build.rs` runs `swiftc` and links the result, about 130 KB, into the Rust program. No Swift library has to be put in the bundle, as long as the build is for macOS 15, as ours is. Built for an older system, the program asks for `libswift_Concurrency.dylib` beside itself, and `scripts/verify.sh` would refuse it.
+- macOS reads what an app's actions are from `Metadata.appintents`, two files of 12 KB, without starting the app. Only the tool that writes them, `appintentsmetadataprocessor`, is Xcode's. The files are the same byte for byte whether Xcode's compiler or the Command Line Tools' made its input, and hold no path of this Mac's. So they can be committed and copied into the bundle, and a build without Xcode has the actions. They name the version of Xcode that made them, which a check for a stale copy has to leave out.
+- macOS took the actions from the test app when it was opened, although it was only signed ad hoc: its log has the metadata being added to the index for the app.
+- Run inside the app, the actions called Rust and got their answers. One added an entry to the daily note, one listed the notes to choose from, and one read a note. They run off the main thread. An action is part of the app itself, so it is not sandboxed and saves as the app does.
+
+**The actions: what did not.**
+
+- Xcode 27 has a framework for running an installed app's actions from a test, `AppIntentsTesting`. macOS refused it: "The device needs to be running in Automation Mode for running this action." That is a security setting of the Mac's, and it was left alone. The test is in `harness/`.
+
+**The Share extension: what worked.**
+
+- It needs no Swift. It is a Rust program that defines a view controller with `objc2` and calls `NSExtensionMain`. macOS found it as soon as the app was opened.
+- It has to be sandboxed. The same extension signed without the sandbox was refused, with "plug-ins must be sandboxed" in the log, and was accepted when it was signed again with it.
+- Run directly, and so in its sandbox, it was refused a note written straight into the folder. It could open the app's address, which waits for the user to save. It could also use the app's own entry in the Services menu, through `NSPerformService` and a pasteboard of its own. The app got the words and nothing waited. With the app closed macOS started it, and it did not come to the front. This is the entry Russ.MD has had since 33a, so Add in the extension can save at once.
+
+**The Share extension: what did not.** macOS knew of the extension but did not offer it for sharing. As far as is known a new one is off until the user turns it on in System Settings, under Login Items & Extensions. That is the user's setting, so it was not turned on here. The app would have to say where it is.
+
+**Signing and notarising.** `codesign --verify --deep --strict` passes. `syspolicy_check notary-submission`, which is macOS's own check before an app is sent to Apple, had one complaint: the app is signed ad hoc. It cannot say what it would find with a Developer ID, or what Apple's service would.
+
+**What it changes.** For milestone 33c, the actions, and 33d, the extension:
+
+- 33d needs no Swift and no Xcode, so the question about Swift is only about 33c. 33c is about 100 lines of Swift, and the README's "Full Xcode is not needed" can stay true.
+- Whoever changes an action needs Xcode to write the metadata again.
+- The names of the actions are read from the Swift when it is compiled, so they cannot come from `core::lang` at run time as our text does. The Swift would have to be made from `en-GB.toml` by a script. The extension can use `core::lang`.
+- The extension is the first thing in the bundle with an entitlement. `scripts/verify.sh` fails a bundle that has one, and would have to allow the sandbox for the extension and nothing else.
+- macOS starts the app for an action or a service. The spike opened its window then. `NSApplicationLaunchIsDefaultLaunchKey` told a start by the user from one by the service or the address, before any window was made.
+
+**Not verified.**
+
+- An action run by Shortcuts, Spotlight or Siri. It needs Automation Mode, or a person.
+- The extension opened from another app's Share menu, with its view on screen and text or a web address passed to it. That the Rust class is found there is not shown yet.
+- Notarising, which needs the signing certificate and so a run on GitHub.
+- Whether macOS remembers that an extension was turned on after an update of the app.
+
+**What was left on this Mac.** The test app and its extension were unregistered. macOS keeps two folders in `~/Library/Containers`, `md.russ.spike.Shortcuts.Share` and `md.russ.spike.Unsandboxed.Share`, and did not let a script remove them. They hold no notes and can be put in the Trash in the Finder.
+
 ## Themes check
 
 **Question.** Which of the bundled themes in section 4.1 does GPUI Kit already ship, and can its theme format carry the nine design tokens?
@@ -394,6 +454,9 @@ The spikes are their own Cargo workspace and build into the repository's `target
 | Diagrams, no window | `cargo run -p spike-diagrams --bin render -- probe` |
 | Diagrams, painted | `cargo run -p spike-diagrams --features parity -- --theme paper-dark --route svg` |
 | iOS, in the simulator | `ios/build.sh`, then `xcrun simctl install booted ../target/spike-ios/SpikeIos.app` and `xcrun simctl launch booted md.russ.spike.ios` |
+| Shortcuts and Share | `shortcuts/build.sh`, then `open "../target/spike-shortcuts/Russ.MD Spike.app"`; what the actions do, without macOS, is the program inside it with `--try-actions` |
+
+The Shortcuts spike needs Xcode for the actions' metadata and for the tests in `shortcuts/harness`; `XCODE` names its developer directory if it is not in `/Applications`. Opening the test app registers it with macOS. To take it out again, run `pluginkit -r` on the extension in its `Contents/PlugIns` and `lsregister -u` on the app.
 
 The iOS spike needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`. If Xcode is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before the `xcrun` commands; the script sets it for itself.
 

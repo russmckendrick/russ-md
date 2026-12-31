@@ -6941,7 +6941,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-core"
-version = "0.0.15"
+version = "0.0.19"
 dependencies = [
  "block2 0.6.2",
  "emojis",
@@ -6951,6 +6951,7 @@ dependencies = [
  "merman",
  "notify",
  "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
@@ -6968,6 +6969,7 @@ dependencies = [
  "sha2",
  "similar",
  "tempfile",
+ "toml 1.2.3+spec-1.1.0",
  "ttf-parser",
  "unicode-normalization",
  "unicode-segmentation",
@@ -7623,6 +7625,18 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-ui-kit",
  "objc2-uniform-type-identifiers",
+ "russmd-core",
+]
+
+[[package]]
+name = "spike-shortcuts"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "gpui-kit",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "russmd-core",
 ]
 

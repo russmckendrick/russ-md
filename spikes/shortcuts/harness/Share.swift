@@ -1,0 +1,29 @@
+// Shares some text with the test app's extension, as the Share menu of an app would.
+//   Share list | Share <text>
+import AppKit
+
+final class Watcher: NSObject, NSSharingServiceDelegate {
+    func sharingService(_ service: NSSharingService, didShareItems items: [Any]) { print("shared"); exit(0) }
+    func sharingService(_ service: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        print("failed:", error); exit(1)
+    }
+}
+setvbuf(stdout, nil, _IONBF, 0)
+let words = CommandLine.arguments.dropFirst().first ?? "list"
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let watcher = Watcher()
+DispatchQueue.main.async {
+    let offered = NSSharingService.sharingServices(forItems: [words as NSString])
+    print("offered:", offered.map(\.title))
+    let named = NSSharingService(named: .init("md.russ.spike.Shortcuts.Share"))
+    print("by name:", named?.title ?? "none", "can:", named?.canPerform(withItems: [words]) ?? false)
+    if words == "list" { exit(0) }
+    guard let service = offered.first(where: { $0.title == "Russ.MD Spike" }) ?? named else {
+        print("not offered"); exit(1)
+    }
+    service.delegate = watcher
+    service.perform(withItems: [words as NSString])
+}
+DispatchQueue.main.asyncAfter(deadline: .now() + 15) { print("nothing after 15 s"); exit(2) }
+app.run()
