@@ -26,6 +26,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- Drag a todo on the calendar and all of it goes with the pointer, with its note and its day. Before, it was a label with its name. The terminal version shows it too.
 - In a todo, `status:` and a word after it now say its column on the board, and are not shown among its words on the Todo page.
 - In the terminal version, `D` on Todo goes from the calendar to the board, and then to the list.
 - A search that has a `-` before a word now leaves that word out. Put it in quotes, as in `"-5"`, to look for it as it is. This applies to searches you have kept too.

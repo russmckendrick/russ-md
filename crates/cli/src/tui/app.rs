@@ -92,7 +92,7 @@ pub use self::lanes::{Card as TodoCard, Lane};
 pub use self::listing::Selected;
 use self::marking::{Marking, PageText};
 pub use self::mentioning::Mentions;
-pub use self::mouse::{Spot, matters};
+pub use self::mouse::{Grip, Spot, matters};
 pub use self::outside::{Errand, File};
 pub use self::past::{Past, Sheet, is_told};
 pub use self::picking::Picker;

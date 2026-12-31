@@ -15,7 +15,7 @@ use unicode_width::UnicodeWidthStr;
 use super::{AIRY, cut_to, inside, line_end, over, put, row, wrapped};
 use crate::look::Look;
 use crate::notes::clean;
-use crate::tui::app::{App, Do, Lane, Spot, TodoCard as Card};
+use crate::tui::app::{App, Do, Grip, Lane, Spot, TodoCard as Card};
 
 /// The least that a column is wide and the most, and the cells between two.
 const LEAST: usize = 24;
@@ -78,35 +78,43 @@ pub(super) fn board(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &L
             frame.buffer_mut().set_style(place, look.chosen);
         }
     }
-    held(app, frame, (area, wide), &lanes, look);
+    if let Some(((lane, card), grip)) = app.held_card()
+        && let Some(card) = lanes.get(lane).and_then(|lane| lane.cards.get(card))
+    {
+        held(frame, (area, wide), (card, grip), app.today, look);
+    }
 }
 
-/// The card that is being dragged, over everything else and as wide as it is in its column. It
-/// is no place to press on, so that what is under the pointer is what is under the card.
-fn held(
-    app: &App,
+/// The card of a todo that is being dragged, over everything else and held where it was picked
+/// up. It is no place to press on, so that what is under the pointer is what is under the card.
+pub(super) fn held(
     frame: &mut Frame<'_>,
     (area, wide): (Rect, usize),
-    lanes: &[Lane],
+    (card, grip): (&Card, Grip),
+    today: Date,
     look: &Look,
 ) {
-    let Some(((lane, card), (x, y))) = app.held_card() else {
-        return;
-    };
-    let Some(card) = lanes.get(lane).and_then(|lane| lane.cards.get(card)) else {
-        return;
-    };
-    let lines = written(card, wide.saturating_sub(1), app.today, look);
+    let lines = written(card, wide.saturating_sub(1), today, look);
     let width = u16::try_from(wide + 1).unwrap_or(area.width);
     let height = u16::try_from(lines.len()).unwrap_or(area.height);
+    // What was picked up can be larger than the card, which is under the pointer all the same.
+    let into = (
+        grip.into.0.min(width.saturating_sub(2)),
+        grip.into.1.min(height.saturating_sub(1)),
+    );
     // It stays on the page.
-    let within = |at: i32, from: u16, to: u16| {
-        let at = u16::try_from(at.max(0)).unwrap_or(to);
-        at.clamp(from, to.max(from))
-    };
+    let within = |at: u16, from: u16, to: u16| at.clamp(from, to.max(from));
     let place = Rect {
-        x: within(x, area.x, area.right().saturating_sub(width)),
-        y: within(y, area.y, area.bottom().saturating_sub(height)),
+        x: within(
+            grip.at.x.saturating_sub(into.0),
+            area.x,
+            area.right().saturating_sub(width),
+        ),
+        y: within(
+            grip.at.y.saturating_sub(into.1),
+            area.y,
+            area.bottom().saturating_sub(height),
+        ),
         width,
         height,
     }

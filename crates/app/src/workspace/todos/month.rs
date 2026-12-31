@@ -6,9 +6,9 @@
 use russmd_core::lang;
 
 use gpui_kit::{
-    Action, AnyElement, AppContext, Context, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px, relative,
+    Action, AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, prelude::FluentBuilder, px, relative,
 };
 use russmd_core::calendar::{self, Span, UNDATED, fitting, name_of};
 use russmd_core::dates::{self, Date};
@@ -18,6 +18,7 @@ use russmd_core::settings::TodoView;
 use russmd_core::theme::Status;
 use russmd_core::todo::{self, Group, Item, OnDay};
 
+use super::card::{AWAY, Hold};
 use super::{DraggedTodo, todo_menu};
 use crate::actions::{
     AddTodoOn, NextTodoMonth, OpenNote, PreviousTodoMonth, SetTodoView, ShowDayEntry,
@@ -29,9 +30,7 @@ use crate::session::Session;
 use crate::theme::{Palette, SANS};
 use crate::tip;
 use crate::workspace::daily::header_arrow;
-use crate::workspace::{
-    DragPreview, SEGMENT_PADDING, SWITCH_INSET, Workspace, icon, segment_label,
-};
+use crate::workspace::{SEGMENT_PADDING, SWITCH_INSET, Workspace, icon, segment_label};
 
 /// The least height of a day.
 const LEAST: f32 = 76.;
@@ -48,6 +47,8 @@ const UNDATED_LINE: f32 = 23.;
 const UNDATED_ACROSS: usize = 3;
 /// The day's number and the space above and below what is in it.
 const AROUND: f32 = 34.;
+/// How wide the card is that a todo is dragged as.
+const HELD: f32 = 240.;
 /// What is above and below the weeks: the header, the month, the field and the letters.
 const REST: f32 = 238.;
 
@@ -688,6 +689,11 @@ impl Workspace {
             line: item.line,
         };
         let menu = todo_menu(&group.rel, item, self.today, &self.todos.columns);
+        let hold = if Session::global(cx).settings.todos_by_week {
+            Hold::There
+        } else {
+            Hold::Under
+        };
         let hint = match time.as_ref().filter(|_| !look.timed) {
             Some(time) => format!("{time} {name} · {}", emoji::shown(&group.title)),
             None => format!("{name} · {}", emoji::shown(&group.title)),
@@ -741,15 +747,11 @@ impl Workspace {
                 window.dispatch_action(Box::new(open.clone()), cx);
             })
             .when(!again, |todo| {
-                todo.on_drag(
-                    DraggedTodo::of(group, item, name.into()),
-                    |dragged, picked_up, _, cx| {
-                        cx.new(|_| DragPreview {
-                            title: dragged.title.clone(),
-                            picked_up,
-                        })
-                    },
-                )
+                todo.on_mouse_down(MouseButton::Left, self.presses())
+                    .on_drag(DraggedTodo::of(group, item), self.holds(|| px(HELD), hold))
+            })
+            .when(!again && self.is_held(group, item, cx), |todo| {
+                todo.opacity(AWAY)
             })
             .on_mouse_down(
                 MouseButton::Right,

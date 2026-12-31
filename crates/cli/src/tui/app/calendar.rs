@@ -18,6 +18,8 @@ use russmd_core::todo_scope::TodoScope;
 use russmd_core::{daily, due, emoji, lang};
 
 use super::commands::{Command, Thing};
+use super::lanes::Card;
+use super::mouse::{Grip, Held};
 use super::picking::{Choice, For, Offer, Picker};
 use super::{App, Ask, Column, Place, Spot, To, line_start};
 use crate::notes::Setting;
@@ -193,10 +195,8 @@ pub struct Calendars {
     /// How many things there was room for on a day of a month when it was last drawn.
     pub room: usize,
     /// The todo that is being dragged, and the day that it is over.
-    held: Option<At>,
+    held: Option<Held<At>>,
     pub over: Option<At>,
-    /// It was the one that the keys were on, so that a click on it opens its note.
-    opens: bool,
 }
 
 impl Calendars {
@@ -790,6 +790,20 @@ impl App {
 
     // ----- The mouse -------------------------------------------------------------------------
 
+    /// The todo that is being dragged, as a card of the board has it, with where on the
+    /// calendar it is from and where it is held.
+    pub fn held_on_calendar(&self, page: &Page) -> Option<(At, Card, Grip)> {
+        let held = self.calendars.held?;
+        let grip = held.drag()?;
+        let entry = page.entry(held.what)?;
+        let card = Card {
+            rel: entry.rel.clone(),
+            item: entry.item.clone()?,
+            from: entry.from.clone(),
+        };
+        Some((held.what, card, grip))
+    }
+
     /// A click goes to what it is on, and a second does what `↩` does. A todo can be dragged
     /// to another day, or to those that have none, so that a second click on one waits until the
     /// button is up. `None` when it is about something else.
@@ -807,8 +821,8 @@ impl App {
                 let on = on?;
                 let is_todo = page.entry(on).is_some_and(|entry| !entry.again);
                 let can_go = kind == Which::Todos && is_todo;
-                self.calendars.held = can_go.then_some(on);
-                (self.calendars.over, self.calendars.opens) = (None, can_go && again);
+                self.calendars.held = can_go.then(|| self.hold(on, &Spot::On(on), at, again));
+                self.calendars.over = None;
                 self.column = Column::Note;
                 self.put_at(kind, on);
                 // What only says how much more there is has nothing else a click could be for.
@@ -822,18 +836,20 @@ impl App {
                 })
             }
             MouseEventKind::Drag(MouseButton::Left) if self.calendars.held.is_some() => {
-                let over = on.filter(|on| Some(*on) != self.calendars.held);
+                let held = self.calendars.held.as_mut()?;
+                held.moves(at);
+                let over = on.filter(|on| *on != held.what);
                 self.calendars.over = over.map(|on| on.day().map_or(on, At::Day));
-                self.calendars.opens = false;
                 Some(None)
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 let (held, over) = (self.calendars.held.take(), self.calendars.over.take());
                 let page = self.calendar_page()?;
-                if std::mem::take(&mut self.calendars.opens) {
-                    return Some(self.open_on_calendar(&page, held?));
+                let held = held?;
+                if held.opens() {
+                    return Some(self.open_on_calendar(&page, held.what));
                 }
-                let entry = page.entry(held?)?;
+                let entry = page.entry(held.what)?;
                 let due = match over? {
                     At::Under(nth) => match page.under.get(nth)? {
                         Under::Due(day, _) => Some(*day),

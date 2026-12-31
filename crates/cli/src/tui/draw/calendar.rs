@@ -24,6 +24,8 @@ use crate::tui::app::{App, At, Do, OnDay, Page, Spot, Under, Which};
 const DAY: usize = 14;
 /// How wide what is on a day is before the title of a todo's note is at its right.
 const WITH_NOTE: usize = 48;
+/// How wide the card is that a todo is dragged as.
+const HELD: usize = 32;
 /// The rows of a day of a month, with its number: the fewest, and the most that help. The
 /// days of Todo have what is on them again underneath.
 const LEAST: usize = 3;
@@ -147,9 +149,19 @@ pub(super) fn calendar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look:
         put(frame, row(area, at - top), line.clone());
     }
     // Where the keys are, over everything else. A todo that is dragged has the day under it
-    // marked too.
+    // marked instead, and the place that it is from is only what is left of it.
+    let held = app.held_on_calendar(&page);
+    if let Some((from, ..)) = &held {
+        let mut spots = sheet.spots.iter();
+        if let Some((rows, cells, _)) = spots.find(|(.., on)| *on == Spot::On(*from)) {
+            for at in shown(rows) {
+                frame.buffer_mut().set_style(place(at, cells), look.muted);
+            }
+        }
+    }
     let over = app.calendars.over;
-    for (at, keyboard) in [(Some(at), keyboard), (over, false)] {
+    let at = held.is_none().then_some(at);
+    for (at, keyboard) in [(at, keyboard), (over, false)] {
         let Some((rows, cells, bar)) = at.and_then(|at| sheet.marked(at, page.span.by_week)) else {
             continue;
         };
@@ -179,6 +191,11 @@ pub(super) fn calendar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look:
         rows,
         look,
     );
+    if let Some((_, card, mut grip)) = held {
+        // It hangs under the pointer, so that the day it is over has its number.
+        (grip.at.y, grip.into.1) = (grip.at.y + 1, 0);
+        lanes::held(frame, (area, HELD), (&card, grip), app.today, look);
+    }
 }
 
 /// The month or the week by its name, and at the right the way to others and which of the

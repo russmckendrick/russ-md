@@ -20,6 +20,7 @@ use russmd_core::todo_scope::{self, TodoScope};
 use russmd_core::{emoji, lang, tags};
 
 use super::commands::{Command, Thing};
+use super::mouse::{Grip, Held};
 use super::picking::{Choice, For, Offer, Picker};
 use super::{App, Ask, Column, Place, Spot};
 use crate::notes::Setting;
@@ -82,20 +83,8 @@ pub struct Lanes {
     follow: Option<(PathBuf, String)>,
     made: Option<Made>,
     /// The card that is being dragged, and the column it is over.
-    held: Option<Held>,
+    held: Option<Held<(usize, usize)>>,
     pub over: Option<usize>,
-}
-
-/// A card that has been pressed on, which may be dragged from there.
-#[derive(Clone, Copy)]
-struct Held {
-    lane: usize,
-    card: usize,
-    /// How far into it that was, and where the pointer has got to once it has moved.
-    grip: (u16, u16),
-    at: Option<Position>,
-    /// The keys were at it, so that its note opens if it is let go where it is.
-    opens: bool,
 }
 
 impl App {
@@ -519,13 +508,8 @@ impl App {
                 let again = self.column == Column::Note && (lane, card) == (Some(was.0), was.1);
                 let lane = lane?;
                 self.column = Column::Note;
-                self.lanes.held = card.map(|card| Held {
-                    lane,
-                    card,
-                    grip: self.grip(lane, card, at),
-                    at: None,
-                    opens: again,
-                });
+                self.lanes.held =
+                    card.map(|card| self.hold((lane, card), &Spot::Card(lane, card), at, again));
                 self.lanes.over = None;
                 self.put_on_card(lane, card.unwrap_or(0));
                 if is_box {
@@ -536,20 +520,21 @@ impl App {
             }
             MouseEventKind::Drag(MouseButton::Left) => {
                 let held = self.lanes.held.as_mut()?;
-                held.at = Some(at);
-                self.lanes.over = lane.filter(|lane| *lane != held.lane);
+                held.moves(at);
+                self.lanes.over = lane.filter(|lane| *lane != held.what.0);
                 Some(None)
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 let (held, over) = (self.lanes.held.take(), self.lanes.over.take());
                 let held = held?;
-                if held.opens && held.at.is_none() {
+                if held.opens() {
                     self.open_card();
                     return Some(None);
                 }
                 let over = over?;
                 let lanes = self.board_page();
-                let card = lanes.get(held.lane)?.cards.get(held.card)?.clone();
+                let (from, card) = held.what;
+                let card = lanes.get(from)?.cards.get(card)?.clone();
                 let to = lanes.get(over)?.column.clone();
                 Some(self.move_todo(card.rel, card.item, to))
             }
@@ -565,23 +550,10 @@ impl App {
         }
     }
 
-    /// How far into a card a place is.
-    fn grip(&self, lane: usize, card: usize, at: Position) -> (u16, u16) {
-        let mut spots = self.spots.iter();
-        let place = spots.find(|(_, spot)| *spot == Spot::Card(lane, card));
-        place.map_or((0, 0), |(place, _)| {
-            (at.x.saturating_sub(place.x), at.y.saturating_sub(place.y))
-        })
-    }
-
-    /// The card that is being dragged, with the place where its first line begins, which is
-    /// where it was picked up from under the pointer. It can be before the edge of the page.
-    pub fn held_card(&self) -> Option<((usize, usize), (i32, i32))> {
+    /// The column and the number of the card that is being dragged, and where it is held.
+    pub fn held_card(&self) -> Option<((usize, usize), Grip)> {
         let held = self.lanes.held?;
-        let at = held.at?;
-        let from = |at: u16, grip: u16| i32::from(at) - i32::from(grip);
-        let place = (from(at.x, held.grip.0), from(at.y, held.grip.1));
-        Some(((held.lane, held.card), place))
+        Some((held.what, held.drag()?))
     }
 
     /// Scrolls the column that the pointer is over.

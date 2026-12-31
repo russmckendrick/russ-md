@@ -843,7 +843,7 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 - It is a week or a month (decision 67, the same day), as a second switch says, and a week until Month is chosen (decision 79), Monday first, on the whole width of the sheet, with the field above it. Each day has the todos due on it: those with a time first, in order. What does not fit is "3 more", which opens a menu of the day's todos.
 - One that repeats is also on the days it will come round, faint and with the repeat mark. Those cannot be moved: they are worked out from the todo as it is now, as ticking it would.
 - An overdue one is on the day it was due. Those with no day are in a row under the days, seven at most with the number of the rest, and are dragged from there to a day. One dropped on the row loses its day. The count goes to the list.
-- A click on a todo opens its note, and a right click has Mark as Done and the menu of days and repeats. Dragging one to another day changes its day, by the path the menu uses.
+- A click on a todo opens its note, and a right click has Mark as Done and the menu of days and repeats. Dragging one to another day changes its day, by the path the menu uses. What goes with the pointer is its card, as on the board, which the user asked for on 31 December 2026.
 - A click on a day puts its date in the field, with the caret before it. The todo goes in today's note, as any added there does.
 - Week lists all seven days, with Today and the arrows moving by weeks. Month repeats scheduled days from the current month below the grid. Both agendas let task names wrap and link to the source notes.
 - **Left out:** a single day as a view, and hours.

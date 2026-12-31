@@ -162,7 +162,7 @@ Use the helper, which has the states of design [8](design.md#8-states), and do n
 | `⌘` click, `⇧` click | Adds one to the selection, extends it |
 | Right click | The menu of what is under the pointer, or of the whole selection if it is in that. It opens and selects nothing |
 | A click on a todo's words | Goes to its line in its note, from the Todo page, its calendar, its board and the daily calendar. Its box ticks it, its day opens the days, and its menu is the same everywhere on that page |
-| Drag | Carries the thing, or the whole selection. A card of the board goes whole, held where it was picked up, and its old place is dimmed; a row, or a todo on the calendar, goes as its name. What could take it is tinted and ringed. On Trash, it is deleted |
+| Drag | Carries the thing, or the whole selection. A todo of the board or the calendar goes as its card, with all of its words, and its old place is dimmed; a row of a list goes as its name. What could take it is tinted and ringed, and what is carried does not hide which one that is. On Trash, it is deleted |
 
 A key or a button that shows something hides it when it is used again: `⌘K`, `⌘\`, `⇧⌘\`, `⇧⌘I`, `⌘E` and the system-wide shortcuts. One that goes to a place does nothing more when you are there.
 

@@ -53,6 +53,7 @@ use crate::theme::{NoteType, Palette, SANS};
 use crate::tip;
 
 mod board;
+mod card;
 pub(super) mod month;
 
 const COMPLETE_MS: u64 = 360;
@@ -157,16 +158,14 @@ struct DraggedTodo {
     note: PathBuf,
     line: usize,
     text: SharedString,
-    title: SharedString,
 }
 
 impl DraggedTodo {
-    fn of(group: &Group, item: &Item, title: SharedString) -> Self {
+    fn of(group: &Group, item: &Item) -> Self {
         DraggedTodo {
             note: group.rel.clone(),
             line: item.line,
             text: item.text.clone().into(),
-            title,
         }
     }
 
@@ -203,9 +202,11 @@ pub(super) struct Todos {
     /// The user's own columns on the board, and those that are listed to the end.
     pub(super) columns: Columns,
     whole: HashSet<Column>,
-    /// How wide a card on it is, and the note and line of the one that was dragged last.
+    /// How wide a card on it is, and the note and line of the todo that was dragged last.
     card_width: Rc<Cell<Pixels>>,
     held: Rc<RefCell<Option<(PathBuf, usize)>>>,
+    /// Where the button went down on it.
+    pressed: Rc<Cell<Point<Pixels>>>,
     /// The field at the top of the page that adds to today's todos.
     pub(super) field: Entity<InputState>,
     completing: Vec<Completion>,
@@ -237,6 +238,7 @@ impl Todos {
             scope_at: Rc::default(),
             card_width: Rc::default(),
             held: Rc::default(),
+            pressed: Rc::default(),
             columns: settings.board_columns(),
             whole: HashSet::new(),
             field,

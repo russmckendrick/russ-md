@@ -2,25 +2,22 @@
 //! column for each status, from To do to Done, with the todos in it as cards. A card is put in
 //! another column by dragging it there or from its menu.
 
-use std::sync::Arc;
-
 use gpui_kit::{
-    AnyElement, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Window, canvas, component::checkbox::Checkbox, div, prelude::FluentBuilder, px,
-    relative,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
+    prelude::FluentBuilder, px,
 };
 use russmd_core::board::{self, Column, Lane};
-use russmd_core::dates::Date;
-use russmd_core::emoji;
+use russmd_core::calendar::name_of;
 use russmd_core::lang;
 use russmd_core::todo::{Group, Item};
 
+use super::card::{AWAY, Hold, card_of};
 use super::month::span_title;
-use super::{DraggedTodo, day_of, todo_menu};
+use super::{DraggedTodo, todo_menu};
 use crate::actions::ToggleWholeColumn;
 use crate::menus;
-use crate::theme::{Palette, SANS};
+use crate::theme::Palette;
 use crate::workspace::Workspace;
 
 /// The least a column is wide, and the most.
@@ -30,107 +27,6 @@ const MOST: f32 = 420.;
 const CARDS: usize = 100;
 /// The space at either side of a column's cards.
 const BESIDE: f32 = 8.;
-/// How much is left to see of a card while it is being dragged.
-const AWAY: f32 = 0.4;
-
-/// What follows the pointer while a card is dragged: the card, as large as it is in its column
-/// and held where it was picked up, which is where GPUI draws it.
-#[derive(Clone)]
-struct HeldCard {
-    groups: Arc<Vec<Group>>,
-    at: (usize, usize),
-    today: Date,
-    width: Pixels,
-}
-
-impl Render for HeldCard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Palette::global(cx);
-        let group = self.groups.get(self.at.0);
-        let Some((group, item)) =
-            group.and_then(|group| Some((group, group.items.get(self.at.1)?)))
-        else {
-            return div();
-        };
-        let words = div()
-            .text_color(if item.done { palette.muted } else { palette.fg })
-            .when(item.done, |words| words.line_through())
-            .child(name_of(item));
-        let source = div()
-            .text_size(px(12.))
-            .text_color(palette.muted)
-            .child(emoji::shown(&group.title).into_owned());
-        let due = (!item.done).then(|| day_of(item, self.today, palette));
-        card_of(
-            Checkbox::new("held-card").checked(item.done),
-            words,
-            source,
-            due,
-            palette,
-        )
-        .w(self.width)
-        .font_family(SANS)
-        .shadow(palette.overlay_shadow())
-    }
-}
-
-/// The words of an item, or its line if there are none.
-fn name_of(item: &Item) -> SharedString {
-    if item.shown.is_empty() {
-        item.text.clone().into()
-    } else {
-        item.shown.clone().into()
-    }
-}
-
-/// A card: a box and words, and under them the note and the day.
-fn card_of(
-    check: impl IntoElement,
-    words: impl IntoElement + Styled,
-    source: impl IntoElement + Styled,
-    due: Option<impl IntoElement>,
-    palette: &Palette,
-) -> Div {
-    div()
-        .flex_none()
-        .flex()
-        .items_start()
-        .gap(px(9.))
-        .pl(px(10.))
-        .pr(px(6.))
-        .pt(px(8.))
-        .pb(px(6.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(palette.hairline)
-        .bg(palette.bg)
-        .child(div().flex_none().pt(px(1.)).child(check))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    words
-                        .min_w_0()
-                        .pr(px(4.))
-                        .text_size(px(13.5))
-                        .line_height(relative(1.4)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(4.))
-                        .min_h(px(22.))
-                        .child(source.min_w_0().truncate())
-                        .children(due),
-                ),
-        )
-}
-
 impl Workspace {
     pub(in crate::workspace) fn toggle_whole_column(
         &mut self,
@@ -358,19 +254,12 @@ impl Workspace {
         let group = self.todos.groups.get(at.0)?;
         let item = group.items.get(at.1)?;
         let completion = self.todos.completion(group, item);
-        let name = name_of(item);
+        let name: SharedString = name_of(item).to_owned().into();
         let entries = todo_menu(&group.rel, item, self.today, &self.todos.columns);
         let named: SharedString = format!("todo-card-{id}").into();
         let due = (!item.done).then(|| self.render_due(id, group, item, named.clone(), palette));
-        let this = (group.rel.clone(), item.line);
-        let away = cx.has_active_drag() && self.todos.held.borrow().as_ref() == Some(&this);
-        let (held, width) = (self.todos.held.clone(), self.todos.card_width.clone());
-        let card = HeldCard {
-            groups: self.todos.groups.clone(),
-            at,
-            today: self.today,
-            width: px(LEAST),
-        };
+        let away = self.is_held(group, item, cx);
+        let width = self.todos.card_width.clone();
         let card = card_of(
             self.render_todo_box(id, group, item, &name, palette),
             self.render_todo_words(id, group, item, &name, palette),
@@ -381,14 +270,11 @@ impl Workspace {
         .id(("todo-card", id))
         .group(named)
         .when(away, |card| card.opacity(AWAY))
-        .on_drag(DraggedTodo::of(group, item, name), move |_, _, _, cx| {
-            held.replace(Some(this.clone()));
-            let width = width.get();
-            cx.new(|_| HeldCard {
-                width,
-                ..card.clone()
-            })
-        })
+        .on_mouse_down(MouseButton::Left, self.presses())
+        .on_drag(
+            DraggedTodo::of(group, item),
+            self.holds(move || width.get(), Hold::There),
+        )
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |_, event: &MouseDownEvent, window, cx| {

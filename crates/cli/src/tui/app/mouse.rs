@@ -77,6 +77,42 @@ pub enum Spot {
     Offer(usize),
 }
 
+/// A todo that has been pressed on, which may be dragged from there.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Held<T> {
+    /// Where on the board or the calendar it is.
+    pub(super) what: T,
+    /// How far into it that was, and where the pointer has got to once it has moved.
+    into: (u16, u16),
+    at: Option<Position>,
+    /// The keys were on it already.
+    again: bool,
+}
+
+/// Where the pointer is, and how far into what it holds.
+#[derive(Clone, Copy, Debug)]
+pub struct Grip {
+    pub at: Position,
+    pub into: (u16, u16),
+}
+
+impl<T> Held<T> {
+    pub(super) fn moves(&mut self, at: Position) {
+        self.at = Some(at);
+    }
+
+    /// Whether letting it go opens its note: a second click on it does, and a drag does not.
+    pub(super) fn opens(&self) -> bool {
+        self.again && self.at.is_none()
+    }
+
+    /// Where it is held, once it has been dragged.
+    pub(super) fn drag(&self) -> Option<Grip> {
+        let into = self.into;
+        self.at.map(|at| Grip { at, into })
+    }
+}
+
 /// Whether the page has anything to do with this. The mouse also tells of every move.
 pub fn matters(event: &MouseEvent) -> bool {
     matches!(
@@ -92,6 +128,20 @@ pub fn matters(event: &MouseEvent) -> bool {
 impl App {
     pub fn drew(&mut self, area: Rect, spot: Spot) {
         self.spots.push((area, spot));
+    }
+
+    /// What has been pressed on at `at`, which is drawn at `spot`.
+    pub(super) fn hold<T>(&self, what: T, spot: &Spot, at: Position, again: bool) -> Held<T> {
+        let place = self.spots.iter().find(|(_, on)| on == spot);
+        let into = place.map_or((0, 0), |(place, _)| {
+            (at.x.saturating_sub(place.x), at.y.saturating_sub(place.y))
+        });
+        Held {
+            what,
+            into,
+            at: None,
+            again,
+        }
     }
 
     pub(super) fn spot(&self, at: Position) -> Option<&Spot> {

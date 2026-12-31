@@ -345,10 +345,15 @@ fn a_todo_that_the_keys_are_on_can_be_dragged() {
     run.point(MouseEventKind::Up(left), rent);
     assert_eq!(run.at(), rent);
     run.point(MouseEventKind::Down(left), rent);
+    assert_eq!(run.screen().matches("Pay the rent").count(), 1);
+    // Its card goes with the pointer, and where it was is still there.
     run.point(MouseEventKind::Drag(left), friday);
+    let screen = run.screen();
+    assert_eq!(screen.matches("Pay the rent").count(), 2, "{screen}");
     let ask = run.point(MouseEventKind::Up(left), friday);
     assert!(matches!(ask, Some(Ask::Plan { .. })), "{ask:?}");
     assert!(run.app.shown.is_none());
+    assert_eq!(run.screen().matches("Pay the rent").count(), 1);
 }
 
 #[test]
