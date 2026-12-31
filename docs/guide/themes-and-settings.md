@@ -139,7 +139,7 @@ With macOS **Reduce Transparency** on, the window is solid whatever the slider s
 
 ## Editor
 
-Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of a note. The Editor pane has separate text controls for Source. Spelling applies to both editors.
+Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of a note. The Editor pane has separate text controls for Source. Writing, and spelling and replacements, apply to both editors.
 
 Under **Source**, choose SF Mono or Menlo and 12, 14, 16 or 18 points. The default is SF Mono at 14 points. **Window** follows your theme. **Light** and **Dark** use the corresponding Pro theme in Source alone. You can hide line numbers or the cursor position. A wrapped line counts once. The [folding arrows](writing-notes.md#folding-headings) mark sections you can collapse.
 
@@ -157,7 +157,7 @@ The **Text** group controls Inline and Read.
 
 **Writing** has **Typewriter scrolling**, which keeps the line you are writing at the middle of the page, and **Dim other paragraphs**, which fades all but the one you are writing. Both work in Source and Inline, are off to begin with, and are also in the **View** menu.
 
-**Spelling** has **Check spelling while typing**, on to begin with. It uses the macOS spelling checker and its languages. Code, links, tags and front matter are not checked.
+**Spelling and replacements** has two switches, both on to begin with. **Check spelling while typing** uses the macOS spelling checker and its languages. **Use your text replacements** makes the ones you have set in **System Settings → Keyboard** [as you write](writing-notes.md#text-replacements). Neither touches code, links, tags or front matter.
 
 ## Shortcuts
 

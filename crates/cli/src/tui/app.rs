@@ -96,7 +96,7 @@ pub use self::tagging::TagSheet;
 pub use self::writing::Card;
 use self::writing::Opening;
 use super::backdrop::Backdrop;
-use super::editor::{Editor, Save};
+use super::editor::{Editor, Replacements, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
 use crate::look::Look;
@@ -1004,6 +1004,8 @@ pub struct App {
     spelling: Spelling,
     /// What a misspelt word may have been meant to be. The system answers it at once.
     pub guesses: Guesses,
+    /// Asks what the user's text replacements have for the words of a piece of text.
+    pub replacements: Replacements,
     /// The note that is written in, and one that has been asked for.
     pub editor: Option<Editor>,
     /// The diagram that has the page to itself.
@@ -1136,6 +1138,7 @@ impl App {
             finding: None,
             spelling: Spelling::default(),
             guesses: |_| Vec::new(),
+            replacements: |_| Vec::new(),
             editor: None,
             board: None,
             opening: None,

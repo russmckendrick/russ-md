@@ -496,3 +496,11 @@ Misspelt words are underlined by the macOS spelling checker, as you type. It use
 Code, links, web addresses, wiki link targets, tags, front matter and the markdown marks themselves are not checked.
 
 To turn it off, use **Settings → Editor → Check spelling while typing**.
+
+## Text replacements
+
+The replacements you have set in **System Settings → Keyboard → Text Replacements** work in a note, in quick capture and in the menu bar's box. Type the shortcut and then a space, `↩` or a punctuation mark, and it is replaced: `omw` becomes "On my way!". In a table, `⇥` does it too.
+
+`⌘Z` straight after gives you back what you typed. Code, links, web addresses, tags and front matter are left alone.
+
+Russ.MD does not correct words as you type, and does not change your quotes or dashes. To turn replacements off, use **Settings → Editor → Use your text replacements**.

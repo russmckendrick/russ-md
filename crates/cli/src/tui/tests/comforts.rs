@@ -1,5 +1,5 @@
-//! The comforts of writing: the line that is written stays at the middle of the page, and the
-//! paragraphs round it are faded.
+//! The comforts of writing: the line that is written stays at the middle of the page, the
+//! paragraphs round it are faded, and the user's text replacements are made.
 
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::style::Color;
@@ -191,4 +191,76 @@ fn both_are_commands_while_a_note_is_written_in_and_read() {
     let ask = run.press(KeyCode::Enter);
     run.carry_out(ask);
     assert!(!run.notes.settings().typewriter);
+}
+
+/// As the system answers, for a list that is made up.
+fn made_up(asked: &str) -> russmd_core::replacement::Found {
+    let mut found = Vec::new();
+    for (shortcut, with) in [("omw", "On my way!"), ("addr", "1 High St\nTown")] {
+        found.extend(asked.match_indices(shortcut).filter_map(|(at, _)| {
+            let next = asked[at + shortcut.len()..].chars().next();
+            let ends = !next.is_some_and(char::is_alphanumeric);
+            ends.then(|| (at..at + shortcut.len(), with.to_owned()))
+        }));
+    }
+    found
+}
+
+#[test]
+fn a_text_replacement_is_made_and_undone_to_what_was_typed() {
+    let mut run = plan("");
+    run.app.replacements = made_up;
+    run.keys("omw and");
+    assert_eq!(run.written(), "On my way! and");
+    run.keys(" omw,");
+    assert_eq!(run.written(), "On my way! and On my way!,");
+    run.control('z');
+    assert_eq!(run.written(), "On my way! and omw,");
+    run.keys(" ok");
+    assert_eq!(
+        run.written(),
+        "On my way! and omw, ok",
+        "the caret is after it"
+    );
+    // Going back and on again is not typing.
+    for _ in 0..4 {
+        run.control('z');
+    }
+    assert_eq!(run.written(), "On my way! and ");
+    for _ in 0..4 {
+        run.control('y');
+    }
+    assert_eq!(run.written(), "On my way! and omw, ok");
+
+    let mut run = plan("");
+    run.app.replacements = made_up;
+    run.keys("- omw");
+    run.press(KeyCode::Enter);
+    run.keys("`omw x` omws addr ");
+    assert_eq!(
+        run.written(),
+        "- On my way!\n- `omw x` omws 1 High St\nTown "
+    );
+    // Not when it is turned off.
+    run.app.settings.text_replacements = false;
+    run.keys("omw ");
+    assert!(run.written().ends_with("Town omw "));
+}
+
+#[test]
+fn a_text_replacement_in_a_table_is_made_on_the_way_to_the_next_cell() {
+    let table = "| a | b |\n| - | - |\n| c | omw |";
+    let mut run = plan(table);
+    run.app.replacements = made_up;
+    for _ in 0..2 {
+        run.press(KeyCode::Down);
+    }
+    run.press(KeyCode::Tab);
+    run.press(KeyCode::Tab);
+    assert!(run.written().contains("| omw |"), "{}", run.written());
+    run.keys("addr");
+    run.press(KeyCode::Tab);
+    let written = run.written();
+    assert!(written.contains("| 1 High St Town |"), "{written}");
+    assert!(written.contains("| c | omw |"), "{written}");
 }

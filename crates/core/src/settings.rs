@@ -440,6 +440,9 @@ pub struct Settings {
     pub glass_opacity: u8,
     /// Whether spelling is checked in the editor (the plan, section 3.11).
     pub spell_check: bool,
+    /// Whether the text replacements set in macOS are made while a note is written (the plan,
+    /// section 3.41).
+    pub text_replacements: bool,
     /// The system-wide shortcut for the capture panel, written as `ctrl+alt+space`. Empty
     /// for none. Read it with [`Settings::hotkey`].
     pub capture_hotkey: String,
@@ -645,6 +648,7 @@ impl Default for Settings {
             highlight: Highlight::default(),
             glass_opacity: GLASS_DEFAULT,
             spell_check: true,
+            text_replacements: true,
             capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),
             today_hotkey: TODAY_HOTKEY_DEFAULT.to_owned(),
             todo_hotkey: TODO_HOTKEY_DEFAULT.to_owned(),

@@ -221,6 +221,8 @@ impl App {
             return;
         };
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        let replaces = self.settings.text_replacements;
+        editor.replaces = replaces.then_some(self.replacements);
         let wish = editor.key(key, Instant::now());
         self.grant(wish, control);
     }

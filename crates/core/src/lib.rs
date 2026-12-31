@@ -125,6 +125,7 @@ pub mod reading;
 pub mod recent;
 pub mod remind;
 pub mod repeat;
+pub mod replacement;
 pub mod resume;
 pub mod retag;
 pub mod retagging;

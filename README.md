@@ -27,7 +27,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 - Notes are saved as you type, as plain `.md` files. Nothing is kept in a database.
 - Choose **Source** for Markdown with syntax colours and line numbers, **Inline** to edit formatted text, or **Read** to see the finished page. The views keep the same section in sight.
-- `⌘B`, `⌘I` and `⌘L` make text bold, italic or a todo. Misspelt words are underlined by the macOS spelling checker.
+- `⌘B`, `⌘I` and `⌘L` make text bold, italic or a todo. Misspelt words are underlined by the macOS spelling checker, and your macOS text replacements work as you type.
 - An image or any other file pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note. A PDF is shown as a card with its first page.
 - In the Inline view, flowcharts, sequence, state, class and entity relationship diagrams and mind maps are edited where they are drawn, and kept in the note as Mermaid text.
 - Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`. A formula goes between dollar signs, in LaTeX's notation, and is drawn.

@@ -593,8 +593,10 @@ impl Workspace {
             // Do not re-index it when the editor delivers the same change.
             InputEvent::Change => {
                 if self.editor.read(cx).value() != self.text {
+                    let was = self.text.clone();
                     self.text_changed(window, cx);
                     self.slash_typed(window, cx);
+                    self.replace_finished(&was, window, cx);
                 }
             }
             // Leaving the note saves it at once, and the title has settled.

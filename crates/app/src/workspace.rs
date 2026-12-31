@@ -42,6 +42,7 @@ mod palette;
 mod picking;
 mod pinning;
 mod reading;
+mod replacing;
 pub(crate) mod rich;
 mod saved;
 mod search;
@@ -76,7 +77,7 @@ use gpui_kit::{
     base::text::{MarkdownExtensions, RenderedText, TextViewState},
     component::input::{
         Editor, EditorState, Enter, Escape, IndentInline, Input, InputState, OutdentInline,
-        RangeDecorationCollection, Replace, Search, TextDecorationCollection,
+        RangeDecorationCollection, Redo, Replace, Search, TextDecorationCollection,
     },
     div, ease_out_quint, font, list, px, relative, svg,
 };
@@ -465,6 +466,8 @@ pub struct Workspace {
     scan: Rc<Scan>,
     /// Which line is held at the middle of the page, and which paragraphs step back.
     steady: steady::Steady,
+    /// What the last change to the note was, for the text replacements of macOS.
+    typing: replacing::Typing,
     /// The colours and weights of the styled source.
     styles: TextDecorationCollection,
     /// The colours of headings, links, HTML and code in the source view.
@@ -803,6 +806,7 @@ impl Workspace {
             text: SharedString::default(),
             scan: Rc::new(Scan::default()),
             steady,
+            typing: replacing::Typing::default(),
             styles,
             underlines,
             code_rows,
@@ -2819,6 +2823,7 @@ impl Workspace {
                     window.dispatch_action(Box::new(NextListItem), cx);
                 }
             }))
+            .capture_action(cx.listener(|this, _: &Redo, _, _| this.redoes()))
             // `esc` puts the formatting bar away first, and leaves the text selected.
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 if this.dismiss_format_bar(window, cx) {

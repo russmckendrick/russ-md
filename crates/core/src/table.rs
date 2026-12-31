@@ -1034,13 +1034,18 @@ fn diff(text: &str, range: Range<usize>, new: &str, select: Range<usize>) -> Cha
 /// A cell's text as a command writes it: a space either side, `|` escaped, and a line
 /// break, which a cell cannot hold, as a space.
 fn cell_text(value: &str) -> String {
-    let value = value.replace("\r\n", " ").replace(['\n', '\r'], " ");
+    let value = in_cell(value);
     let value = value.trim();
     if value.is_empty() {
         return EMPTY.to_owned();
     }
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push(' ');
+    format!(" {value} ")
+}
+
+/// Text as it can stand in a cell: `|` escaped, and a line break as a space.
+pub fn in_cell(value: &str) -> String {
+    let value = value.replace("\r\n", " ").replace(['\n', '\r'], " ");
+    let mut out = String::with_capacity(value.len());
     let mut escaped = false;
     for c in value.chars() {
         if c == '|' && !escaped {
@@ -1049,7 +1054,6 @@ fn cell_text(value: &str) -> String {
         escaped = c == '\\' && !escaped;
         out.push(c);
     }
-    out.push(' ');
     out
 }
 

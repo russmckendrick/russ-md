@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, Global, SharedString, component::input::SpellChecker};
 use russmd_core::markdown::{self, Scan};
+use russmd_core::replacement::Found;
 use russmd_core::speller;
 use russmd_core::spelling::{Cache, Checked};
 
@@ -181,6 +182,21 @@ fn learn(word: &str, cx: &mut App) {
     speller::learn(word);
     // An input is in the middle of an update here; the cache is cleared after it.
     cx.defer(Spelling::learned);
+}
+
+/// What the user's text replacements in macOS have for the words of `text`. A `driver` build
+/// uses the made-up ones in `RUSSMD_DRIVER_REPLACEMENTS` if there are any, as
+/// `omw=On my way!;brb=Be right back`, so that nobody's own are in a test.
+pub fn replacements(text: &str) -> Found {
+    #[cfg(feature = "driver")]
+    if let Ok(list) = std::env::var("RUSSMD_DRIVER_REPLACEMENTS") {
+        let pairs = list.split(';').filter_map(|pair| pair.split_once('='));
+        let made_up: Vec<(String, String)> = pairs
+            .map(|(shortcut, with)| (shortcut.to_owned(), with.replace("\\n", "\n")))
+            .collect();
+        return speller::replacements_in(&made_up, text);
+    }
+    speller::replacements(text)
 }
 
 /// What `word` may have been meant to be, best first.

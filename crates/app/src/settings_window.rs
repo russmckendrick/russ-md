@@ -65,8 +65,8 @@ use crate::actions::{
     SetLaunchAtLogin, SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
     SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSearchFiles,
     SetSidebarColour, SetSpellChecking, SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList,
-    SetTerminalSidebar, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark, ShowNote,
-    ToggleDimming, ToggleFullWidth, ToggleTypewriter, TrashNotes, TryReminder,
+    SetTerminalSidebar, SetTextReplacements, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark,
+    ShowNote, ToggleDimming, ToggleFullWidth, ToggleTypewriter, TrashNotes, TryReminder,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said};
 use crate::assets::Icon;
@@ -908,6 +908,7 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
+            text_replacements: session.settings.text_replacements,
             typewriter: session.settings.typewriter,
             dim_paragraphs: session.settings.dim_paragraphs,
             source: session.settings.source,
@@ -1044,6 +1045,7 @@ struct Model {
     /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
     reduce_transparency: bool,
     spell_check: bool,
+    text_replacements: bool,
     /// Whether the line being written stays at the middle, and whether the paragraphs
     /// round it are faded.
     typewriter: bool,
@@ -1220,7 +1222,10 @@ impl Render for SettingsView {
             .group(group(lang::settings::text().into(), note_text))
             .group(group(lang::common::source().into(), source_settings))
             .group(group(lang::settings::writing().into(), writing))
-            .group(group(lang::settings::spelling().into(), spelling));
+            .group(group(
+                lang::settings::spelling_and_replacements().into(),
+                spelling,
+            ));
         let shortcuts = SettingPage::new(lang::settings::shortcuts())
             .icon(pane_icon(Icon::Keyboard))
             .resettable(false)
@@ -2879,7 +2884,8 @@ fn writing(model: &Model) -> AnyElement {
         .into_any_element()
 }
 
-/// Spell checking in the note editor (the plan, section 3.11).
+/// Spell checking in the note editor (the plan, section 3.11), and the text replacements of
+/// macOS (section 3.41).
 fn spelling(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("spell-check")
@@ -2889,13 +2895,30 @@ fn spelling(model: &Model) -> AnyElement {
         .on_click(|on, window, cx| {
             window.dispatch_action(Box::new(SetSpellChecking { on: *on }), cx);
         });
-    setting_row(
-        lang::settings::check_spelling_while_typing(),
-        lang::settings::uses_the_macos_spelling_checker_and(),
-        switch,
-        palette,
-    )
-    .into_any_element()
+    let replacements = Switch::new("text-replacements")
+        .accessibility_label(lang::settings::use_your_text_replacements())
+        .checked(model.text_replacements)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetTextReplacements { on: *on }), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            lang::settings::check_spelling_while_typing(),
+            lang::settings::uses_the_macos_spelling_checker_and(),
+            switch,
+            palette,
+        ))
+        .child(setting_row(
+            lang::settings::use_your_text_replacements(),
+            lang::settings::the_ones_in_system_settings_keyboard(),
+            replacements,
+            palette,
+        ))
+        .into_any_element()
 }
 
 /// The icon in the menu bar (the plan, decision 27).

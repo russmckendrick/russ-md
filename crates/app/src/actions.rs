@@ -1070,6 +1070,13 @@ pub struct SetSpellChecking {
     pub on: bool,
 }
 
+/// Make the text replacements set in macOS while a note is written, or leave them.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTextReplacements {
+    pub on: bool,
+}
+
 /// Export in the theme in use, or in Pro Light whatever the theme (the design document,
 /// section 11).
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -1900,6 +1907,10 @@ pub fn register(cx: &mut App) {
     cx.on_action(|action: &SetSpellChecking, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.spell_check = on);
+    });
+    cx.on_action(|action: &SetTextReplacements, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.text_replacements = on);
     });
     cx.on_action(|action: &SetExportInCurrentTheme, cx| {
         let on = action.on;

@@ -7,6 +7,7 @@
 
 mod making;
 mod over;
+mod replacing;
 mod sizing;
 mod steady;
 
@@ -39,6 +40,7 @@ use unicode_width::UnicodeWidthStr;
 pub use self::making::Make;
 use self::over::Over;
 pub use self::over::{Asked, Face, Part};
+pub use self::replacing::Replacements;
 use self::steady::Steady;
 use crate::look::Look;
 use crate::notes::{Apart, is_direction};
@@ -120,6 +122,10 @@ pub struct Editor {
     pub changes: u64,
     /// What keeps the line that is written in its place, and the others back.
     pub steady: Steady,
+    /// What is asked for the text replacements of macOS, if they are made.
+    pub replaces: Option<Replacements>,
+    /// Where the caret was left by the last key, if that typed something.
+    typed_at: Option<(usize, usize)>,
     /// Where it was last drawn.
     page: Rect,
     /// The misspelt words that are known of.
@@ -186,6 +192,8 @@ impl Editor {
             found: None,
             changes: 0,
             steady: Steady::default(),
+            replaces: None,
+            typed_at: None,
             page: Rect::default(),
             misspelt: Vec::new(),
             area,
@@ -482,6 +490,7 @@ impl Editor {
         if let ControlFlow::Break(wish) = self.over_key(key, now) {
             return wish;
         }
+        let typed_at = self.typed_at.take();
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let option = key.modifiers.contains(KeyModifiers::ALT);
         let plain = !control && !option;
@@ -495,10 +504,17 @@ impl Editor {
         };
         if let Some(command) = of_table
             && self.is_in_table()
-            && self.in_table(command, now)
         {
-            return None;
+            // Going through cells that were written before changes nothing in them.
+            if typed_at == Some(self.area.cursor()) {
+                self.replace_before_caret(now);
+            }
+            if self.in_table(command, now) {
+                return None;
+            }
         }
+        let was = (plain && self.replaces.is_some() && replacing::may_finish(key.code))
+            .then(|| self.text().to_owned());
         let changed = match key.code {
             KeyCode::Esc => return Some(Wish::Close),
             KeyCode::Char(character) if control && !option => match character {
@@ -541,7 +557,12 @@ impl Editor {
         self.settle();
         if changed {
             self.touched(now);
-            self.offer(plain && matches!(key.code, KeyCode::Char(_)));
+            if let Some(was) = was {
+                self.replace_finished(&was, now);
+            }
+            let typed = plain && matches!(key.code, KeyCode::Char(_));
+            self.typed_at = typed.then(|| self.area.cursor());
+            self.offer(typed);
         } else {
             self.moved();
         }

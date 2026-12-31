@@ -180,6 +180,7 @@ impl Page {
         #[cfg(target_os = "macos")]
         {
             app.guesses = speller::guesses;
+            app.replacements = speller::replacements;
         }
         app.clock = notes.clock;
         app.has_clipboard = clipboard::is_here();

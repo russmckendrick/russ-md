@@ -14,6 +14,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Export as Word Document…** saves a note as a `.docx` that you can go on working on in Word. Headings, lists, tables, footnotes and quotations are Word's own, todos have boxes you can tick, and diagrams and formulas are pictures. It is beside the other exports in the **File** menu, the note's menu, the command palette and the terminal version.
 - **Typewriter scrolling** keeps the line you are writing at the middle of the page. Turn it on with **View → Use Typewriter Scrolling** or in Settings → Editor. It works in Source, Inline and the terminal version.
 - **Dim other paragraphs** fades all but the paragraph you are writing, in the same three places. It is in the **View** menu and in Settings → Editor.
+- **Your macOS text replacements work in notes.** Type a shortcut you have set in System Settings → Keyboard, such as `omw`, and a space or a full stop, and it is replaced. `⌘Z` gives you back what you typed. Code and links are left alone. They work in quick capture and the terminal version too, and can be turned off in Settings → Editor.
 
 ## Changed
 

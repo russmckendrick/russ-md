@@ -201,6 +201,10 @@ impl Workspace {
     }
 
     fn table(&mut self, window: &mut Window, cx: &mut Context<Self>, command: Command) {
+        let goes_on = [Command::NextCell, Command::PreviousCell, Command::NewRow];
+        if goes_on.contains(&command) {
+            self.replace_before_caret(window, cx);
+        }
         self.format(window, cx, |text, selection, _| {
             table::apply(text, selection, command)
         });
@@ -260,7 +264,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if let Some(change) = self.next_item(cx) {
+            let was = self.text.clone();
             self.make(change, window, cx);
+            self.replace_finished(&was, window, cx);
         }
     }
 

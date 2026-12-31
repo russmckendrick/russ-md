@@ -3606,7 +3606,10 @@ impl Render for InlineEditor {
                 this.settle();
             }))
             .capture_action(cx.listener(|this, _: &Undo, _, _| this.settle()))
-            .capture_action(cx.listener(|this, _: &Redo, _, _| this.settle()))
+            .capture_action(cx.listener(|this, _: &Redo, _, cx| {
+                this.settle();
+                let _ = this.workspace.update(cx, |workspace, _| workspace.redoes());
+            }))
             .size_full()
             .relative()
             // The note scrolls under the same margin below the header as the read view.

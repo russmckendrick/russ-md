@@ -141,6 +141,7 @@ Use the helper, which has the states of design [8](design.md#8-states), and do n
 - **What is only there to be read,** such as the fields of a note's front matter, has no hover, no hand and no control. In Inline a click on it shows the text it is made from, as a click on any block does.
 - **Unavailable** things stay where they were, so that nothing moves, and have no hover.
 - **The page never moves under the pointer.** What brings a line to a place, such as Typewriter Scrolling, does so for a key or a command and not for a click, a drag or the wheel.
+- **What changes by itself is one step to undo.** A text replacement, a list that goes on and a card made of an address are each taken back by one `⌘Z`, to what was typed, and are not made again by it. Nothing but what the user has set, or asked for, changes a word.
 - **What steps back is still there.** A paragraph that is dimmed while another is written can be read, clicked and selected as before, and is at full strength once the note does not have the keyboard.
 - **What shows only under the pointer** keeps its room while it is hidden, and can be done some other way too.
 - **The pointer** is a hand over what goes somewhere: a link, a card, a day, a todo's words, a file. It is an arrow over buttons, switches, rows and pop-ups, as in macOS (proposed).

@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first four are built: 26, search filters, 27, front matter fields, 28, copy and paste with formatting, and 29, Word export. The next is 30, writing comforts. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
+Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first five are built: 26, search filters, 27, front matter fields, 28, copy and paste with formatting, 29, Word export, and 30, writing comforts. The next is 31, linking extras. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
 
 The design record below preserves decisions in their original order. Decision 75 incorporates the follow-up changes to navigation, calendars, Links, Explore and themes.
 
@@ -56,7 +56,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 19 | MPL-2.0 dependencies | Accepted where a chosen dependency brings them in (`cssparser`, `cssparser-macros` and `dtoa-short` through `merman`; `option-ext` through GPUI Kit). They are used unmodified, and their notices go in the third-party licence list at release. GPL, AGPL and EPL stay excluded. |
 | 20 | `merman` features | The `parity-svg` feature is on, with labels set to SVG text, so that ordinary Mermaid syntax the default output refuses still draws. The ELK layout features stay off (section 5.6). `core`'s `all-diagrams` feature turns the default features on for the app; the module on the website has only the kinds that can be edited there (section 3.26). |
 | 21 | Code in the edit view | In the first version, fenced code in the source view is in the body font on the code background, because the stock editor draws one font. Monospaced code in the edit view arrives with the inline editor in milestone 9 (section 5.2), and did: in the inline style, fenced code being edited is in the monospace. |
-| 22 | Spell checking | In the first version, using macOS's own spell checker, in the editor and the capture panel (section 3.11). Autocorrect and system text replacements are not in the first version. |
+| 22 | Spell checking | In the first version, using macOS's own spell checker, in the editor and the capture panel (section 3.11). Autocorrect and system text replacements are not in the first version. The text replacements came with milestone 30, and autocorrect was left out again (decision 98). |
 | 23 | Writing tools | Working with LanguageTool for Desktop and similar tools (Grammarly is the other common one) is a goal. It depends on things outside the app, so it is checked by test and is not promised (sections 3.11 and 5.8). The first test, in milestone 2 with an unbundled, unsigned program, did not work and is not taken as the answer: it is repeated with the signed app bundle in milestone 8. Repeated by the user with the signed 0.0.2 on 20 December 2026, it still did not work. The cause is in what the editor exposes, not in LanguageTool refusing an app it does not know: section 5.8 has the gaps and the fix. The fix departs from building every dependency from crates.io: two of GPUI Kit's dependencies, `gpui-base` and `accesskit_macos`, are built from patched copies in `vendor/` (section 5.1). That is because what was missing is inside them, where our code cannot reach, and the user chose patches kept as files over forks, so that GPUI Kit can still be updated until the fixes are released upstream. |
 | 24 | Settings window | Built in milestone 1 with two panes, Appearance and Notes folder, because both sit on the theme and folder work done there. The other panes arrive with the milestones that need them, and no pane is shown empty. A change takes effect at once in every window and is saved at once: there is no Apply button and no restart (section 3.12). |
 | 25 | Glass opacity | The window's glass is the panel colour at 70% by default, up from the design's first value of 64%, and it is a setting: Settings → Appearance → Window → Glass, 50% to 100% in steps of 5, where 100% is a solid window. More appearance settings are expected, and go in the same group. macOS Reduce Transparency makes the window solid whatever the setting says (sections 3.12 and 7, "Glass legibility"). |
@@ -132,6 +132,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 95 | What other notes apps have that this does not | On 31 December 2026 the user asked: "please do a quick review against other Markdown editors and notes apps - are we missing anything feature wise?" Of the ways on they chose "Plan them all", to have the gaps written into the plan as milestones for them to order, with nothing built, and then took one out: "Ignore 6. more importers". The rest were put in order the same day, "Quick wins first", and are milestones 26 to 33 (section 6.1). Only the order is agreed: each one's design is still to be. |
 | 96 | A board for todos and then for notes, with nothing in a database | On 31 December 2026 the user asked: "Think we can also add a Kanban board view to the todos / notes? think will need to to track them using an internal database - maybe SQLite?" Told that a card's column can be written in the todo's own line, as its due day is, and in a note's front matter, and that a database would lose a card whose line is changed in another app and would not go with the notes to another Mac, they chose "Plan the board": "Write it into the plan as milestone 34, todos then notes; build nothing yet". So the goal of plain files in section 1 stands: nothing is stored in a database. The design is still to be agreed ([section 6.2](#62-milestone-34-a-board)) |
 | 97 | `⌘V` pastes the words, and another key their formatting | On 31 December 2026, before milestone 28 was built, the user was asked which way round the two should be. They chose "Words alone, as now": `⌘V` stays as it is and `⌥⇧⌘V` pastes with formatting, which is the opposite of what the review suggested and of what that key does in Apple's own apps. For the pictures in a paste they chose "Save them to assets": each is fetched once from its website and saved in `assets/`, as an image added by its address is (section 3.39) |
+| 98 | The text replacements of macOS, and no corrections | On 31 December 2026, before milestone 30 was built, the user was asked how much of it to build. They chose "Build both parts": "Steady line and dimming, then macOS text replacements; no automatic corrections". So a word is changed as it is typed only where the user has set a replacement for it, a misspelt word is underlined and left, and quotes and dashes stay as they are typed (section 3.41) |
 
 ## 3. How it behaves
 
@@ -589,7 +590,7 @@ flowchart LR
 - As built in milestone 2, in the editor. Three things about the macOS checker are worth knowing. It decides the language by itself when the user's Mac is set to identify languages automatically, so a misspelling that happens to be a word in another language it knows can pass. Learn Spelling adds the word to the user's own dictionary for every app, as the first point says. And it is asked about whole lines in the background, so an underline appears a moment after the caret leaves a word, not on the key press.
 - As built on 27 December 2026, in the terminal version (section 3.30): the same checker, cache and rules, behind the same setting. The checker, its guesses and Learn Spelling are `core::speller`, which both programs use.
 - As built in milestone 4, in the capture panel. It is the same checker, the same cache of what it has said and the same rule about prose, behind the same setting. The panel's text area is GPUI Kit's `Textarea`, which draws the underlines itself from what the checker tells it; the app gives it the theme's misspelling colour. The right-click menu has the guesses, Learn Spelling and Ignore Spelling, then Cut, Copy, Paste and Select All. A word ignored in the panel is ignored there until the app quits, whichever capture it is in.
-- Not in the first version: autocorrect as you type, and the system's text replacements (System Settings, Keyboard, Text Replacements). Both come with the system text view, which GPUI does not use. The checker seems to offer them without it, which milestone 30 will try. The read view is not checked, since it cannot be edited.
+- Not in the first version: autocorrect as you type, and the system's text replacements (System Settings, Keyboard, Text Replacements). Both come with the system text view, which GPUI does not use. The checker offers them without it. Milestone 30 added the replacements that way (section 3.41), and autocorrect stays out (decision 98). The read view is not checked, since it cannot be edited.
 
 **Writing tools** are other people's apps, and working with them is a goal that is tested, not a promise (decision 23).
 
@@ -629,7 +630,7 @@ Eleven panes are built. A pane is added when the thing it controls exists, so th
 **Editor**
 
 - The switch above the note remembers the editing choice in `editor_style`, `source` or `inline`. The Editor pane no longer repeats it.
-- Built in milestone 2 with one group, Spelling, and one setting in it: "Check spelling while typing", a switch, on by default. Off, the underlines go and the context menu loses its guesses, Learn Spelling and Ignore Spelling.
+- Built in milestone 2 with one group, Spelling, and one setting in it: "Check spelling while typing", a switch, on by default. Off, the underlines go and the context menu loses its guesses, Learn Spelling and Ignore Spelling. Since milestone 30 the group is **Spelling and replacements**, with "Use your text replacements" under it, and **Writing** is above it, with "Typewriter scrolling" and "Dim other paragraphs" (section 3.41).
 - **Text** sets the font, size and saved width for Inline and Read. Full width preserves the saved measure. **Source** sets the monospaced face, size, appearance, line numbers and cursor position independently. It uses the available pane width. See [the Source gutter](mockups/pro.html#source/light/detail).
 
 **Shortcuts**
@@ -1694,7 +1695,9 @@ flowchart LR
 
 ### 3.41 Writing comforts
 
-Milestone 30. The first part was built on 31 December 2026: **Typewriter Scrolling** and **Dim Other Paragraphs**. Both are off to begin with, and are in Settings → Editor → Writing, the View menu and the palette. Neither has a key.
+Milestone 30, built 31 December 2026: typewriter scrolling, dimming, and the text replacements of macOS. Each is in the app and the terminal version, and changes nothing about what a note holds but the word that is replaced.
+
+The first two are off to begin with, and are in Settings → Editor → Writing, the View menu and the palette. Neither has a key.
 
 **Typewriter scrolling keeps the line being written at the middle of the page.**
 
@@ -1710,6 +1713,29 @@ Milestone 30. The first part was built on 31 December 2026: **Typewriter Scrolli
 - In a terminal it is not done while the find bar is open, since what is found is to be read.
 
 **What it costs** was measured in a note of 10,012 lines with spelling on, as [the Inline review](inline-review.md) says to, in a debug build with both settings off and then on. A letter near the end took 39 and 41 ms in Inline, and 59 and 57 in Source. An arrow took 38 and 39 ms in Inline, and 20 both times in Source. Scrolling was the same. In a terminal a key took 2.5 ms both ways, in a release build.
+
+**Text replacements** are the user's own, from System Settings → Keyboard → Text Replacements: "omw" and a space is "On my way! ". They are on to begin with, and the switch is beside the one for spelling, in Settings → Editor → Spelling and replacements.
+
+```mermaid
+flowchart LR
+    typed["A key ends a word"] --> finished["core::replacement<br/>which word, and is it prose"]
+    finished -- "the end of its line" --> asked["core::speller<br/>macOS's spelling checker"]
+    asked -- "what it has for the word" --> put["The editor<br/>one step of its own to undo"]
+```
+
+- **macOS says what is replaced.** `NSSpellChecker` is asked about the end of the line, so capitals, a longer shortcut that begins with a shorter one, and what may stand beside a word are as they are in Apple's apps: "BRB" gives capitals, and "omws" nothing. The list is not read and not kept. Asking takes about 0.05 ms.
+- **When:** after a space, `↩`, or a mark that ends a word, such as a full stop, a comma or a closing bracket. A hyphen, an apostrophe, a slash and an underscore go on with it. In a table `⇥`, `⇧⇥` and `↩` end it too, if it has just been typed.
+- **One `⌘Z` gives back what was typed,** with the caret after it, and what is put back by undo and redo is not replaced again.
+- **Prose only,** by the same marks as spelling. Code that is not closed yet and the name of a note after `[[` are left alone too.
+- **In a table** a line break in a replacement is a space, and `|` is escaped, so that the table is still one.
+- **In the capture panel and the quick entry box** as in a note, as spelling is. Not in a field of one line, such as a name, the quick add box or the line at the foot of the terminal version, which has no undo.
+- **Our switch is the only one asked.** macOS has a setting of each app for this, under Edit → Substitutions, which this app does not have.
+- No corrections, curly quotes or long dashes (decision 98).
+- A replacement in the note of 10,012 lines took about 10 ms more than a space in Inline and 40 in Source, in a debug build.
+
+**Checked** on 31 December 2026 with a `driver` build, which takes made-up replacements from `RUSSMD_DRIVER_REPLACEMENTS` so that nobody's own are in a test, in Source, Inline and the capture panel, in Pro Light and Pro Dark; and in the terminal version with macOS's own "omw". Not checked: typing with a real keyboard, an input method for Japanese or Chinese, and the signed app.
+
+In two of about a hundred `driver` runs in the note of 10,012 lines, both with replacements on, the caret was on another line and the note stopped taking keys part of the way through. About seventy runs after that, with the same steps and with pauses round the time a note is saved, did not repeat it. A click on the driver's window, which is a real one behind the others, would do the same, but that is a guess.
 
 ## 4. Look and feel
 
@@ -1898,7 +1924,9 @@ russ-md/
 │   │   ├── links          wiki links: finding them, resolving one to a note, rewriting them on a rename, the note a missing one makes; ordinary links and images fixed on a rename or a move (built)
 │   │   ├── reading        what the read view is given, the character a ticked checkbox changes, where a link or an image leads (built)
 │   │   ├── spelling       what the checker found, line by line, and what to underline (built)
-│   │   ├── speller        macOS's spell checker: asking about lines in the background, guesses, learning a word (built)
+│   │   ├── speller        macOS's spell checker: asking about lines in the background, guesses, learning a word, and the user's text replacements (built)
+│   │   ├── replacement    which word has just been finished, whether it may be replaced, and the change that does it (built)
+│   │   ├── paragraph      which lines are being written, for the rest to step back (built)
 │   │   ├── complete       what is offered while a link, a tag, a day, a callout or an emoji is typed (built)
 │   │   ├── diagram        Mermaid rendering in the theme's colours, and its cache (built)
 │   │   ├── index          the text of every note in memory: search, titles, which notes may link to a note (built)
@@ -1990,6 +2018,8 @@ russ-md/
 │       │   ├── table_size  the grid that the size of a new table is chosen on (built)
 │       │   ├── inline     the inline style: the note drawn block by block, the caret, the selection and the mouse, the link popover, the formatting bar, the list after `[[`, the text's place for an input method (built)
 │       │   ├── reading    the rendered note on the sheet: making it off the main thread, ticks, links, the enlarged diagram, Edit on drawn code (built)
+│       │   ├── steady     the line being written held at the middle of the page, and the other paragraphs faded (built)
+│       │   ├── replacing  the text replacements of macOS put into the note as it is written (built)
 │       │   ├── organise   new, move, rename, duplicate and Trash for notes and folders, and their context menus (built)
 │       │   ├── filing     the queue those jobs run in, and undo and redo (built)
 │       │   ├── picking    several notes selected at once, and none (built)
@@ -2168,13 +2198,13 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 27 | **Front matter fields** (built 31 December 2026; decision 95; section 3.13) | S | Read and Inline show a note's other front matter fields with its tags. The file is not changed. |
 | 28 | **Copy and paste with formatting** (built 31 December 2026; decisions 95 and 97; section 3.39) | M | Paste with Formatting puts in text copied from a web page or a word processor as markdown, with its headings, lists, links, tables and emphasis, and one undo takes it back. `⌘V` pastes the words alone, as before. Text copied from a note goes into Mail, Pages or Word formatted, and is what it is today wherever only text is taken. |
 | 29 | **Word export** (built 31 December 2026; decision 95; section 3.40) | M | A note is exported as a `.docx` that opens in Word and Pages with real headings, lists, tables, links and pictures, from the app and the terminal version. |
-| 30 | **Writing comforts** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 30a: the line being written stays at one height, and the other paragraphs can be dimmed. 30b: the text replacements set in macOS work in a note, and corrections if they are wanted. |
+| 30 | **Writing comforts** (built 31 December 2026; decisions 95 and 98; section 3.41) | L | The line being written can stay at the middle of the page, the other paragraphs can be dimmed, and the text replacements set in macOS work in a note, in the app and the terminal version. |
 | 31 | **Linking extras** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 31a: headings are offered after `[[Note#`. 31b: a note is found by the other names in its front matter. 31c: note info lists the notes that name this one without linking to it, and can make the link. 31d: a note is merged into another, and selected text is moved to a note of its own, with every link still working. |
 | 32 | **Calendar and Reminders** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 32a: a day's events from macOS are shown with its daily note and in the calendars. 32b: todos with a day, and Reminders, are kept in step. |
 | 33 | **Shortcuts, Services and the Share menu** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 33a: selected text in any app is added to today's note from the Services menu. 33b: a spike on what 33c and 33d need. 33c: Shortcuts has actions of the app's own. 33d: a page or some text is sent to the app from the Share menu of another. |
 | 34 | **A board** (planned 31 December 2026; decision 96; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
 
-What is known of milestones 26 to 33, of which 26 to 29 are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
+What is known of milestones 26 to 33, of which 26 to 30 are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -3487,7 +3517,7 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 
 On 31 December 2026 the user asked for a review of the app against other Markdown editors and notes apps, and then for the gaps it found to be written here for them to order, with nothing built. They took one out: "Ignore 6. more importers". So importing stays as it is, from Bear and from bookmarks. Then they put the rest in order: "Quick wins first" (decision 95). The table above has what each is and when it is done.
 
-- **The order is agreed, and nothing else.** 26 to 29 are built, and none of the others is designed. What is marked *for the user* below is asked, and the design agreed, before that milestone is started, and none is started without being asked for.
+- **The order is agreed, and nothing else.** 26 to 30 are built, and none of the others is designed. What is marked *for the user* below is asked, and the design agreed, before that milestone is started, and none is started without being asked for.
 - **27 comes before 31 for a reason besides its size.** The fields and the aliases both need front matter read for more than its tags. 27 makes that and 31b uses it. The others can be built without each other.
 - **Each is for the app and the terminal version,** as [the guide](ux.md#11-in-a-terminal) has it. What a terminal changes is said under each.
 - The other apps are Bear, Obsidian, NotePlan, iA Writer and Typora. What they do was taken from their own pages, from web searches and from general knowledge. None of them was run.
@@ -3500,13 +3530,7 @@ On 31 December 2026 the user asked for a review of the app against other Markdow
 
 **29. Word export.** Built on 31 December 2026, asked for with "start milestone 29, Word export". Section 3.40 has what was built, and what was tried first.
 
-**30. Writing comforts.**
-
-- *30a, in the way:* Source is GPUI Kit's `Editor` and Inline is the app's own, so each has to be done, and measured in a note of 10,012 lines as [the Inline review](inline-review.md) says. How a paragraph is dimmed is a change to the design document. **Focus mode** already means hiding the columns, so these need names of their own.
-- *30b, to build on:* section 3.11 left these out because they come with the system's text view. The spelling checker offers them without it: the user's list of replacements, a correction for a word, and whether each is switched on in macOS. That was read in the pinned `objc2-app-kit` and has not been tried. Decision 22 left them out of the first version only, so it is not reversed.
-- *30b, in the way:* prose only, as spelling is. Curly quotes and long dashes would change markdown's own marks and stay out. One undo has to give back what was typed.
-- *In a terminal:* both can be done there.
-- *For the user:* replacements alone, which is what the review suggests to begin with, or corrections as well.
+**30. Writing comforts.** Built on 31 December 2026. What was for the user, replacements alone or corrections as well, is decision 98. Section 3.41 has what was built.
 
 **31. Linking extras.**
 

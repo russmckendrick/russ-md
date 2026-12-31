@@ -647,6 +647,8 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - "Typewriter scrolling", captioned "Keep the line you are writing at the middle of the page".
 - "Dim other paragraphs", captioned "Fade all but the paragraph you are writing".
 
+**Spelling and replacements group.** Last in the pane, and named "Spelling" until 31 December 2026. Two rows with the neutral switch, both on to begin with: "Check spelling while typing", and "Use your text replacements", captioned "The ones in System Settings → Keyboard. Code, links and front matter are left alone".
+
 **Shortcuts pane.** Added in milestone 4, fourth in the list, with a cog icon and a group, "Anywhere on this Mac". A second group, "Menu bar", came with the menu bar icon (section 7.8). It is not in the mockup.
 
 - One setting row for each system-wide shortcut: "Quick capture", captioned "Opens the capture panel over any app", and "Show today's note", captioned "Brings up today's note, ready to type".

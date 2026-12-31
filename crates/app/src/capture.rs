@@ -39,19 +39,22 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::{
     Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, Context,
-    DisplayId, Entity, Focusable, FontWeight, Global, InteractiveElement, IntoElement, KeyBinding,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
+    DisplayId, Entity, EntityInputHandler, Focusable, FontWeight, Global, InteractiveElement,
+    IntoElement, KeyBinding, ParentElement, Render, Role, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions,
     base::Root,
     component::checkbox::Checkbox,
     component::input::{
-        Copy, Cut, Escape, Input, InputEvent, InputState, Paste, SelectAll, SpellChecker, Textarea,
-        TextareaState,
+        Copy, Cut, Escape, Input, InputEvent, InputState, Paste, Redo, SelectAll, SpellChecker,
+        Textarea, TextareaState,
     },
     div, ease_out_quint, point, px, relative, size,
 };
+use russmd_core::inline::to_utf16;
 use russmd_core::link as saved_link;
 use russmd_core::pasted::{self, Keep, Pasted, Picture};
+use russmd_core::replacement::Word;
 use russmd_core::theme::Status;
 use russmd_core::{clip, daily, draft, images, lang, library, links, markdown, todo};
 
@@ -66,7 +69,7 @@ use crate::menus::{self, Entry};
 use crate::motion;
 use crate::note_window;
 use crate::session::Session;
-use crate::spelling::{PANEL, PanelChecker, Spelling};
+use crate::spelling::{self, PANEL, PanelChecker, Spelling};
 use crate::status_item::{self, Anchor};
 use crate::system;
 use crate::theme::{Palette, SANS};
@@ -620,6 +623,10 @@ struct CaptureView {
     closing: bool,
     /// Whether the panel has had the keyboard. Until it has, losing it means nothing.
     was_active: bool,
+    /// The text as it was before the last change, for the word that may have been finished.
+    text: SharedString,
+    /// Redo was pressed, and what it puts back is not typed.
+    redone: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -713,6 +720,8 @@ impl CaptureView {
             problem: None,
             closing: false,
             was_active: false,
+            text: kept.into(),
+            redone: false,
             _subscriptions: subscriptions,
         };
         view.respell(cx);
@@ -728,6 +737,7 @@ impl CaptureView {
     ) {
         match event {
             InputEvent::Change => {
+                self.replace_finished(window, cx);
                 let text = self.input.read(cx).value().to_string();
                 Draft::keep(text, cx);
                 // A new try: what went wrong last time is no longer the news.
@@ -794,6 +804,34 @@ impl CaptureView {
             }
             InputEvent::Focus | InputEvent::Blur => {}
         }
+    }
+
+    /// Puts a text replacement of macOS in place of the word that was just finished, as in a
+    /// note (the plan, section 3.41), as a step of its own to undo.
+    fn replace_finished(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.input.read(cx);
+        let (text, selection) = (input.value(), input.selected_range());
+        let composing = input.is_composing();
+        let was = std::mem::replace(&mut self.text, text.clone());
+        let redone = std::mem::take(&mut self.redone);
+        if redone
+            || composing
+            || !selection.is_empty()
+            || !Session::global(cx).settings.text_replacements
+        {
+            return;
+        }
+        let change = Word::finished(&was, &text, selection.end)
+            .and_then(|word| word.replaced(&text, &markdown::scan(&text), spelling::replacements));
+        let Some(change) = change else {
+            return;
+        };
+        let units = to_utf16(&text, change.range.start)..to_utf16(&text, change.range.end);
+        self.input.update(cx, |input, cx| {
+            input.replace_text_in_range(Some(units), &change.with, window, cx);
+            input.set_selected_range(change.select, cx);
+        });
+        self.text = self.input.read(cx).value();
     }
 
     /// Asks the system's checker about lines it has not seen, and has the text area draw
@@ -1472,6 +1510,7 @@ impl Render for CaptureView {
                 .min_h(px(form.least_text_height()))
                 .px(px(pad_x - INPUT_PAD_X))
                 .py(px(pad_y - INPUT_PAD_Y))
+                .capture_action(cx.listener(|this, _: &Redo, _, _| this.redone = true))
                 .child(
                     Textarea::new(&self.input)
                         .aria_label(lang::capture::capture())

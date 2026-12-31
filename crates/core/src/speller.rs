@@ -5,11 +5,16 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use objc2_app_kit::NSSpellChecker;
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2_app_kit::{NSSpellChecker, NSTextCheckingOptionKey, NSTextCheckingReplacementsKey};
 use objc2_foundation::{
-    NSArray, NSInteger, NSOrthography, NSRange, NSString, NSTextCheckingResult, NSTextCheckingType,
+    NSArray, NSDictionary, NSInteger, NSOrthography, NSRange, NSString, NSTextCheckingResult,
+    NSTextCheckingType,
 };
 
+use crate::inline::from_utf16;
+use crate::replacement::Found;
 use crate::spelling::{self, Checked};
 
 /// The most guesses offered for a word.
@@ -73,6 +78,62 @@ pub fn guesses(word: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// What the user's text replacements, from System Settings → Keyboard, have for the words of
+/// `text`. For a piece of a line: the system answers in well under a millisecond. The list
+/// itself is never read, and what it says is kept nowhere but in the note.
+pub fn replacements(text: &str) -> Found {
+    replacements_from(None, text)
+}
+
+/// The same from a list that was made up, which is how this is tried without the user's own.
+pub fn replacements_in(list: &[(String, String)], text: &str) -> Found {
+    let string = |value: &String| NSString::from_str(value);
+    let shortcuts: Vec<_> = list.iter().map(|(shortcut, _)| string(shortcut)).collect();
+    let shortcuts: Vec<&NSString> = shortcuts.iter().map(|shortcut| &**shortcut).collect();
+    let with: Vec<_> = list.iter().map(|(_, with)| string(with)).collect();
+    replacements_from(
+        Some(&NSDictionary::from_retained_objects(&shortcuts, &with)),
+        text,
+    )
+}
+
+fn replacements_from(list: Option<&NSDictionary<NSString, NSString>>, text: &str) -> Found {
+    let string = NSString::from_str(text);
+    let range = NSRange::new(0, string.length());
+    // SAFETY: the key is a constant of AppKit's.
+    #[allow(unsafe_code)]
+    let key: &NSTextCheckingOptionKey = unsafe { NSTextCheckingReplacementsKey };
+    let options = list.map(|list| {
+        let list: Retained<AnyObject> = Retained::from(list);
+        NSDictionary::from_retained_objects(&[key], &[list])
+    });
+    // SAFETY: the one option there can be is a dictionary of strings, as its key asks for. The
+    // orthography and the count of words are not asked for, which a null pointer says.
+    #[allow(unsafe_code)]
+    let results = unsafe {
+        NSSpellChecker::sharedSpellChecker()
+            .checkString_range_types_options_inSpellDocumentWithTag_orthography_wordCount(
+                &string,
+                range,
+                NSTextCheckingType::Replacement.0,
+                options.as_deref(),
+                0,
+                None,
+                std::ptr::null_mut(),
+            )
+    };
+    let found = results.iter().filter_map(|result| {
+        if result.resultType() != NSTextCheckingType::Replacement {
+            return None;
+        }
+        let range = result.range();
+        let start = from_utf16(text, range.location);
+        let end = from_utf16(text, range.location + range.length);
+        Some((start..end, result.replacementString()?.to_string()))
+    });
+    found.collect()
+}
+
 /// Teaches the checker a word, for every app.
 pub fn learn(word: &str) {
     NSSpellChecker::sharedSpellChecker().learnWord(&NSString::from_str(word));
@@ -83,6 +144,23 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    /// It asks the system, with a list of its own and not the user's.
+    #[test]
+    fn the_system_replaces_what_a_list_has() {
+        let list = [
+            ("omw", "On my way!"),
+            ("omw!", "Nearly there!"),
+            ("addr", "1 High St\nTown"),
+        ];
+        let list = list.map(|(shortcut, with)| (shortcut.to_owned(), with.to_owned()));
+        let found = |text: &str| replacements_in(&list, text);
+        assert_eq!(found("é omw "), [(3..6, "On my way!".to_owned())]);
+        assert_eq!(found("omw!"), [(0..4, "Nearly there!".to_owned())]);
+        assert_eq!(found("addr\t"), [(0..4, "1 High St\nTown".to_owned())]);
+        assert_eq!(found("xomw omws "), []);
+        assert_eq!(found(""), []);
+    }
 
     /// It asks the checker of this Mac, whose languages and dictionary are the user's own.
     #[test]

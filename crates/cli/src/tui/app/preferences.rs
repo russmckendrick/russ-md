@@ -759,12 +759,18 @@ impl App {
                 settings.dim_paragraphs,
                 |settings, on| settings.dim_paragraphs = on,
             ),
-            group(lang::settings::spelling()),
+            group(lang::settings::spelling_and_replacements()),
             switch(
                 lang::settings::check_spelling_while_typing(),
                 lang::settings::uses_the_macos_spelling_checker_and(),
                 settings.spell_check,
                 |settings, on| settings.spell_check = on,
+            ),
+            switch(
+                lang::settings::use_your_text_replacements(),
+                lang::settings::the_ones_in_system_settings_keyboard(),
+                settings.text_replacements,
+                |settings, on| settings.text_replacements = on,
             ),
         ]);
         lines

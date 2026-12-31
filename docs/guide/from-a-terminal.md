@@ -386,6 +386,8 @@ Paste the address of a web page or a video on a line of its own and it becomes a
 
 **Toggle Typewriter Scrolling** keeps the line you are writing at the middle of the page, and **Toggle Dimming of Other Paragraphs** fades all but the paragraph you are in. Both are under **Commands…** in the menu of the text, in `:` and in **Settings → Editor**, and are [the same settings as the app's](writing-notes.md#the-two-editor-styles).
 
+The text replacements you have set in macOS [work here too](writing-notes.md#text-replacements). `⌃Z` straight after one gives you back what you typed.
+
 If the note is changed somewhere else while you have unsaved words in it, both are kept: the note as it was changed, and yours in a copy beside it, which you go on writing in. A very long note, of about a megabyte, is not opened here.
 
 `E` opens the note in the editor named in `$VISUAL` or `$EDITOR`, or `vi` if there is none. For Visual Studio Code, use `code --wait`, so that Russ.MD knows when you have finished.
