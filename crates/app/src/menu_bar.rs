@@ -37,10 +37,10 @@ use crate::actions::{
     SaveOpenNoteAsTemplate, SearchNotes, SetHighlight, SetListReversed, SetNoteSort, ShareOpenNote,
     ShowAbout, ShowAllApps, ShowAllNotes, ShowDays, ShowExplore, ShowHistory, ShowInbox, ShowLinks,
     ShowMainWindow, ShowToday, ShowTodo, ShowTrash, TidyTable, ToggleBlock, ToggleBold,
-    ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleHighlight,
-    ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote,
-    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote,
-    UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
+    ToggleCapture, ToggleCode, ToggleDimming, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
+    ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList,
+    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
+    ToggleTypewriter, TrashOpenNote, UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::actions::{PasteWithFormatting, SetNoteMode};
@@ -71,6 +71,10 @@ pub struct Shown {
     /// none, the menu has an item of ours that opens it.
     pub window: bool,
     pub full_width: bool,
+    /// The line being written stays at the middle of the page.
+    pub typewriter: bool,
+    /// The paragraphs that are not being written are faded.
+    pub dimmed: bool,
     /// The pen for highlighted words.
     pub highlight: Highlight,
     pub told: Told,
@@ -109,6 +113,8 @@ pub fn refresh(cx: &mut App) {
     let columns = layout::get(cx);
     let shown = Shown {
         full_width: Session::global(cx).settings.editor_full_width,
+        typewriter: Session::global(cx).settings.typewriter,
+        dimmed: Session::global(cx).settings.dim_paragraphs,
         highlight: Session::global(cx).settings.highlight,
         told: told(cx),
         sidebar: columns.sidebar,
@@ -466,6 +472,22 @@ fn menus(shown: Shown) -> Vec<Menu> {
                         lang::menus::use_full_width()
                     },
                     ToggleFullWidth,
+                ),
+                MenuItem::action(
+                    if shown.typewriter {
+                        lang::menus::stop_typewriter_scrolling()
+                    } else {
+                        lang::menus::use_typewriter_scrolling()
+                    },
+                    ToggleTypewriter,
+                ),
+                MenuItem::action(
+                    if shown.dimmed {
+                        lang::menus::stop_dimming_other_paragraphs()
+                    } else {
+                        lang::menus::dim_other_paragraphs()
+                    },
+                    ToggleDimming,
                 ),
                 MenuItem::submenu(Menu {
                     name: lang::menus::headings().into(),
@@ -903,6 +925,8 @@ mod tests {
                 "Make Text Smaller",
                 "Actual Size",
                 "Use Full Width",
+                "Use Typewriter Scrolling",
+                "Dim Other Paragraphs",
                 "Headings ▸",
                 "-",
                 "Hide Sidebar",
@@ -918,6 +942,8 @@ mod tests {
             pinned: true,
             window: true,
             full_width: true,
+            typewriter: true,
+            dimmed: true,
             info: true,
             ..Shown::default()
         };
@@ -934,6 +960,8 @@ mod tests {
                 "Make Text Smaller",
                 "Actual Size",
                 "Use Saved Line Width",
+                "Stop Typewriter Scrolling",
+                "Stop Dimming Other Paragraphs",
                 "Headings ▸",
                 "-",
                 "Show Sidebar",

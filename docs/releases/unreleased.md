@@ -12,6 +12,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Paste with formatting.** `⌥⇧⌘V`, or **Edit → Paste with Formatting**, turns what you copied from a web page, an email or a document into markdown, with its headings, lists, tables, links and code. Pictures from the web are saved with your notes. `⌘V` still pastes the words alone. In the terminal version it is in the menu of the text, `⌃O`.
 - **Copy with formatting.** Text you copy from Inline, Read or a saved page goes into Mail, Pages or Word with its formatting, and is plain text everywhere else. The terminal version has **Copy with Formatting** in the menu of a note and of the text.
 - **Export as Word Document…** saves a note as a `.docx` that you can go on working on in Word. Headings, lists, tables, footnotes and quotations are Word's own, todos have boxes you can tick, and diagrams and formulas are pictures. It is beside the other exports in the **File** menu, the note's menu, the command palette and the terminal version.
+- **Typewriter scrolling** keeps the line you are writing at the middle of the page. Turn it on with **View → Use Typewriter Scrolling** or in Settings → Editor. It works in Source, Inline and the terminal version.
+- **Dim other paragraphs** fades all but the paragraph you are writing, in the same three places. It is in the **View** menu and in Settings → Editor.
 
 ## Changed
 

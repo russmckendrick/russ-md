@@ -320,7 +320,9 @@ impl Session {
                 .any(|hotkey| settings.hotkey(*hotkey) != before.hotkey(*hotkey));
             let files = settings.search_files != before.search_files;
             let menus = settings.highlight != before.highlight
-                || settings.editor_full_width != before.editor_full_width;
+                || settings.editor_full_width != before.editor_full_width
+                || settings.typewriter != before.typewriter
+                || settings.dim_paragraphs != before.dim_paragraphs;
             let on = settings.search_files;
             cx.global_mut::<Session>().settings = settings;
             theme::refresh(cx);

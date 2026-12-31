@@ -66,7 +66,7 @@ use crate::actions::{
     SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSearchFiles,
     SetSidebarColour, SetSpellChecking, SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList,
     SetTerminalSidebar, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark, ShowNote,
-    ToggleFullWidth, TrashNotes, TryReminder,
+    ToggleDimming, ToggleFullWidth, ToggleTypewriter, TrashNotes, TryReminder,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said};
 use crate::assets::Icon;
@@ -908,6 +908,8 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
+            typewriter: session.settings.typewriter,
+            dim_paragraphs: session.settings.dim_paragraphs,
             source: session.settings.source,
             note_font: session.settings.note_font(),
             text_size: session.settings.text_size(),
@@ -1042,6 +1044,10 @@ struct Model {
     /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
     reduce_transparency: bool,
     spell_check: bool,
+    /// Whether the line being written stays at the middle, and whether the paragraphs
+    /// round it are faded.
+    typewriter: bool,
+    dim_paragraphs: bool,
     /// How a note's text is set: the family, the size in points and the column's width.
     source: russmd_core::settings::SourceSettings,
     note_font: NoteFont,
@@ -1213,6 +1219,7 @@ impl Render for SettingsView {
             .resettable(false)
             .group(group(lang::settings::text().into(), note_text))
             .group(group(lang::common::source().into(), source_settings))
+            .group(group(lang::settings::writing().into(), writing))
             .group(group(lang::settings::spelling().into(), spelling));
         let shortcuts = SettingPage::new(lang::settings::shortcuts())
             .icon(pane_icon(Icon::Keyboard))
@@ -2832,6 +2839,42 @@ fn source_settings(model: &Model) -> AnyElement {
                 s.status = v
             }),
             p,
+        ))
+        .into_any_element()
+}
+
+/// What makes a note easier to write in (the plan, section 3.41).
+fn writing(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let typewriter = Switch::new("typewriter")
+        .accessibility_label(lang::settings::typewriter_scrolling())
+        .checked(model.typewriter)
+        .color(palette.secondary)
+        .on_click(|_, window, cx| {
+            window.dispatch_action(Box::new(ToggleTypewriter), cx);
+        });
+    let dimming = Switch::new("dim-paragraphs")
+        .accessibility_label(lang::settings::dim_other_paragraphs())
+        .checked(model.dim_paragraphs)
+        .color(palette.secondary)
+        .on_click(|_, window, cx| {
+            window.dispatch_action(Box::new(ToggleDimming), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            lang::settings::typewriter_scrolling(),
+            lang::settings::keep_the_line_you_are_writing(),
+            typewriter,
+            palette,
+        ))
+        .child(setting_row(
+            lang::settings::dim_other_paragraphs(),
+            lang::settings::fade_all_but_the_paragraph_you(),
+            dimming,
+            palette,
         ))
         .into_any_element()
 }

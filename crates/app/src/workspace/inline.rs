@@ -63,6 +63,7 @@ use russmd_core::formatting;
 use russmd_core::inline::{self, Alignment};
 use russmd_core::markdown::{self, Scan};
 use russmd_core::markup;
+use russmd_core::paragraph::DIMMED;
 use russmd_core::passage;
 use russmd_core::reading::{self, ReadSource};
 use russmd_core::sketch::{Edit, Spot};
@@ -1223,7 +1224,21 @@ impl InlineEditor {
         Some(self.frame.borrow().hit(position)?.offset)
     }
 
+    /// Says that what moves the caret now is the pointer.
+    fn pressed(&mut self, button: MouseButton, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = self.workspace.update(cx, |workspace, cx| {
+            workspace.press_text(button, window, cx);
+        });
+    }
+
+    /// Brings the line with the caret to the middle of the page as the view is next laid out.
+    pub(super) fn hold_now(&mut self, cx: &mut Context<Self>) {
+        self.seen_tail = None;
+        cx.notify();
+    }
+
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.pressed(event.button, window, cx);
         self.editor
             .update(cx, |editor, cx| editor.focus(window, cx));
         // Revealing markup on the first press can move the word away from
@@ -1486,6 +1501,9 @@ impl InlineEditor {
 
     fn mouse_up(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.release_board(event.position, window, cx);
+        let _ = self
+            .workspace
+            .update(cx, |workspace, _| workspace.release_text());
         if std::mem::take(&mut self.dragging) {
             if !self.editor.read(cx).selected_range().is_empty() {
                 // The marks go out of sight as the button comes up.
@@ -1689,6 +1707,7 @@ impl InlineEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.pressed(event.button, window, cx);
         self.editor
             .update(cx, |editor, cx| editor.focus(window, cx));
         // The menu is for the part of a diagram that is under the pointer.
@@ -2534,6 +2553,10 @@ impl Render for InlineEditor {
             root: std::path::PathBuf,
             note: std::path::PathBuf,
             editing: bool,
+            /// The line with the caret goes to the middle of the page when it moves.
+            held: bool,
+            /// The lines being written, when the other blocks are to step back.
+            lit: Option<Range<usize>>,
         }
         let Some(mut known) = self
             .workspace
@@ -2565,6 +2588,8 @@ impl Render for InlineEditor {
                     root,
                     note,
                     editing: workspace.mode == Mode::Edit,
+                    held: workspace.steady.is_held(),
+                    lit: workspace.steady.lit().filter(|_| current).cloned(),
                 }
             })
             .ok()
@@ -2895,7 +2920,7 @@ impl Render for InlineEditor {
             })
             .collect();
         let mut behind: HashMap<u64, Tints> = HashMap::new();
-        let mut wavy: Vec<(u64, Range<usize>)> = Vec::new();
+        let mut wavy: Vec<(u64, Range<usize>, Hsla)> = Vec::new();
         // After measuring once, one spacer per distant run keeps scroll
         // coordinates exact. Always lay out a block changing presentation,
         // and the destination of a jump even if it is far off screen.
@@ -3077,8 +3102,17 @@ impl Render for InlineEditor {
                 }
                 for word in overlapping(&known.misspelt, &within) {
                     let range = local(word);
+                    let stepped_back = known
+                        .lit
+                        .as_ref()
+                        .is_some_and(|lit| word.start >= lit.end || word.end <= lit.start);
+                    let colour = if stepped_back {
+                        palette.misspelling.opacity(DIMMED)
+                    } else {
+                        palette.misspelling
+                    };
                     if !range.is_empty() {
-                        wavy.push((leaf.key, range));
+                        wavy.push((leaf.key, range, colour));
                     }
                 }
             }
@@ -3271,6 +3305,27 @@ impl Render for InlineEditor {
                 raw.is_some() && matches!(part.kind, Kind::Code | Kind::Diagram | Kind::FrontMatter)
             })
             .collect();
+        // What is not being written steps back, with all that is drawn in it.
+        let dims: Vec<bool> = parsed
+            .parts
+            .iter()
+            .map(|part| {
+                known.lit.as_ref().is_some_and(|lit| {
+                    part.content.start >= lit.end || part.content.end <= lit.start
+                })
+            })
+            .collect();
+        let step_back = |ix: usize, drawn: AnyElement| {
+            if dims[ix] {
+                div()
+                    .w_full()
+                    .opacity(DIMMED)
+                    .child(drawn)
+                    .into_any_element()
+            } else {
+                drawn
+            }
+        };
         let blocks = window.with_text_style(Some(note_text), |window| {
             let mut next = 0;
             nodes
@@ -3321,10 +3376,11 @@ impl Render for InlineEditor {
                                     .into_any_element(),
                             ));
                         }
-                        match mounted.filter(|(mounted, _)| *mounted == ix) {
+                        let block = match mounted.filter(|(mounted, _)| *mounted == ix) {
                             Some((_, mount)) => mount.hold(block, &palette),
                             None => block,
-                        }
+                        };
+                        step_back(ix, block)
                     }))
                 })
                 .collect()
@@ -3337,7 +3393,13 @@ impl Render for InlineEditor {
             }
             for leaf in &part.leaves {
                 if let Some(code) = &leaf.code {
-                    corners.push((ix, leaf.key, code_corner(leaf.base, code, &palette, cx)));
+                    let corner = code_corner(leaf.base, code, &palette, cx);
+                    // It covers the reader's own bar, faded or not.
+                    let corner = div()
+                        .rounded_t(px(10.))
+                        .bg(palette.bg)
+                        .child(step_back(ix, corner));
+                    corners.push((ix, leaf.key, corner.into_any_element()));
                 }
             }
         }
@@ -3425,6 +3487,11 @@ impl Render for InlineEditor {
         places.set_outlined(!rings.is_empty());
         places.forget_places();
 
+        let end_space = if Session::global(cx).settings.typewriter {
+            (self.scroll.bounds().size.height / 2.).max(px(reader::END_SPACE))
+        } else {
+            px(reader::END_SPACE)
+        };
         let weak = cx.weak_entity();
         let workspace = self.workspace.clone();
         div()
@@ -3821,8 +3888,9 @@ impl Render for InlineEditor {
                         div()
                             .flex()
                             .justify_center()
-                            // The note ends with the read view's space below it.
-                            .pb(px(reader::END_SPACE))
+                            // The note ends with the read view's space below it, or enough
+                            // for its last line to be at the middle.
+                            .pb(end_space)
                             .px(px(reader::PAGE_SIDE))
                             .child(
                                 reader::body(note_type.column(), &note_type)
@@ -3850,8 +3918,8 @@ impl Render for InlineEditor {
                                         caret_colour: palette.accent,
                                         type_size: px(note_type.size),
                                         wavy,
-                                        wavy_colour: palette.misspelling,
                                         reveal,
+                                        held: known.held,
                                         scroll: self.scroll.clone(),
                                         floats,
                                         corners,
@@ -3914,10 +3982,12 @@ struct Host {
     tick: Option<(usize, f32, Hsla)>,
     caret_colour: Hsla,
     type_size: Pixels,
-    wavy: Vec<(u64, Range<usize>)>,
-    wavy_colour: Hsla,
+    /// The words with a wavy line under them, and its colour.
+    wavy: Vec<(u64, Range<usize>, Hsla)>,
     /// The caret has moved since the last frame: bring it into view.
     reveal: bool,
+    /// Bring it to the middle of the page, wherever it is.
+    held: bool,
     scroll: ScrollHandle,
     /// What floats over the note, and what each is put under.
     floats: Vec<(Pin, AnyElement)>,
@@ -4116,7 +4186,9 @@ impl Element for Host {
                 px(BAR_ROOM).min(viewport.size.height / 4.)
             };
             let mut offset = self.scroll.offset();
-            if at.y < viewport.top() + above {
+            if self.held {
+                offset.y += viewport.center().y - (at.y + row / 2.);
+            } else if at.y < viewport.top() + above {
                 offset.y += viewport.top() + above - at.y;
             } else if at.y + row > viewport.bottom() - margin {
                 offset.y -= at.y + row - (viewport.bottom() - margin);
@@ -4342,7 +4414,7 @@ impl Element for Host {
             float.paint(window, cx);
         }
         let frame = self.frame.borrow();
-        for (key, range) in &self.wavy {
+        for (key, range, colour) in &self.wavy {
             let Some(geometry) = frame.leaves.get(key) else {
                 continue;
             };
@@ -4358,7 +4430,7 @@ impl Element for Host {
                 to.x - from.x,
                 &UnderlineStyle {
                     thickness: px(1.),
-                    color: Some(self.wavy_colour),
+                    color: Some(*colour),
                     wavy: true,
                 },
             );

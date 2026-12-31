@@ -384,6 +384,8 @@ Press `⌃O`, or right-click, while you write. On a misspelt word, which is unde
 
 Paste the address of a web page or a video on a line of its own and it becomes a [card](writing-notes.md#links-as-cards) a moment later, as it does in the app. `⌃Z` brings the address back. Move onto a card to see and change its markdown. An address that is already in a note stays as it is: cut it and paste it again to make it a card.
 
+**Toggle Typewriter Scrolling** keeps the line you are writing at the middle of the page, and **Toggle Dimming of Other Paragraphs** fades all but the paragraph you are in. Both are under **Commands…** in the menu of the text, in `:` and in **Settings → Editor**, and are [the same settings as the app's](writing-notes.md#the-two-editor-styles).
+
 If the note is changed somewhere else while you have unsaved words in it, both are kept: the note as it was changed, and yours in a copy beside it, which you go on writing in. A very long note, of about a megabyte, is not opened here.
 
 `E` opens the note in the editor named in `$VISUAL` or `$EDITOR`, or `vi` if there is none. For Visual Studio Code, use `code --wait`, so that Russ.MD knows when you have finished.

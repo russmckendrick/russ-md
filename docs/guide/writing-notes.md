@@ -111,6 +111,11 @@ Switching views keeps the same section in sight. The insertion point stays where
 
 Choose **View → Use Full Width** to use the space between the page margins in Inline and Read. Source always uses the available width. **Use Saved Line Width** restores your previous width. You can also change this in **Settings → Editor**.
 
+Two more things in **View** can make a long note easier to write, in Source and Inline. Both are off to begin with, and are in **Settings → Editor** too.
+
+- **Use Typewriter Scrolling** keeps the line you are writing at the middle of the page. Clicking or scrolling leaves the page where it is, and the line comes back to the middle when you type.
+- **Dim Other Paragraphs** fades everything but the paragraph you are writing. A list counts as one paragraph. Click anywhere to bring another one forward.
+
 Inline and Read keep single line breaks in prose. One blank line between blocks shows as a small gap, and any more show as empty lines. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
 
 Select some text in Source or Inline and a bar comes up beside it. The first part is for words: bold, italic, strikethrough, highlight, code and link. The second is for whole lines: headings 1 to 3, a bulleted or numbered list, a todo and a quotation. What the text already has is tinted. Press it again to take it off. `esc` hides the bar and keeps the text selected.

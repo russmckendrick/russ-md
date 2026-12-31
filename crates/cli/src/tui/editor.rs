@@ -8,6 +8,7 @@
 mod making;
 mod over;
 mod sizing;
+mod steady;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::{ControlFlow, Range};
@@ -38,6 +39,7 @@ use unicode_width::UnicodeWidthStr;
 pub use self::making::Make;
 use self::over::Over;
 pub use self::over::{Asked, Face, Part};
+use self::steady::Steady;
 use crate::look::Look;
 use crate::notes::{Apart, is_direction};
 use crate::render::{self, Gallery, Preview};
@@ -116,6 +118,8 @@ pub struct Editor {
     pub found: Option<(Vec<Range<usize>>, Option<usize>)>,
     /// How often the text has been changed.
     pub changes: u64,
+    /// What keeps the line that is written in its place, and the others back.
+    pub steady: Steady,
     /// Where it was last drawn.
     page: Rect,
     /// The misspelt words that are known of.
@@ -181,6 +185,7 @@ impl Editor {
             over: Over::default(),
             found: None,
             changes: 0,
+            steady: Steady::default(),
             page: Rect::default(),
             misspelt: Vec::new(),
             area,
@@ -760,6 +765,9 @@ impl Editor {
 
     /// Puts the caret where the page was clicked, or selects to there.
     pub fn point(&mut self, at: Position, select: bool) {
+        // Under the end of the text it is on the last line.
+        let rows = self.rows_of(self.page);
+        let at = Position::new(at.x, at.y.min(rows.bottom().saturating_sub(1)));
         let Some((row, column)) = self.area.cursor_at_position(at) else {
             return;
         };
@@ -771,6 +779,7 @@ impl Editor {
         self.go(row, column);
         self.settle();
         self.moved();
+        self.pointed();
     }
 
     pub fn scroll(&mut self, by: isize) {
@@ -778,6 +787,7 @@ impl Editor {
         self.area.scroll((rows, 0));
         self.settle();
         self.moved();
+        self.wheeled(by);
     }
 
     /// Where the caret is, as a place in the file.
@@ -793,7 +803,7 @@ impl Editor {
             let row = self.area.cursor_at_position(at)?.0;
             Some(self.place_in_file((row, 0)))
         };
-        let last = self.page.bottom().checked_sub(1)?;
+        let last = self.rows_of(self.page).bottom().checked_sub(1)?;
         Some((at(self.page.y)?, at(last)?))
     }
 
@@ -933,7 +943,8 @@ impl Editor {
             None => look.caret,
         });
         self.area.set_selection_style(look.chosen);
-        frame.render_widget(&self.area, page);
+        let rows = self.steady_rows(page);
+        frame.render_widget(&self.area, rows);
         // Nothing in a note is to be acted on by the terminal, as with everything drawn here.
         let buffer = frame.buffer_mut();
         for at in page.intersection(buffer.area).positions() {
@@ -958,6 +969,7 @@ impl Editor {
             frame.render_widget(Clear, laid.at);
             frame.render_widget(Paragraph::new(card).style(look.text), laid.at);
         }
+        self.step_back(frame.buffer_mut(), page, look);
         let width = usize::from(page.width).saturating_sub(1).max(1);
         let tall = |lines: &[String]| -> usize {
             lines

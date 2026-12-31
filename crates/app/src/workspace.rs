@@ -47,6 +47,7 @@ mod saved;
 mod search;
 mod slash;
 mod sorting;
+mod steady;
 mod table_size;
 mod tagging;
 mod templates;
@@ -462,6 +463,8 @@ pub struct Workspace {
     /// The editor's text and its scan, as of the last edit.
     text: SharedString,
     scan: Rc<Scan>,
+    /// Which line is held at the middle of the page, and which paragraphs step back.
+    steady: steady::Steady,
     /// The colours and weights of the styled source.
     styles: TextDecorationCollection,
     /// The colours of headings, links, HTML and code in the source view.
@@ -618,9 +621,10 @@ impl Workspace {
         let this = cx.weak_entity();
         let inline =
             cx.new(|cx| inline::InlineEditor::new(editor.clone(), this, linked.clone(), cx));
-        let (underlines, styles, syntax, code_rows, marks) = editor.update(cx, |editor, cx| {
-            // Where two collections set the same property the first wins, and no style
-            // here sets an underline, so the order only matters if one ever does.
+        let made = editor.update(cx, |editor, cx| {
+            // Where two collections set the same property the first wins: what fades a
+            // paragraph fades the pen behind its words too.
+            let steady = steady::Steady::new(editor, cx);
             let underlines = editor.create_decorations_collection(Vec::new(), cx);
             let styles = editor.create_decorations_collection(Vec::new(), cx);
             // Under the styles: a mark, a wiki link or a tag keeps its own colour.
@@ -636,8 +640,9 @@ impl Workspace {
             lsp.definition_provider = Some(Rc::new(linking::Definitions(linked.clone())));
             lsp.show_document = Some(Rc::new(linking::show_document));
             lsp.set_completion_highlighter(Rc::new(|_, _| Vec::new()));
-            (underlines, styles, syntax, code_rows, marks)
+            (steady, underlines, styles, syntax, code_rows, marks)
         });
+        let (steady, underlines, styles, syntax, code_rows, marks) = made;
         // It keeps where it painted its text, which is how a tick is drawn in the box of
         // the task that was ticked (`reading::Tick`).
         let reader = cx.new(|cx| TextViewState::markdown("", cx).hit_testable(true));
@@ -797,6 +802,7 @@ impl Workspace {
             sections: folding::Sections::default(),
             text: SharedString::default(),
             scan: Rc::new(Scan::default()),
+            steady,
             styles,
             underlines,
             code_rows,
@@ -2820,13 +2826,20 @@ impl Workspace {
                 }
             }))
             // The bar waits for the button to come up.
-            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                this.press_text(event.button, window, cx);
                 this.format_bar_waits(event.button == MouseButton::Left, cx);
             }))
-            .capture_any_mouse_up(cx.listener(|this, _, _, cx| this.format_bar_waits(false, cx)))
+            .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
+                this.release_text();
+                this.format_bar_waits(false, cx);
+            }))
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.format_bar_waits(false, cx)),
+                cx.listener(|this, _, _, cx| {
+                    this.release_text();
+                    this.format_bar_waits(false, cx);
+                }),
             )
             .child(
                 div()

@@ -30,7 +30,7 @@ impl Run {
     }
 
     /// Lets time pass, and does what comes of it, as the loop does.
-    fn rest(&mut self) {
+    pub(super) fn rest(&mut self) {
         let later = Instant::now() + Duration::from_secs(5);
         while let Some(ask) = self.app.due(later) {
             self.app.told(perform(&self.notes, &self.index(), ask));

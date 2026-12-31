@@ -746,6 +746,19 @@ impl App {
                 source.status,
                 of_source(|source, on| source.status = on),
             ),
+            group(lang::settings::writing()),
+            switch(
+                lang::settings::typewriter_scrolling(),
+                lang::settings::keep_the_line_you_are_writing(),
+                settings.typewriter,
+                |settings, on| settings.typewriter = on,
+            ),
+            switch(
+                lang::settings::dim_other_paragraphs(),
+                lang::settings::fade_all_but_the_paragraph_you(),
+                settings.dim_paragraphs,
+                |settings, on| settings.dim_paragraphs = on,
+            ),
             group(lang::settings::spelling()),
             switch(
                 lang::settings::check_spelling_while_typing(),

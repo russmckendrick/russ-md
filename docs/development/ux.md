@@ -140,6 +140,8 @@ Use the helper, which has the states of design [8](design.md#8-states), and do n
 - **Selected** is neutral in the sidebar and has the accent's tint for a note. **The ring** is only for the keyboard, once it is used. A click never draws one.
 - **What is only there to be read,** such as the fields of a note's front matter, has no hover, no hand and no control. In Inline a click on it shows the text it is made from, as a click on any block does.
 - **Unavailable** things stay where they were, so that nothing moves, and have no hover.
+- **The page never moves under the pointer.** What brings a line to a place, such as Typewriter Scrolling, does so for a key or a command and not for a click, a drag or the wheel.
+- **What steps back is still there.** A paragraph that is dimmed while another is written can be read, clicked and selected as before, and is at full strength once the note does not have the keyboard.
 - **What shows only under the pointer** keeps its room while it is hidden, and can be done some other way too.
 - **The pointer** is a hand over what goes somewhere: a link, a card, a day, a todo's words, a file. It is an arrow over buttons, switches, rows and pop-ups, as in macOS (proposed).
 - **A tooltip** is on every button without words. It repeats the spoken label, in sentence case, and never has something that is nowhere else (design [7.16](design.md#716-tooltips)). The key follows by itself from the binding: never write it in the words. If the key is bound in a context other than `Workspace`, use `tip::keyed_in` with that context, or no key is shown. A row has one only when its words are cut off or it has a description.
@@ -295,6 +297,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | What finishes a link, a tag, a day, a callout or an emoji while it is typed | The same list as at a `/`, by what is typed |
 | Context menu of the text | `⌃O` or a right click while writing, in the app's order. The Format and Edit commands for the text, which have no menu bar to be in, are under Commands… there, or `:` |
 | Find bar | At the top right of the note, from `⌃F`, with Replace with under it from `tab` |
+| View menu's Use Typewriter Scrolling and Dim Other Paragraphs | Toggle Typewriter Scrolling and Toggle Dimming of Other Paragraphs, as in the palette, from `:` or the text's Commands…, and both are in Settings |
 | Arrow beside a heading | `tab` goes to a heading as it does to a link, and `space`, `↩` or a second click folds it. `▸` is before one that is folded |
 | Open panel for an image or a file | A line in the bar's place for its path. A file dropped on the terminal types its path there |
 | Quick add, New Note | A line at the foot, where `tab` changes what it makes |

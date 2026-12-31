@@ -1807,6 +1807,8 @@ fn text_in(app: &mut App, frame: &mut Frame<'_>, page: Rect, look: &Look) {
         return;
     };
     let rel = editor.rel.clone();
+    editor.steady.typewriter = app.settings.typewriter;
+    editor.steady.dims = app.settings.dim_paragraphs;
     // As wide as the note is when it is read, and a cell for a caret at the end of a line.
     let text = Rect {
         width: u16::try_from(width_of(page) + 1).unwrap_or(page.width),

@@ -111,6 +111,7 @@ pub mod outside;
 pub mod overview;
 pub mod page;
 pub mod paper;
+pub mod paragraph;
 pub mod passage;
 pub mod past;
 pub mod pasted;

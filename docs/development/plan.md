@@ -1692,6 +1692,25 @@ flowchart LR
 
 **Checked** on 31 December 2026. A note with every kind of block was exported from the app, from the terminal version and from `russmd --export`. Each part of the file is valid against the format's schemas. It opened in Word 16.118 for Mac with nothing to repair, its pages were looked at as Word saved them in a PDF, and the user looked at it in Word: "it looked OK". Quick Look and `textutil` read it too. A note of 8,500 lines takes about 3 seconds more than its web page does in a debug build. **Not checked:** Pages, Google Docs, LibreOffice and Word on Windows, none of which is on this Mac.
 
+### 3.41 Writing comforts
+
+Milestone 30. The first part was built on 31 December 2026: **Typewriter Scrolling** and **Dim Other Paragraphs**. Both are off to begin with, and are in Settings → Editor → Writing, the View menu and the palette. Neither has a key.
+
+**Typewriter scrolling keeps the line being written at the middle of the page.**
+
+- **A key brings the line there, and so does a command that moves the caret,** such as Find. A click or a drag does not: the words would move from under the pointer. The next key does.
+- **The wheel is free.** Scrolling away stays where it is put until something is typed.
+- **At the top of a note** the line comes down to the middle as the note grows, with no space put above the title. At the end there is half a page of space below the last line.
+- Source has it from GPUI Kit's editor, by asking for more lines round the caret than a page has. Inline scrolls by its own rows. In a terminal the text is drawn out of sight first to see where the caret comes, and near the end of a note in fewer rows than the page has.
+
+**Dimming leaves the paragraph being written at full strength** and the rest at 38%.
+
+- `core::paragraph::at` says which lines are being written, for both editors and the terminal, by going out from the caret. A paragraph is a block of lines with none empty between them, a heading by itself, all of a list, a fenced block or the front matter. An empty line is by itself. A selection has every paragraph it is in.
+- It is there only while the note has the keyboard and is written in, never in Read.
+- In a terminal it is not done while the find bar is open, since what is found is to be read.
+
+**What it costs** was measured in a note of 10,012 lines with spelling on, as [the Inline review](inline-review.md) says to, in a debug build with both settings off and then on. A letter near the end took 39 and 41 ms in Inline, and 59 and 57 in Source. An arrow took 38 and 39 ms in Inline, and 20 both times in Source. Scrolling was the same. In a terminal a key took 2.5 ms both ways, in a release build.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:

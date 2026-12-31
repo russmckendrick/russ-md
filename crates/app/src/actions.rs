@@ -560,6 +560,10 @@ actions!(
         ResetLineWidth,
         /// Switch between the saved line width and the available sheet width.
         ToggleFullWidth,
+        /// Keep the line being written at the middle of the page, or stop.
+        ToggleTypewriter,
+        /// Fade the paragraphs that are not being written, or stop.
+        ToggleDimming,
         /// Fold the heading the caret is under, so that what is under it is not drawn.
         FoldHeading,
         /// Open the folded heading the caret is on.
@@ -1941,6 +1945,18 @@ pub fn register(cx: &mut App) {
         });
         crate::menu_bar::refresh(cx);
     });
+    cx.on_action(|_: &ToggleTypewriter, cx| {
+        Session::change(cx, |session| {
+            session.settings.typewriter = !session.settings.typewriter;
+        });
+        crate::menu_bar::refresh(cx);
+    });
+    cx.on_action(|_: &ToggleDimming, cx| {
+        Session::change(cx, |session| {
+            session.settings.dim_paragraphs = !session.settings.dim_paragraphs;
+        });
+        crate::menu_bar::refresh(cx);
+    });
     cx.on_action(|_: &ResetLineWidth, cx| {
         Session::change(cx, |session| {
             session.settings.set_line_width(LINE_WIDTH_DEFAULT);
@@ -2803,6 +2819,14 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (
             lang::commands::toggle_full_width(),
             Box::new(ToggleFullWidth),
+        ),
+        (
+            lang::commands::toggle_typewriter_scrolling(),
+            Box::new(ToggleTypewriter),
+        ),
+        (
+            lang::commands::toggle_dimming_of_other_paragraphs(),
+            Box::new(ToggleDimming),
         ),
         (lang::common::fold_heading(), Box::new(FoldHeading)),
         (lang::common::unfold_heading(), Box::new(UnfoldHeading)),

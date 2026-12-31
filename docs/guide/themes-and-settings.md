@@ -155,6 +155,8 @@ The **Text** group controls Inline and Read.
 
 **View → Make Text Bigger**, **Make Text Smaller** and **Actual Size** (`⌘+`, `⌘−` and `⌘0`) change the same size setting. `⌘=` works as `⌘+`. The capture panel, the quick entry box and exports are not affected.
 
+**Writing** has **Typewriter scrolling**, which keeps the line you are writing at the middle of the page, and **Dim other paragraphs**, which fades all but the one you are writing. Both work in Source and Inline, are off to begin with, and are also in the **View** menu.
+
 **Spelling** has **Check spelling while typing**, on to begin with. It uses the macOS spelling checker and its languages. Code, links, tags and front matter are not checked.
 
 ## Shortcuts

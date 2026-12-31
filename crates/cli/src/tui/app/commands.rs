@@ -841,6 +841,18 @@ impl App {
                 Do::ToggleFocus,
             ),
             (
+                true,
+                lang::commands::toggle_typewriter_scrolling(),
+                "",
+                self.toggle_typewriter(),
+            ),
+            (
+                true,
+                lang::commands::toggle_dimming_of_other_paragraphs(),
+                "",
+                self.toggle_dimming(),
+            ),
+            (
                 about,
                 lang::commands::show_or_hide_note_info(),
                 "i",
@@ -1419,9 +1431,35 @@ impl App {
             text(lang::common::add_image_or_file(), Make::File),
             text(lang::common::add_image_from_address(), Make::Image),
         ]);
+        for (name, does) in [
+            (
+                lang::commands::toggle_typewriter_scrolling(),
+                self.toggle_typewriter(),
+            ),
+            (
+                lang::commands::toggle_dimming_of_other_paragraphs(),
+                self.toggle_dimming(),
+            ),
+        ] {
+            all.push(Offer::new(name.to_owned(), "", Choice::Do(does)));
+        }
         let what = For::Commands { all, on: None };
         let title = lang::commands::commands().to_owned();
         self.picker = Some(Picker::new(title, what, self.today));
+    }
+
+    /// What keeps the line that is written at the middle of the page, or no longer does.
+    fn toggle_typewriter(&self) -> Command {
+        Command::Set(Setting::changed(&self.settings, |settings| {
+            settings.typewriter = !settings.typewriter;
+        }))
+    }
+
+    /// What fades the paragraphs that are not being written, or no longer does.
+    fn toggle_dimming(&self) -> Command {
+        Command::Set(Setting::changed(&self.settings, |settings| {
+            settings.dim_paragraphs = !settings.dim_paragraphs;
+        }))
     }
 
     /// Opens the menu of what is at the caret, by `near` or by the caret.

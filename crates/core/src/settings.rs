@@ -484,6 +484,11 @@ pub struct Settings {
     pub editor_line_width: u16,
     /// Let notes fill the sheet while keeping the preferred line width.
     pub editor_full_width: bool,
+    /// Whether the line being written is kept at the middle of the page (the plan,
+    /// section 3.41).
+    pub typewriter: bool,
+    /// Whether the paragraphs that are not being written step back.
+    pub dim_paragraphs: bool,
     /// The folder the daily notes are in (the plan, section 3.2). Read it with
     /// [`Settings::daily_folder`].
     pub daily_folder: String,
@@ -656,6 +661,8 @@ impl Default for Settings {
             editor_text_size: TEXT_SIZE_DEFAULT,
             editor_line_width: LINE_WIDTH_DEFAULT,
             editor_full_width: false,
+            typewriter: false,
+            dim_paragraphs: false,
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
             links_folder: crate::link::LINKS_FOLDER.to_owned(),
             templates_folder: crate::template::TEMPLATES_FOLDER.to_owned(),

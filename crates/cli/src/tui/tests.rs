@@ -5,6 +5,7 @@
 
 mod calendar;
 mod cards;
+mod comforts;
 mod diagrams;
 mod drawing;
 mod dressing;

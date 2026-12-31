@@ -23,6 +23,7 @@ use russmd_core::dates::{self, LocalTime};
 use russmd_core::export::{Highlighter, Token};
 use russmd_core::history::{self, By, History};
 use russmd_core::markdown::colour::{self, Colour};
+use russmd_core::paragraph::DIMMED;
 use russmd_core::settings::EditorStyle;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Error, lang, library, markdown, note, passage, repeat, spelling, text};
@@ -449,6 +450,10 @@ impl Workspace {
         self.text = text;
         self.scan = Rc::new(scan);
         self.linked.set_scan(self.scan.clone());
+        self.fade_source(
+            Session::global(cx).settings.editor_style() == EditorStyle::Source,
+            cx,
+        );
         self.check_spelling(cx);
         self.refresh_read(cx);
         // A note from the Trash on the sheet is drawn again in a new theme.
@@ -537,6 +542,7 @@ impl Workspace {
     /// Draws the wavy lines, leaving out the word still being typed.
     pub(super) fn underline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.slash_moved(window, cx);
+        self.follow_caret(window, cx);
         let editor = self.editor.read(cx);
         let selection = editor.selected_range();
         let typing = selection.is_empty() && editor.focus_handle(cx).is_focused(window);
@@ -550,7 +556,7 @@ impl Workspace {
             return;
         }
         let colour = Palette::source(cx).misspelling;
-        let style = HighlightStyle {
+        let style = |colour| HighlightStyle {
             underline: Some(UnderlineStyle {
                 thickness: px(1.),
                 color: Some(colour),
@@ -560,7 +566,15 @@ impl Workspace {
         };
         let decorations = spelling::to_underline(&self.misspelt, self.seen_caret)
             .into_iter()
-            .map(|range| TextDecoration::new(range, style))
+            .map(|range| {
+                // It steps back with the word it is under.
+                let colour = if self.steady.is_dimmed(&range) {
+                    colour.opacity(DIMMED)
+                } else {
+                    colour
+                };
+                TextDecoration::new(range, style(colour))
+            })
             .collect();
         self.underlines.set(decorations, cx);
     }
@@ -620,6 +634,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.follow_caret(window, cx);
         let editor = self.editor.read(cx);
         let selection = editor.selected_range();
         let typing = selection.is_empty() && editor.focus_handle(cx).is_focused(window);

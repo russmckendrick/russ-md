@@ -338,6 +338,8 @@ As built in milestone 3, the read view is GPUI Kit's text view with these values
 | Fenced code | Syntax colours from the theme over the code background. A fold keeps the closing fence. |
 | Caret | Accent, 1.5 wide |
 | Front matter | As written, with no styling |
+| A paragraph that is not being written, with Dim Other Paragraphs on | Its text, its marks, its wavy lines and the ink of a highlight at 38%. The ground of code, the numbers and the arrows stay as they are |
+| The line being written, with Typewriter Scrolling on | At the middle of the page. There is half a page of space after the last line |
 
 **Inline style.** Milestone 9 of the plan added, on 20 December 2026, a second way to draw the edit view, now chosen on the sheet (section 7.4). Source remains the default. In it the note is drawn as the read view draws it (section 6.2), block by block, with one difference: the block the caret is in shows its markdown. What is selected stays as it is drawn (decision 91 of the plan). The mockup's Inline button shows it.
 
@@ -364,6 +366,8 @@ As built in milestone 3, the read view is GPUI Kit's text view with these values
 | The size of a new table being chosen | A grid in the place of that list, or at the caret for Insert Table…: eight squares by eight, 20 across with a radius of 3, 3 apart and 10 from the edge, each with a hairline round it. Those of the table are on the `pressed` tint, and the first row, which is the header, on `muted` at 50%. Under them is the size, "3 columns, 3 rows", and in `muted` at 11 points what the keys do. The edge and the shadow are those of the list. No accent |
 | Text being composed by an input method | Underlined in the text colour |
 | A misspelt word | The same wavy line as the source view, in every block |
+| A block that is not being written, with Dim Other Paragraphs on | All of it at 38%, with its pictures, its boxes and the bar of its code. A list steps back as one. It changes at once, with no fade, so that nothing moves at the edge of the eye while typing |
+| The line being written, with Typewriter Scrolling on | As in the source view |
 | What Find has found | The same tints as the read view (section 7.9), in every block |
 | A link in a block the caret is not in, external or wiki | A link, as in the read view: the pointer is a hand over it and a click follows it. The click does not put the caret in the block |
 | The pointer resting on such a link for half a second | A small popover under the link: where the link goes in `secondary`, a wiki link by its note and heading and any other by its address, shortened in the middle if long, and an Edit button. It is the sheet colour with the find bar's edge and shadow, 12.5 type, and goes 280 ms after the pointer leaves both it and the link. Another link the pointer crosses on the way to it does not replace it; that link's popover comes once this one has gone |
@@ -637,6 +641,11 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - Each applies as it is changed, to every open note window, so the note is the preview. The size also has three items in the View menu, Make Text Bigger (⌘+), Make Text Smaller (⌘−) and Actual Size (⌘0), which change the same setting.
 
 **Source group.** Below Text, offer SF Mono or Menlo, size, Window / Light / Dark, Line numbers and Cursor position. Window follows the app. Light and Dark use Pro for the editor alone. Changing Source leaves the reading column and surrounding chrome unchanged. See [the gutter](mockups/pro.html#source/light/detail).
+
+**Writing group.** Below Source, for both editors. Added on 31 December 2026. Two rows with the neutral switch, both off to begin with.
+
+- "Typewriter scrolling", captioned "Keep the line you are writing at the middle of the page".
+- "Dim other paragraphs", captioned "Fade all but the paragraph you are writing".
 
 **Shortcuts pane.** Added in milestone 4, fourth in the list, with a cog icon and a group, "Anywhere on this Mac". A second group, "Menu bar", came with the menu bar icon (section 7.8). It is not in the mockup.
 
@@ -1027,6 +1036,7 @@ Brought up to the Pro window on 26 December 2026, at the user's request: "apply 
 - **A comparison** is in the place of the note, at the same width. Its title is where the note's folder is, with the switch at the right, and under the hairline is what it says of itself, with Copy and Restore beside it. It opens three lines above the first that differs.
 - **The commands** print on whatever background the terminal has, so they use the terminal's own named colours and not the theme's.
 - Nothing moves but the lines where nothing is chosen, slowly, and not with Reduce Motion on.
+- **A paragraph that is not being written,** with Dim Other Paragraphs on, has its colours mixed with the page's at 38%. With 256 colours it is `muted`, and with the terminal's own colours it has the dim attribute.
 - **Settings** has the panes in the sidebar's tone at the left, 26 cells wide, and the rows of the open one on the sheet, no wider than 90. A group's name is in the `label` style, a row's name in `fg` with what it has at the right edge, and what it does under it in `muted`, or in the overdue colour when something is wrong. The chosen row is tinted as in a list, with everything that is said under it. A switch is `━●` and `●━` beside its word. A button and a field have the ground of inline code, and that of the sheet on the tinted row. A colour is `■` before its name. In a window under 72 cells the panes and the rows take turns.
 
 ### 7.25 Links
