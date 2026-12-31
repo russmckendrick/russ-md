@@ -3541,8 +3541,17 @@ On 31 December 2026 the user asked for a review of the app against other Markdow
 
 - *31a:* **Built 31 December 2026**, in the app and the terminal version: [section 3.7](#37-markdown), "After `[[Note#`". In Source the list is the Kit's, which cuts a long heading off at its edge without the three dots that Inline and the terminal version have.
 - *31b:* **Built 31 December 2026**, in the app and the terminal version: [section 3.7](#37-markdown), "Other names". It is read from `aliases:`, as Obsidian writes it. The app never writes front matter by itself, so an alias is typed by the user. A file's name comes before an alias when both would answer.
-- *31c:* the title as whole words, outside links and code. A title that is an everyday word would be found everywhere, so a limit is needed. Linking several at once changes several notes, so the lines are shown first, as they are when a tag is renamed. `get_backlinks` leaves private folders out, and so must this.
-- *31d:* this moves text between files, so links, headings linked to, relative pictures, pins and earlier versions all have to follow, and `⌘Z` in the list has to take it back. It is the largest part.
+- *31c:* **Proposed 31 December 2026, not agreed and not built.** It would go the way of renaming a tag (section 3.13): `core::retagging` shows the lines first, and the job in the filing queue is one step that `⌘Z` takes back.
+  - *What is a mention:* the note's title, its file's name or another name it has, as whole words, in the text of a note that has no link to it. Code, links, addresses, tags, front matter and headings are left out; a link in a heading would break the links to that heading.
+  - *A title that is an everyday word* would be found everywhere, so a name of one word counts only when it is written with the same capitals: "Plan" and not "plan". A name of several words counts in any case.
+  - *Where:* the Links tab of note info says "3 mentions" at its foot, and that opens the sheet. **Link Mentions…** is also in the note's menu and the palette. The sheet lists the lines under the note each is in, all of them ticked, so that one that means something else can be left out.
+  - *What is written:* `[[Project kickoff]]` where the words are the name, and otherwise `[[Project kickoff|the words]]`, so that no sentence reads differently.
+  - `get_backlinks` stays as it is. An assistant can search for a title.
+- *31d:* **Proposed 31 December 2026, not agreed and not built.** It is the largest part, since it moves text between files.
+  - *Merge Into…* in a note's menu asks for the note to add to. The text goes at its end under a heading that is the title of the note that goes, and that note goes to the Trash with its earlier versions.
+  - *Move to New Note…* takes the selected text, asks for a title and leaves a link in its place. Text that begins with a heading offers that as the title.
+  - *What follows:* a link to the note that goes, `[[Old]]`, becomes `[[New#Old]]`, and `[[Old#Agenda]]` becomes `[[New#Agenda]]`. A link to a heading in text that is moved names the new note. The addresses of links and pictures in the text are put right by `links::carried`. `⌘Z` in the list takes the whole of it back.
+  - *To be decided:* what becomes of the front matter of a note that is merged. The app does not write front matter, so its tags, its other names and its fields would stay behind in the Trash unless the user makes an exception. The sheet would say what is left behind.
 - *In a terminal:* nothing different.
 
 **32. Calendar and Reminders.**
