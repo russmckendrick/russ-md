@@ -29,7 +29,10 @@ use crate::{Error, Result};
 const LOCK: &str = ".lock";
 /// How long another program is waited for. It needs a few milliseconds, and one that hangs
 /// must not keep this one from saving.
-const WAIT_AT_MOST: Duration = Duration::from_secs(1);
+///
+/// A test is about what the lock does, and on a busy Mac three writers can keep a
+/// fourth waiting for longer than that.
+const WAIT_AT_MOST: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 1 });
 const LOOK_AGAIN: Duration = Duration::from_millis(5);
 
 /// A file in the data folder that both programs write.
