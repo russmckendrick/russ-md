@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 use block2::RcBlock;
 use gpui_kit::{
-    App, AppContext, Context, Global, IntoElement, ParentElement, Render, Styled, Window,
-    WindowOptions, div, px,
+    App, AppContext, Context, FontWeight, Global, IntoElement, ParentElement, Render, Styled,
+    Window, WindowOptions, div, px, rgb,
 };
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -152,6 +152,9 @@ define_class!(
         fn add_to_today(&self, board: Option<&NSPasteboard>, _: Option<&NSString>, _: *mut *mut NSString) {
             let words = board.and_then(|board| board.stringForType(unsafe { NSPasteboardTypeString }));
             log(&format!("the service was asked to add {words:?}"));
+            if let Some(Err(why)) = words.map(|words| add(&words.to_string())) {
+                log(&format!("not added: {why}"));
+            }
         }
     }
 
@@ -163,14 +166,89 @@ define_class!(
 struct Held(#[allow(dead_code)] objc2::rc::Retained<Provider>);
 impl Global for Held {}
 
+/// Shows today's sample note and what has happened, for whoever is trying it by hand.
 struct Page;
+
+impl Page {
+    fn new(cx: &mut Context<Self>) -> Self {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(500))
+                    .await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        Page
+    }
+}
+
+/// The last `count` lines of a file under the test's folder, without its blank ones.
+fn last_lines(path: PathBuf, count: usize) -> Vec<String> {
+    let text = std::fs::read_to_string(Path::new(DIR).join(path)).unwrap_or_default();
+    let lines: Vec<_> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let from = lines.len().saturating_sub(count);
+    lines[from..]
+        .iter()
+        .map(|line| line.chars().take(110).collect())
+        .collect()
+}
+
+fn part(title: &'static str, lines: Vec<String>) -> impl IntoElement {
+    let lines = if lines.is_empty() {
+        vec!["Nothing yet".to_owned()]
+    } else {
+        lines
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .child(
+            div()
+                .text_size(px(15.))
+                .font_weight(FontWeight::BOLD)
+                .child(title),
+        )
+        .children(
+            lines
+                .into_iter()
+                .map(|line| div().text_size(px(13.)).child(line)),
+        )
+}
 
 impl Render for Page {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let today = Path::new("notes").join(daily::rel("Daily", dates::today()));
         div()
             .size_full()
-            .p(px(24.))
-            .child("Milestone 33b: Shortcuts and Share. This is a test app.")
+            .p(px(28.))
+            .pt(px(44.))
+            .flex()
+            .flex_col()
+            .gap(px(20.))
+            .bg(rgb(0xffffff))
+            .text_color(rgb(0x1d1d1f))
+            .child(
+                div()
+                    .text_size(px(20.))
+                    .child("Russ.MD Spike: a test app with sample notes of its own"),
+            )
+            .child(part("Today’s sample note", last_lines(today, 10)))
+            .child(part(
+                "What the app was asked",
+                last_lines("log/app.log".into(), 8),
+            ))
+            .child(part(
+                "What the Share extension did",
+                last_lines("log/share.log".into(), 8),
+            ))
     }
 }
 
@@ -217,7 +295,7 @@ fn main() {
         let object: &AnyObject = provider.as_ref();
         unsafe { NSApplication::sharedApplication(main).setServicesProvider(Some(object)) };
         cx.set_global(Held(provider));
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Page)).detach();
+        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(Page::new)).detach();
         log("window asked for");
         if std::env::args().any(|arg| arg == "--try-actions") {
             unsafe { spike_try_actions() };
