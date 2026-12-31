@@ -2165,6 +2165,7 @@ added-to-todays-note = "Added to today’s note"
 
 # The box that the Share menu of another app opens.
 [share]
+add-to-russ-md = "Add to Russ.MD"
 add-to-todays-note = "Add to Today’s Note"
 what-will-be-added = "What will be added"
 there-is-nothing-here-to-add = "There is no text or web page here to add"

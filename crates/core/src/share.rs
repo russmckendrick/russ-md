@@ -2,10 +2,10 @@
 //! section 3.17). `crates/share` is the box that menu opens.
 //!
 //! An app shares a web page as its address, words as words, and either with a title, in
-//! parts that arrive one at a time and in no order. What is made of them is text that the
-//! user can change before it is added.
+//! parts that arrive one at a time and in no order. The box shows the page as a card, and
+//! the words in a field, where the user can change them or write a note about the page.
 
-use crate::{address, link, text};
+use crate::{address, link, page, text};
 
 /// What has arrived so far.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -54,45 +54,57 @@ impl Shared {
         self.title = given.split_whitespace().collect::<Vec<_>>().join(" ");
     }
 
-    /// Whether there is a web page, which can go to Links as well as in a note.
-    pub fn is_a_page(&self) -> bool {
-        self.page.is_some()
+    /// The web page, which can go to Links as well as in a note.
+    pub fn page(&self) -> Option<Page<'_>> {
+        let address = self.page.as_deref()?;
+        let shown = link::shown_address(address);
+        let title = match page::host(address) {
+            _ if !self.title.is_empty() => self.title.clone(),
+            Some(host) => host,
+            None => shown.clone(),
+        };
+        Some(Page {
+            letter: link::first_letter(&title),
+            title,
+            shown,
+            address,
+        })
     }
 
-    /// What the box shows, for the user to change: the words, and then the address on a line
-    /// of its own, which today's note shows as a card.
-    pub fn text(&self) -> String {
-        match &self.page {
-            Some(page) if self.words.is_empty() => page.clone(),
-            Some(page) => format!("{}\n\n{page}", self.words),
-            None => self.words.clone(),
+    /// What the field begins with.
+    pub fn words(&self) -> &str {
+        &self.words
+    }
+
+    /// What goes in today's note: what is in the field, `typed`, and then the page's address
+    /// on a line of its own, which the note shows as a card. Empty if there is neither.
+    pub fn text(&self, typed: &str) -> String {
+        let typed = if typed.trim().is_empty() { "" } else { typed };
+        match self.page.as_deref() {
+            Some(page) if typed.is_empty() => page.to_owned(),
+            Some(page) => format!("{}\n\n{page}", typed.trim_end()),
+            None => typed.to_owned(),
         }
     }
 
-    /// The address that puts the page in the app's box for a link, with the rest of what is
-    /// in this one, `typed`, as its note. `None` if there is no page, or if there is more
-    /// than an address can bring.
+    /// The address that puts the page in the app's box for a link, with what is in the field,
+    /// `typed`, as its note. `None` if there is no page, or if there is more than an address
+    /// can bring.
     pub fn to_links(&self, typed: &str) -> Option<String> {
-        let page = self.page.as_deref()?;
-        // The user may have put another address in its place, or taken it out.
-        let (page, note) = match typed.split_once(page) {
-            Some((before, after)) => (page.to_owned(), joined(before, after)),
-            None => link::from_words(typed)
-                .filter(|_| typed.contains("://"))
-                .unwrap_or_else(|| (page.to_owned(), typed.trim().to_owned())),
-        };
-        address::to_save_link(&page, &self.title, &note)
+        address::to_save_link(self.page.as_deref()?, &self.title, typed.trim())
     }
 }
 
-/// What was before the address and after it, without the space that was round it.
-fn joined(before: &str, after: &str) -> String {
-    let (before, after) = (before.trim(), after.trim());
-    if before.is_empty() || after.is_empty() {
-        format!("{before}{after}")
-    } else {
-        format!("{before}\n\n{after}")
-    }
+/// A web page that was shared, as the card in the box says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page<'a> {
+    /// Its title, or the name of its server if the app gave none.
+    pub title: String,
+    /// The letter that stands where there is no picture.
+    pub letter: String,
+    /// Its address as it is read.
+    pub shown: String,
+    pub address: &'a str,
 }
 
 #[cfg(test)]
@@ -115,12 +127,35 @@ mod tests {
     }
 
     #[test]
-    fn a_page_is_its_address() {
+    fn a_page_is_a_card_and_its_address() {
         let mut shared = Shared::default();
-        shared.take_address(PAGE);
-        assert!(shared.is_a_page());
-        assert_eq!(shared.text(), PAGE);
-        assert_eq!(links(&shared, PAGE), (PAGE.into(), "".into(), "".into()));
+        assert_eq!(shared.page(), None);
+        assert_eq!(shared.text(" \n"), "");
+        shared.take_address("https://www.example.com/a?b=1");
+        let page = shared.page().unwrap();
+        assert_eq!(
+            (&*page.title, &*page.letter, &*page.shown, page.address),
+            (
+                "example.com",
+                "E",
+                "example.com/a?b=1",
+                "https://www.example.com/a?b=1"
+            )
+        );
+        assert_eq!(shared.words(), "");
+        assert_eq!(shared.text(" \n"), "https://www.example.com/a?b=1");
+        shared.take_title("  “This” &\nthat ");
+        let page = shared.page().unwrap();
+        assert_eq!((&*page.title, &*page.letter), ("“This” & that", "T"));
+    }
+
+    #[test]
+    fn a_name_that_passes_for_a_server_is_not_shown_as_one() {
+        let mut shared = Shared::default();
+        shared.take_address("https://example.com@evil.example/a");
+        if let Some(page) = shared.page() {
+            assert_eq!(page.title, "example.com@evil.example/a");
+        }
     }
 
     #[test]
@@ -131,7 +166,8 @@ mod tests {
         other.take_words("What it says\r\n");
         other.take_address(PAGE);
         assert_eq!(one, other);
-        assert_eq!(one.text(), format!("What it says\n\n{PAGE}"));
+        assert_eq!(one.words(), "What it says");
+        assert_eq!(one.text(one.words()), format!("What it says\n\n{PAGE}"));
     }
 
     #[test]
@@ -140,12 +176,13 @@ mod tests {
         shared.take_words(PAGE);
         shared.take_address(PAGE);
         shared.take_words(PAGE);
-        assert_eq!(shared.text(), PAGE);
+        assert_eq!(shared.words(), "");
+        assert_eq!(shared.text(""), PAGE);
         let mut shared = Shared::default();
         shared.take_words("Call Sam");
         shared.take_words("Call Sam\n");
-        assert_eq!(shared.text(), "Call Sam");
-        assert!(!shared.is_a_page());
+        assert_eq!(shared.words(), "Call Sam");
+        assert_eq!(shared.page(), None);
         assert_eq!(shared.to_links("Call Sam"), None);
     }
 
@@ -154,35 +191,30 @@ mod tests {
         for given in ["mailto:sam@example.com", "file:///etc/hosts", "Call Sam"] {
             let mut shared = Shared::default();
             shared.take_address(given);
-            assert!(!shared.is_a_page(), "{given}");
-            assert_eq!(shared.text(), given);
+            assert_eq!(shared.page(), None, "{given}");
+            assert_eq!(shared.words(), given);
+            assert_eq!(shared.text(given), given);
         }
         let mut shared = Shared::default();
         shared.take_words(" \n\u{7}");
-        assert_eq!(shared.text(), "");
+        assert_eq!(shared.words(), "");
     }
 
     #[test]
-    fn what_was_typed_round_the_address_is_the_note_of_the_link() {
+    fn what_was_typed_is_the_note_of_the_link() {
         let mut shared = Shared::default();
         shared.take_address(PAGE);
         shared.take_title("  This &\nthat ");
-        let made = links(&shared, &format!("Read this\n\n{PAGE}\n\nfor Friday"));
         assert_eq!(
-            made,
+            links(&shared, "Read this\n\nfor Friday\n"),
             (
                 PAGE.into(),
                 "This & that".into(),
                 "Read this\n\nfor Friday".into()
             )
         );
-        // The address taken out, and another in its place.
-        assert_eq!(links(&shared, "Read this").0, PAGE);
-        assert_eq!(links(&shared, "Read this").2, "Read this");
-        let (page, _, note) = links(&shared, "Read this https://example.org/other");
-        assert_eq!(
-            (page.as_str(), note.as_str()),
-            ("https://example.org/other", "Read this")
-        );
+        assert_eq!(links(&shared, " ").2, "");
+        // An address in the note is a part of the note.
+        assert_eq!(links(&shared, "See https://example.org").0, PAGE);
     }
 }

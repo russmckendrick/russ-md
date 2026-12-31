@@ -1,7 +1,10 @@
-//! The box: what was shared, in a field where it can be changed, and what to do with it.
+//! The box: what was shared, a field for a note about it, and what to do with them.
 //!
-//! It is AppKit's own controls and colours, in the light or dark of the app it opens over,
-//! and not the app's themes: it is a part of that app's window for as long as it is there.
+//! It is laid out as the app's own box for a link is (section 7.14.1 of the design document):
+//! the page is a card, the field is on a soft fill, and the buttons are under a line. Its
+//! colours are macOS's and not a theme's, because it is a part of another app's window for as
+//! long as it is there, and follows that app's light or dark. A sandboxed program cannot read
+//! which theme Russ.MD is in.
 
 use std::cell::{Cell, RefCell};
 use std::mem::ManuallyDrop;
@@ -9,26 +12,47 @@ use std::mem::ManuallyDrop;
 use block2::RcBlock;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
-use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
+use objc2::{
+    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
+};
 use objc2_app_kit::{
-    NSBezelStyle, NSBorderType, NSButton, NSColor, NSEventModifierFlags, NSFont, NSScrollView,
-    NSTextDelegate, NSTextField, NSTextView, NSTextViewDelegate, NSView, NSViewController,
+    NSBezelStyle, NSBorderType, NSBox, NSBoxType, NSButton, NSColor, NSEventModifierFlags, NSFont,
+    NSFontWeightSemibold, NSImage, NSImageView, NSLineBreakMode, NSScrollView, NSScrollerStyle,
+    NSTextAlignment, NSTextDelegate, NSTextField, NSTextView, NSTextViewDelegate, NSTitlePosition,
+    NSView, NSViewController,
 };
 use objc2_foundation::{
-    NSArray, NSCocoaErrorDomain, NSData, NSError, NSExtensionItem, NSItemProvider, NSNotification,
-    NSPoint, NSRect, NSSize, NSString, NSURL, NSUserCancelledError,
+    NSArray, NSBundle, NSCocoaErrorDomain, NSData, NSError, NSExtensionItem, NSItemProvider,
+    NSNotification, NSPoint, NSRect, NSSize, NSString, NSURL, NSUserCancelledError,
 };
 use russmd_core::lang;
 use russmd_core::share::Shared;
 
-const WIDTH: f64 = 440.;
-const HEIGHT: f64 = 204.;
+const WIDTH: f64 = 460.;
+const HEIGHT: f64 = 298.;
 /// Round the edge of the box, and between a button and the next.
-const EDGE: f64 = 20.;
+const EDGE: f64 = 16.;
 const GAP: f64 = 8.;
-const BUTTON: f64 = 28.;
-/// The line that says what went wrong, between the field and the buttons.
+/// The line that says whose box it is, with the app's icon.
+const HEAD: f64 = 22.;
+/// The icon has a margin of its own, so it is drawn a little over the edge.
+const ICON: f64 = 26.;
+/// What is under it: the card and the field, or the field alone in the place of both, so that
+/// the box is as tall whatever arrives and nothing moves when it does.
+const BODY: f64 = EDGE + HEAD + 12.;
+const CARD: f64 = 76.;
+const TILE: f64 = CARD - 2. * 10.;
+const LABEL: f64 = 16.;
+const FIELD: f64 = 66.;
+/// What is in the field, from its edge.
+const INSIDE: f64 = 9.;
+/// What AppKit leaves at each side of a label's words.
+const INSET: f64 = 2.;
+/// The line that says what went wrong, between the field and the line over the buttons.
 const PROBLEM: f64 = 16.;
+const BUTTON: f64 = 28.;
+/// The buttons, and as much above them as below.
+const FOOT: f64 = BUTTON + 2. * 10.;
 
 const ADDRESS: &str = "public.url";
 const WORDS: &str = "public.plain-text";
@@ -41,10 +65,27 @@ pub struct Ivars {
     shown: RefCell<String>,
     /// Parts that have been asked for and have not come.
     waiting: Cell<usize>,
-    field: RefCell<Option<Retained<NSTextView>>>,
-    problem: RefCell<Option<Retained<NSTextField>>>,
-    /// Add to Today’s Note, Add a Link… and Cancel: from the right, as they are placed.
-    buttons: RefCell<Vec<Retained<NSButton>>>,
+    parts: RefCell<Option<Parts>>,
+}
+
+/// What is in the box and changes.
+struct Parts {
+    /// The card, and what is on it.
+    card: [Retained<NSView>; 4],
+    letter: Retained<NSTextField>,
+    title: Retained<NSTextField>,
+    address: Retained<NSTextField>,
+    /// Over the field while there is a card above it.
+    label: Retained<NSTextField>,
+    fill: Retained<NSBox>,
+    scroll: Retained<NSScrollView>,
+    field: Retained<NSTextView>,
+    /// What the field is for, while nothing is in it.
+    hint: Retained<NSTextField>,
+    problem: Retained<NSTextField>,
+    add: Retained<NSButton>,
+    link: Retained<NSButton>,
+    cancel: Retained<NSButton>,
 }
 
 define_class!(
@@ -82,9 +123,9 @@ define_class!(
         #[unsafe(method(viewDidAppear))]
         fn view_did_appear(&self) {
             let () = unsafe { msg_send![super(self), viewDidAppear] };
-            if let (Some(window), Some(field)) = (self.view().window(), &*self.ivars().field.borrow())
+            if let (Some(window), Some(parts)) = (self.view().window(), &*self.ivars().parts.borrow())
             {
-                window.makeFirstResponder(Some(field));
+                window.makeFirstResponder(Some(&parts.field));
             }
         }
 
@@ -100,9 +141,9 @@ define_class!(
 
         #[unsafe(method(add:))]
         fn add(&self, _: Option<&AnyObject>) {
-            let typed = self.typed();
-            if !typed.trim().is_empty() {
-                self.hand_over(crate::left_for_today(&typed), false);
+            let text = self.ivars().shared.borrow().text(&self.typed());
+            if !text.is_empty() {
+                self.hand_over(crate::left_for_today(&text), false);
             }
         }
 
@@ -141,33 +182,116 @@ define_class!(
 impl Controller {
     fn build(&self) {
         let main = self.mtm();
-        let frame = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
-        let view = NSView::initWithFrame(NSView::alloc(main), frame(0., 0., WIDTH, HEIGHT));
+        let view = NSView::initWithFrame(NSView::alloc(main), from_top(0., 0., WIDTH, HEIGHT));
 
-        let below = EDGE + BUTTON + GAP + PROBLEM + GAP;
-        let scroll = NSTextView::scrollableTextView(main);
-        scroll.setFrame(frame(EDGE, below, WIDTH - 2. * EDGE, HEIGHT - below - EDGE));
-        scroll.setBorderType(NSBorderType::BezelBorder);
-        view.addSubview(&scroll);
-        let field = field_of(&scroll);
-        if let Some(field) = &field {
-            field.setRichText(false);
-            field.setAllowsUndo(true);
-            field.setFont(Some(&NSFont::systemFontOfSize(13.)));
-            field.setTextContainerInset(NSSize::new(4., 6.));
-            // What is added is what is shown: a quotation mark in an address stays as it is.
-            field.setAutomaticQuoteSubstitutionEnabled(false);
-            field.setAutomaticDashSubstitutionEnabled(false);
-            field.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(self)));
-            let label = NSString::from_str(lang::share::what_will_be_added());
-            let () = unsafe { msg_send![&**field, setAccessibilityLabel: &*label] };
+        let head = match icon() {
+            Some(icon) => {
+                let shown = NSImageView::imageViewWithImage(&icon, main);
+                shown.setFrame(from_top(EDGE - 3., EDGE + (HEAD - ICON) / 2., ICON, ICON));
+                unseen(&shown);
+                view.addSubview(&shown);
+                EDGE + ICON - 1.
+            }
+            None => EDGE - INSET,
+        };
+        let name = line(
+            lang::share::add_to_russ_md(),
+            13.,
+            true,
+            &NSColor::labelColor(),
+            main,
+        );
+        name.setFrame(from_top(head, EDGE + 3., WIDTH - head - EDGE, HEAD - 4.));
+        view.addSubview(&name);
+
+        // The card.
+        let white = panel(12., &NSColor::textBackgroundColor(), true, main);
+        white.setFrame(from_top(EDGE, BODY, WIDTH - 2. * EDGE, CARD));
+        let tile = panel(7., &NSColor::tertiarySystemFillColor(), false, main);
+        tile.setFrame(from_top(EDGE + 10., BODY + 10., TILE, TILE));
+        let letter = line("", 24., true, &NSColor::secondaryLabelColor(), main);
+        letter.setAlignment(NSTextAlignment::Center);
+        letter.setFrame(from_top(
+            EDGE + 10.,
+            BODY + 10. + (TILE - 30.) / 2.,
+            TILE,
+            30.,
+        ));
+        unseen(&letter);
+        let beside = EDGE + 10. + TILE + 12.;
+        let wide = WIDTH - EDGE - 12. - beside;
+        let title = line("", 15., true, &NSColor::labelColor(), main);
+        title.setFrame(from_top(beside, BODY + 10., wide, 20.));
+        let address = line("", 12., false, &NSColor::secondaryLabelColor(), main);
+        address.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+        address.setMaximumNumberOfLines(2);
+        if let Some(cell) = address.cell() {
+            cell.setTruncatesLastVisibleLine(true);
+        }
+        address.setFrame(from_top(beside, BODY + 33., wide, 32.));
+        let words: Retained<NSView> =
+            NSView::initWithFrame(NSView::alloc(main), from_top(0., 0., WIDTH, HEIGHT));
+        for part in [&letter, &title, &address] {
+            words.addSubview(part);
         }
 
-        let problem = NSTextField::labelWithString(&NSString::new(), main);
-        problem.setFrame(frame(EDGE, EDGE + BUTTON + GAP, WIDTH - 2. * EDGE, PROBLEM));
-        problem.setFont(Some(&NSFont::systemFontOfSize(11.)));
-        problem.setTextColor(Some(&NSColor::systemRedColor()));
+        // The field, on its fill. The scroll view draws nothing of its own.
+        let label = line(
+            lang::links::your_note(),
+            12.,
+            true,
+            &NSColor::secondaryLabelColor(),
+            main,
+        );
+        let fill = panel(8., &NSColor::tertiarySystemFillColor(), false, main);
+        let hint = line(
+            lang::links::why_you_kept_it(),
+            13.,
+            false,
+            &NSColor::tertiaryLabelColor(),
+            main,
+        );
+        unseen(&hint);
+        let scroll = NSTextView::scrollableTextView(main);
+        scroll.setBorderType(NSBorderType::NoBorder);
+        scroll.setDrawsBackground(false);
+        scroll.setScrollerStyle(NSScrollerStyle::Overlay);
+        scroll.setAutohidesScrollers(true);
+        let Some(field) = field_of(&scroll) else {
+            self.setView(&view);
+            return;
+        };
+        field.setDrawsBackground(false);
+        field.setRichText(false);
+        field.setAllowsUndo(true);
+        field.setFont(Some(&NSFont::systemFontOfSize(13.)));
+        field.setTextColor(Some(&NSColor::labelColor()));
+        field.setTextContainerInset(NSSize::new(0., INSIDE - 2.));
+        // What is added is what is shown: a quotation mark in an address stays as it is.
+        field.setAutomaticQuoteSubstitutionEnabled(false);
+        field.setAutomaticDashSubstitutionEnabled(false);
+        field.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(self)));
+
+        let problem = line("", 11., false, &NSColor::systemRedColor(), main);
+        problem.setFrame(from_top(
+            EDGE - INSET,
+            HEIGHT - FOOT - PROBLEM - 4.,
+            WIDTH - 2. * EDGE,
+            PROBLEM,
+        ));
+
+        let rule = panel(0., &NSColor::separatorColor(), false, main);
+        rule.setFrame(from_top(0., HEIGHT - FOOT, WIDTH, 1.));
+
+        view.addSubview(&white);
+        view.addSubview(&tile);
+        view.addSubview(&words);
+        view.addSubview(&label);
+        view.addSubview(&fill);
+        view.addSubview(&hint);
+        view.addSubview(&scroll);
         view.addSubview(&problem);
+        view.addSubview(&rule);
 
         let target: &AnyObject = self.as_ref();
         let button = |title: &str, action: Sel| {
@@ -177,8 +301,8 @@ impl Controller {
             };
             button.setBezelStyle(NSBezelStyle::Push);
             button.sizeToFit();
-            let width = button.frame().size.width.max(80.);
-            button.setFrame(frame(0., EDGE, width, BUTTON));
+            let width = button.frame().size.width.max(76.);
+            button.setFrame(from_top(0., HEIGHT - FOOT + 10., width, BUTTON));
             view.addSubview(&button);
             button
         };
@@ -189,9 +313,26 @@ impl Controller {
         let link = button(lang::common::add_a_link(), sel!(addLink:));
         let cancel = button(lang::common::cancel(), sel!(cancel:));
 
-        *self.ivars().field.borrow_mut() = field;
-        *self.ivars().problem.borrow_mut() = Some(problem);
-        *self.ivars().buttons.borrow_mut() = vec![add, link, cancel];
+        *self.ivars().parts.borrow_mut() = Some(Parts {
+            card: [
+                white.into_super(),
+                tile.into_super(),
+                words,
+                label.retain().into_super().into_super(),
+            ],
+            letter,
+            title,
+            address,
+            label,
+            fill,
+            scroll,
+            field,
+            hint,
+            problem,
+            add,
+            link,
+            cancel,
+        });
         self.setView(&view);
         self.setPreferredContentSize(NSSize::new(WIDTH, HEIGHT));
         self.refresh();
@@ -260,17 +401,18 @@ impl Controller {
         self.show();
     }
 
-    /// Puts what has arrived in the field, unless the user has begun to change it.
+    /// Shows what has arrived. What the user has begun to change in the field stays.
     fn show(&self) {
         let ivars = self.ivars();
-        let text = ivars.shared.borrow().text();
+        let words = ivars.shared.borrow().words().to_owned();
         if self.typed() == *ivars.shown.borrow() {
-            if let Some(field) = &*ivars.field.borrow() {
-                field.setString(&NSString::from_str(&text));
+            if let Some(parts) = &*ivars.parts.borrow() {
+                parts.field.setString(&NSString::from_str(&words));
             }
-            *ivars.shown.borrow_mut() = text;
+            *ivars.shown.borrow_mut() = words;
         }
-        let nothing = ivars.waiting.get() == 0 && ivars.shared.borrow().text().is_empty();
+        let nothing =
+            ivars.waiting.get() == 0 && ivars.shared.borrow().text(&self.typed()).is_empty();
         self.say(if nothing {
             lang::share::there_is_nothing_here_to_add()
         } else {
@@ -280,7 +422,13 @@ impl Controller {
         if ivars.waiting.get() == 0
             && let Some(press) = crate::trial::press()
         {
-            for button in ivars.buttons.borrow().iter() {
+            #[cfg(feature = "driver")]
+            picture::leave(&self.view());
+            let parts = ivars.parts.borrow();
+            for button in parts
+                .iter()
+                .flat_map(|parts| [&parts.add, &parts.link, &parts.cancel])
+            {
                 if button
                     .action()
                     .is_some_and(|action| action.name().to_bytes() == press.as_bytes())
@@ -294,32 +442,84 @@ impl Controller {
     }
 
     fn say(&self, problem: &str) {
-        if let Some(label) = &*self.ivars().problem.borrow() {
-            label.setStringValue(&NSString::from_str(problem));
+        if let Some(parts) = &*self.ivars().parts.borrow() {
+            parts.problem.setStringValue(&NSString::from_str(problem));
         }
     }
 
-    /// What can be done with what is in the field.
+    /// Puts everything where it goes for what there is: the card and a note about the page, or
+    /// the words that were shared.
     fn refresh(&self) {
-        let buttons = self.ivars().buttons.borrow();
-        let [add, link, _] = buttons.as_slice() else {
+        let parts = self.ivars().parts.borrow();
+        let Some(parts) = &*parts else {
             return;
         };
-        add.setEnabled(!self.typed().trim().is_empty());
-        link.setHidden(!self.ivars().shared.borrow().is_a_page());
+        let shared = self.ivars().shared.borrow();
+        let typed = parts.field.string().to_string();
+        let page = shared.page();
+        for part in &parts.card {
+            part.setHidden(page.is_none());
+        }
+        let (top, height) = match &page {
+            Some(page) => {
+                let put = |label: &NSTextField, words: &str| {
+                    label.setStringValue(&NSString::from_str(words));
+                };
+                put(&parts.letter, &page.letter);
+                put(&parts.title, &page.title);
+                put(&parts.address, &page.shown);
+                let whole = NSString::from_str(page.address);
+                parts.title.setToolTip(Some(&whole));
+                parts.address.setToolTip(Some(&whole));
+                parts.label.setFrame(from_top(
+                    EDGE - INSET,
+                    BODY + CARD + 12.,
+                    WIDTH - 2. * EDGE,
+                    LABEL,
+                ));
+                (BODY + CARD + 12. + LABEL + 5., FIELD)
+            }
+            None => (BODY, CARD + 12. + LABEL + 5. + FIELD),
+        };
+        let wide = WIDTH - 2. * EDGE;
+        parts.fill.setFrame(from_top(EDGE, top, wide, height));
+        parts.scroll.setFrame(from_top(
+            EDGE + INSIDE - 5.,
+            top,
+            wide - INSIDE + 5.,
+            height,
+        ));
+        parts.hint.setFrame(from_top(
+            EDGE + INSIDE - 2.,
+            top + INSIDE - 2.,
+            wide - 2. * INSIDE,
+            18.,
+        ));
+        parts.hint.setHidden(page.is_none() || !typed.is_empty());
+        let label = NSString::from_str(if page.is_some() {
+            lang::links::your_note()
+        } else {
+            lang::share::what_will_be_added()
+        });
+        let () = unsafe { msg_send![&*parts.field, setAccessibilityLabel: &*label] };
+
+        parts.add.setEnabled(!shared.text(&typed).is_empty());
+        parts.link.setHidden(page.is_none());
         let mut right = WIDTH - EDGE;
-        for button in buttons.iter().filter(|button| !button.isHidden()) {
-            let width = button.frame().size.width;
-            button.setFrameOrigin(NSPoint::new(right - width, EDGE));
-            right -= width + GAP;
+        for button in [&parts.add, &parts.link, &parts.cancel] {
+            if !button.isHidden() {
+                let frame = button.frame();
+                button.setFrameOrigin(NSPoint::new(right - frame.size.width, frame.origin.y));
+                right -= frame.size.width + GAP;
+            }
         }
     }
 
     fn typed(&self) -> String {
-        let field = self.ivars().field.borrow();
-        field
+        let parts = self.ivars().parts.borrow();
+        parts
             .as_ref()
-            .map(|field| field.string().to_string())
+            .map(|parts| parts.field.string().to_string())
             .unwrap_or_default()
     }
 
@@ -357,6 +557,67 @@ impl Controller {
         }
         crate::open(&address, in_front);
     }
+}
+
+/// A place in the box, measured from its top left as the design is. AppKit measures from the
+/// bottom.
+fn from_top(left: f64, top: f64, width: f64, height: f64) -> NSRect {
+    NSRect::new(
+        NSPoint::new(left, HEIGHT - top - height),
+        NSSize::new(width, height),
+    )
+}
+
+/// One line of text that is only read.
+fn line(
+    words: &str,
+    size: f64,
+    strong: bool,
+    colour: &NSColor,
+    main: MainThreadMarker,
+) -> Retained<NSTextField> {
+    let label = NSTextField::labelWithString(&NSString::from_str(words), main);
+    // SAFETY: the weight is a constant of AppKit's.
+    let font = if strong {
+        NSFont::systemFontOfSize_weight(size, unsafe { NSFontWeightSemibold })
+    } else {
+        NSFont::systemFontOfSize(size)
+    };
+    label.setFont(Some(&font));
+    label.setTextColor(Some(colour));
+    label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    label
+}
+
+/// A filled shape with round corners. `NSBox` draws its colours again when light turns to dark.
+fn panel(radius: f64, fill: &NSColor, edged: bool, main: MainThreadMarker) -> Retained<NSBox> {
+    let panel = NSBox::initWithFrame(NSBox::alloc(main), NSRect::ZERO);
+    panel.setBoxType(NSBoxType::Custom);
+    panel.setTitlePosition(NSTitlePosition::NoTitle);
+    panel.setCornerRadius(radius);
+    panel.setFillColor(fill);
+    panel.setBorderWidth(if edged { 1. } else { 0. });
+    panel.setBorderColor(&NSColor::separatorColor());
+    unseen(&panel);
+    panel
+}
+
+/// Leaves a view out of what VoiceOver reads: a decoration, or words that are said elsewhere.
+fn unseen(view: &NSView) {
+    let () = unsafe { msg_send![view, setAccessibilityElement: false] };
+}
+
+/// The app's icon, which `scripts/bundle.sh` puts in the extension's own bundle.
+fn icon() -> Option<Retained<NSImage>> {
+    #[cfg(feature = "driver")]
+    if let Some(file) = picture::icon() {
+        return NSImage::initWithContentsOfFile(NSImage::alloc(), &NSString::from_str(&file));
+    }
+    let file = NSBundle::mainBundle().pathForResource_ofType(
+        Some(&NSString::from_str("Icon")),
+        Some(&NSString::from_str("png")),
+    )?;
+    NSImage::initWithContentsOfFile(NSImage::alloc(), &file)
 }
 
 fn field_of(scroll: &NSScrollView) -> Option<Retained<NSTextView>> {

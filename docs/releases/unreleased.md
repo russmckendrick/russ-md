@@ -6,4 +6,6 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- **The box that Share → Russ.MD opens has a new look.** It matches the box for a link in the app: the page is a card with its name and address, and there is a field under it for your note.
+
 ## Fixed

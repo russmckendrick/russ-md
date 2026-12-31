@@ -262,6 +262,11 @@ check_bundle() {
             bad "the Share extension's $key is \"$found\", not $wanted"
         fi
     done
+    if [ -s "$extension/Contents/Resources/Icon.png" ]; then
+        ok "the Share extension has the icon for its box"
+    else
+        bad "the Share extension has no Contents/Resources/Icon.png"
+    fi
 
     # The licence notices of the crates the programs are built from (scripts/notices.py).
     notices="$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"

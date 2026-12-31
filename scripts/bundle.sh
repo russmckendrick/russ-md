@@ -136,6 +136,10 @@ extension="$app/Contents/PlugIns/Share.appex"
 mkdir -p "$extension/Contents/MacOS"
 cp "$bin_dir/$share" "$extension/Contents/MacOS/$share"
 chmod 755 "$extension/Contents/MacOS/$share"
+# The icon at the top of its box, small. It is sandboxed and shows only what is in its own bundle.
+mkdir -p "$extension/Contents/Resources"
+sips -s format png -z 64 64 packaging/AppIcon.icns --out "$extension/Contents/Resources/Icon.png" > /dev/null \
+    || fail "the icon of the Share extension was not made"
 share_plist="$extension/Contents/Info.plist"
 cp packaging/Share-Info.plist "$share_plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$share_plist"

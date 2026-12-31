@@ -223,7 +223,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **Where choosing one changes notes at once,** as when a note is merged into another, the sheet says what will happen under the choices, and what will be left behind. Nothing is chosen until something is typed or an arrow is pressed, so that `↩` alone does nothing.
 - **What a kind of note needs while it is written** is in a bar over the note for as long as it is open, as on a template: what it is, at the left, and what can be done, at the right. It is not a callout, which is about something that happened.
 
-**The box that another app's Share menu opens** (`crates/share`) is a sheet of that app's, not of ours, so it is made of macOS's own controls and colours. The rules above hold in it: Cancel, then the verbs, at the right; `⌘↩` for the last, because the field takes several lines; `esc` closes it with nothing done; and what was shared is shown, and can be changed, before anything is added.
+**The box that another app's Share menu opens** (`crates/share`) is a sheet of that app's, not of ours, so it is made of macOS's own controls and colours, laid out as the app's own box for a link. The rules above hold in it: Cancel, then the verbs, at the right; `⌘↩` for the last, because the field takes several lines; `esc` closes it with nothing done; and what was shared is shown before anything is added. Words can be changed there. A web page is a card, and the field is for a note about it.
 
 ## 7. Selected text
 

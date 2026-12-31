@@ -39,10 +39,10 @@ macOS leaves this off until you turn it on, once:
 2. In the other app's Share menu choose **Edit Extensions…**, or open System Settings → **General → Login Items & Extensions** and look for sharing.
 3. Turn on **Russ.MD**.
 
-Then choose **Share → Russ.MD**. A small box opens with the address or the text in it. Change it or add to it if you like, and choose:
+Then choose **Share → Russ.MD**. A small box opens. It shows a web page as a card, with room for a note of your own about it. Text is in the box for you to change. Then choose:
 
-- **Add to Today’s Note**, or `⌘↩`. It goes into today's note under the time. You stay in the app you are in, and a notification says it was added. Click that to see the note. A web page becomes a card.
-- **Add a Link…**, for a web page. Russ.MD comes to the front with the page in the box that [saves a link](saving-links.md). What else you typed is the link's note.
+- **Add to Today’s Note**, or `⌘↩`. It goes into today's note under the time. You stay in the app you are in, and a notification says it was added. Click that to see the note. A web page becomes a card there, with your note above it.
+- **Add a Link…**, for a web page. Russ.MD comes to the front with the page in the box that [saves a link](saving-links.md). What you typed is the link's note.
 - **Cancel**, or `esc`. Nothing is added.
 
 Russ.MD starts if it is not running. If the text cannot be saved, the capture panel opens with it and says why. Files and pictures cannot be shared with Russ.MD.

@@ -137,6 +137,15 @@ pub fn shown_address(address: &str) -> String {
         .to_owned()
 }
 
+/// The letter that stands where a link has no picture.
+pub fn first_letter(title: &str) -> String {
+    title
+        .chars()
+        .find(|letter| letter.is_alphanumeric())
+        .map(|letter| letter.to_uppercase().to_string())
+        .unwrap_or_default()
+}
+
 /// The passage that is marked already and has all of what is selected in it.
 pub fn marked_at<'a>(marks: &'a [Marked], selected: &Range<usize>) -> Option<&'a str> {
     marks
@@ -1856,5 +1865,11 @@ mod tests {
         let whole = "\u{feff}# One\r\n\r\n[One](https://a.org \"a.org\")\r\n\r\n## Page text\r\n\r\nSaid.\r\n";
         let at = page_text_at(whole).unwrap_or_default();
         assert_eq!(whole[at].trim(), "Said.");
+    }
+
+    #[test]
+    fn a_link_with_no_picture_has_a_letter() {
+        assert_eq!(first_letter("“éclair”"), "É");
+        assert_eq!(first_letter("…"), "");
     }
 }

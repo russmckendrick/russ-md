@@ -313,15 +313,6 @@ impl CardSize {
     }
 }
 
-fn first_letter(title: &str) -> SharedString {
-    title
-        .chars()
-        .find(|letter| letter.is_alphanumeric())
-        .map(|letter| letter.to_uppercase().to_string())
-        .unwrap_or_default()
-        .into()
-}
-
 /// A menu's items for the places a link can be in: none of the collections, and each of
 /// them. The one it is in has a tick, or is left out.
 fn collection_entries(
@@ -380,7 +371,7 @@ fn letter(title: &str, size: f32, palette: &Palette) -> gpui_kit::Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(size))
         .text_color(palette.muted)
-        .child(first_letter(title))
+        .child(link::first_letter(title))
 }
 
 /// A picture that fills the box it is in, which is `relative`, whatever its own shape.
@@ -2698,11 +2689,5 @@ mod tests {
             place_name(&Place::Collection("Links/Design/Type".into())),
             "Type"
         );
-    }
-
-    #[test]
-    fn a_link_with_no_picture_has_a_letter() {
-        assert_eq!(first_letter("“éclair”"), "É");
-        assert_eq!(first_letter("…"), "");
     }
 }

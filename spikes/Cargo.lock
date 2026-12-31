@@ -6941,7 +6941,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-core"
-version = "0.0.19"
+version = "0.0.20"
 dependencies = [
  "block2 0.6.2",
  "emojis",

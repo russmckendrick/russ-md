@@ -1,24 +1,35 @@
 //! Draws the box to a file, without opening it over another app:
-//! `russmd-share --picture <file.png> [--dark] [--page <address>] [--words <words>]`.
+//! `russmd-share --picture <file.png> [--dark] [--page <address>] [--title <title>]
+//! [--words <words>] [--icon <file.png>]`.
 
+use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSApplication, NSBackingStoreType, NSBitmapImageFileType, NSColor, NSWindow, NSWindowStyleMask,
+    NSApplication, NSBackingStoreType, NSBitmapImageFileType, NSColor, NSPasteboard,
+    NSPasteboardTypePNG, NSView, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{NSDictionary, NSString};
+use objc2_foundation::{NSData, NSDictionary, NSString};
 
 use super::Controller;
+
+/// The icon to show, since there is no bundle round a program that is run by itself.
+pub fn icon() -> Option<String> {
+    let mut arguments = std::env::args().skip_while(|argument| argument != "--icon");
+    arguments.nth(1)
+}
 
 pub fn asked() -> bool {
     let mut arguments = std::env::args().skip(1);
     let (mut file, mut dark, mut page, mut words) = (None, false, None, None);
+    let mut title = None;
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--picture" => file = arguments.next(),
             "--dark" => dark = true,
             "--page" => page = arguments.next(),
             "--words" => words = arguments.next(),
+            "--title" => title = arguments.next(),
             _ => {}
         }
     }
@@ -27,18 +38,18 @@ pub fn asked() -> bool {
     };
     let _app = NSApplication::sharedApplication(main);
     let none: *const objc2::runtime::AnyObject = std::ptr::null();
-    let controller: objc2::rc::Retained<Controller> =
+    let controller: Retained<Controller> =
         unsafe { msg_send![Controller::alloc(main), initWithNibName: none, bundle: none] };
     let view = controller.view();
     // It is never put on the screen.
-    let window = unsafe {
-        NSWindow::initWithContentRect_styleMask_backing_defer(
+    let window: Retained<NSWindow> = unsafe {
+        msg_send![
             NSWindow::alloc(main),
-            view.frame(),
-            NSWindowStyleMask::Borderless,
-            NSBackingStoreType::Buffered,
-            false,
-        )
+            initWithContentRect: view.frame(),
+            styleMask: NSWindowStyleMask::Borderless,
+            backing: NSBackingStoreType::Buffered,
+            defer: false,
+        ]
     };
     let look = unsafe {
         if dark {
@@ -48,7 +59,8 @@ pub fn asked() -> bool {
         }
     };
     window.setAppearance(NSAppearance::appearanceNamed(look).as_deref());
-    window.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
+    // About the grey of a sheet over Safari, so that what is on it is seen as it will be.
+    window.setBackgroundColor(Some(&NSColor::unemphasizedSelectedContentBackgroundColor()));
     window.setContentView(Some(&view));
     if let Some(words) = words {
         controller.take(|shared| shared.take_words(&words));
@@ -56,27 +68,38 @@ pub fn asked() -> bool {
     if let Some(page) = page {
         controller.take(|shared| shared.take_address(&page));
     }
+    if let Some(title) = title {
+        controller.take(|shared| shared.take_title(&title));
+    }
     if controller.typed().is_empty() {
         controller.show();
     }
-    let Some(frame) = window
+    if let Some(png) = window
         .contentView()
         .and_then(|view| unsafe { view.superview() })
-    else {
-        return true;
-    };
-    frame.layoutSubtreeIfNeeded();
-    if let Some(drawn) = frame.bitmapImageRepForCachingDisplayInRect(frame.bounds()) {
-        frame.cacheDisplayInRect_toBitmapImageRep(frame.bounds(), &drawn);
-        let png = unsafe {
-            drawn.representationUsingType_properties(
-                NSBitmapImageFileType::PNG,
-                &NSDictionary::new(),
-            )
-        };
-        if let Some(png) = png {
-            png.writeToFile_atomically(&NSString::from_str(&file), true);
-        }
+        .and_then(|frame| drawn(&frame))
+    {
+        png.writeToFile_atomically(&NSString::from_str(&file), true);
     }
     true
+}
+
+/// A view as a PNG.
+fn drawn(view: &NSView) -> Option<Retained<NSData>> {
+    view.layoutSubtreeIfNeeded();
+    let bitmap = view.bitmapImageRepForCachingDisplayInRect(view.bounds())?;
+    view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &bitmap);
+    unsafe {
+        bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+    }
+}
+
+/// Leaves a picture of the box on a pasteboard, when it is tried in a test app: in its sandbox
+/// it can write no file that anybody else can read.
+pub fn leave(view: &NSView) {
+    let board = NSPasteboard::pasteboardWithName(&NSString::from_str("md.russ.spike.picture"));
+    board.clearContents();
+    if let Some(png) = drawn(view) {
+        board.setData_forType(Some(&png), unsafe { NSPasteboardTypePNG });
+    }
 }
