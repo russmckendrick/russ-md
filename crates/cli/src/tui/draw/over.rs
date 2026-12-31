@@ -127,7 +127,7 @@ pub(super) fn find_bar(
 }
 
 /// Clears a place for something that is up over the text, on a tone of its own.
-fn tone(frame: &mut Frame<'_>, at: Rect, look: &Look) {
+pub(super) fn tone(frame: &mut Frame<'_>, at: Rect, look: &Look) {
     frame.render_widget(Clear, at);
     let style = if look.tokens.is_some() {
         look.text.patch(look.raised)

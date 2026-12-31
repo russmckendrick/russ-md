@@ -329,7 +329,26 @@ fn a_todo_is_dragged_to_another_day_and_to_none() {
     run.point(MouseEventKind::Down(left), water);
     assert_eq!(run.point(MouseEventKind::Up(left), water), None);
     run.point(MouseEventKind::Down(left), water);
+    // It may still be a drag, until the button is up.
+    assert!(run.app.shown.is_none());
+    run.point(MouseEventKind::Up(left), water);
     assert!(run.app.shown.is_some());
+}
+
+#[test]
+fn a_todo_that_the_keys_are_on_can_be_dragged() {
+    let mut run = Run::days(&[]);
+    run.command("Show Todos by Week");
+    let left = MouseButton::Left;
+    let (rent, friday) = (At::Entry(day(24), 0), At::Day(day(25)));
+    run.point(MouseEventKind::Down(left), rent);
+    run.point(MouseEventKind::Up(left), rent);
+    assert_eq!(run.at(), rent);
+    run.point(MouseEventKind::Down(left), rent);
+    run.point(MouseEventKind::Drag(left), friday);
+    let ask = run.point(MouseEventKind::Up(left), friday);
+    assert!(matches!(ask, Some(Ask::Plan { .. })), "{ask:?}");
+    assert!(run.app.shown.is_none());
 }
 
 #[test]

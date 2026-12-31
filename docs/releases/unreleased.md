@@ -19,7 +19,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - **A note can go by other names.** List them under `aliases:` in its front matter, as in Obsidian, and links, `⌘K`, search and what is offered after `[[` all find the note by them. It works in the terminal version and for `russmd show` too.
 - **Make links of the places that name a note.** The Links tab of note info says how many times other notes name this one without a link, such as "3 mentions". Click it, or choose **Link Mentions…** in the note's menu, and tick the places to link. Your sentences read the same, and one `⌘Z` takes it all back. It works in the terminal version too.
 - **Merge two notes.** **Merge Into…** in a note's menu adds it to the end of another note, under its title, and puts it in the Trash. Links to it, and to its headings, still work. Its tags and other front matter are not added, and the sheet shows you what is left behind.
-- **Your todos as a board.** The third button at the top right of Todo shows them in columns: To do, Doing and Done. Drag a todo to another column, or choose from **Status** in its menu. The column is written in the todo as `status:doing`, so it stays in your note. Name your own columns in **Settings → Todos**. The terminal version has the board too, on `D`.
+- **Your todos as a board.** The third button at the top right of Todo shows them in columns: To do, Doing and Done. Drag a card to another column, or choose from **Status** in its menu. The column is written in the todo as `status:doing`, so it stays in your note. Name your own columns in **Settings → Todos**. The terminal version has the board too, on `D`.
 - **See the todos of one folder or tag.** The menu at the top left of Todo chooses which are shown, in the list, the calendar and the board alike. In the terminal version it is `f`.
 - **AI assistants can see a todo's column,** and with **Full editing** they can move it to another. Each move is listed under Changes made by assistants.
 - **Move text to a new note.** Select some text and choose **Move to New Note…** from its menu or the **Edit** menu. The text goes to a note of its own and a link takes its place. If it begins with a heading, that is offered as the title. One `⌘Z` in the sidebar takes back either of these, and both work in the terminal version too.
@@ -34,6 +34,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
+- In the terminal version, a todo you had already clicked on the calendar can be dragged to another day. Before, pressing on it opened its note.
 - A printed note has the highlight colour you chose in Settings. Before, it always had the yellow one.
 - A link to a heading in the note you are in, `[[#Agenda]]`, is shown as "Agenda" in the note list and the terminal version. Before, it had a `#` in front.
 - In the terminal version, a note's history says "You changed a tag" when you did. Before, it said "You edited".

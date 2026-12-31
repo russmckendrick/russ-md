@@ -12,7 +12,7 @@ use russmd_core::lang;
 use russmd_core::settings::TodoView;
 use unicode_width::UnicodeWidthStr;
 
-use super::{AIRY, cut_to, inside, line_end, put, row, wrapped};
+use super::{AIRY, cut_to, inside, line_end, over, put, row, wrapped};
 use crate::look::Look;
 use crate::notes::clean;
 use crate::tui::app::{App, Do, Lane, Spot, TodoCard as Card};
@@ -77,6 +77,48 @@ pub(super) fn board(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &L
         if app.lanes.over == Some(nth) {
             frame.buffer_mut().set_style(place, look.chosen);
         }
+    }
+    held(app, frame, (area, wide), &lanes, look);
+}
+
+/// The card that is being dragged, over everything else and as wide as it is in its column. It
+/// is no place to press on, so that what is under the pointer is what is under the card.
+fn held(
+    app: &App,
+    frame: &mut Frame<'_>,
+    (area, wide): (Rect, usize),
+    lanes: &[Lane],
+    look: &Look,
+) {
+    let Some(((lane, card), (x, y))) = app.held_card() else {
+        return;
+    };
+    let Some(card) = lanes.get(lane).and_then(|lane| lane.cards.get(card)) else {
+        return;
+    };
+    let lines = written(card, wide.saturating_sub(1), app.today, look);
+    let width = u16::try_from(wide + 1).unwrap_or(area.width);
+    let height = u16::try_from(lines.len()).unwrap_or(area.height);
+    // It stays on the page.
+    let within = |at: i32, from: u16, to: u16| {
+        let at = u16::try_from(at.max(0)).unwrap_or(to);
+        at.clamp(from, to.max(from))
+    };
+    let place = Rect {
+        x: within(x, area.x, area.right().saturating_sub(width)),
+        y: within(y, area.y, area.bottom().saturating_sub(height)),
+        width,
+        height,
+    }
+    .intersection(area);
+    over::tone(frame, place, look);
+    for (nth, line) in lines
+        .into_iter()
+        .take(usize::from(place.height))
+        .enumerate()
+    {
+        let line = std::iter::once(Span::raw(" ")).chain(line.spans);
+        put(frame, row(place, nth), Line::from_iter(line));
     }
 }
 
@@ -239,6 +281,7 @@ fn draw_cards(
     }
     app.lanes.tops[nth] = top;
     let keyboard = app.lanes_have_keys();
+    let away = app.held_card().map(|(from, _)| from);
     let mut at = 0;
     let mut last = top;
     for (number, card) in lane.cards.iter().enumerate().skip(top) {
@@ -256,7 +299,10 @@ fn draw_cards(
             let line = std::iter::once(Span::raw(" ")).chain(line.spans);
             put(frame, row(place, nth), Line::from_iter(line));
         }
-        if chosen == Some(number) {
+        if away == Some((nth, number)) {
+            // It is under the pointer, and this is only where it was.
+            frame.buffer_mut().set_style(place, look.muted);
+        } else if chosen == Some(number) {
             frame.buffer_mut().set_style(place, look.chosen);
             if keyboard {
                 let bar = Rect {

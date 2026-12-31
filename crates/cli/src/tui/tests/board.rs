@@ -164,7 +164,11 @@ fn a_card_is_dragged_and_its_menu_has_the_columns() {
     let over = Spot::Lane(1);
     assert_eq!(run.aim_at(MouseEventKind::Drag(left), &over), None);
     assert_eq!(run.app.lanes.over, Some(1));
+    // The card goes with the pointer, and its old place is still there.
+    let screen = run.screen();
+    assert_eq!(screen.matches("Sort the loft").count(), 2, "{screen}");
     let ask = run.aim_at(MouseEventKind::Up(left), &over);
+    assert_eq!(run.screen().matches("Sort the loft").count(), 1);
     assert!(
         matches!(&ask, Some(Ask::Move { to: Status::Status(name), .. }) if name == "doing"),
         "{ask:?}"
@@ -192,12 +196,24 @@ fn a_card_is_dragged_and_its_menu_has_the_columns() {
     let on = Spot::Card(0, 0);
     run.aim_at(MouseEventKind::Down(left), &on);
     run.aim_at(MouseEventKind::Up(left), &on);
+    // The one the keys are at can be dragged too, so its note waits until the button is up.
     run.aim_at(MouseEventKind::Down(left), &on);
-    assert!(run.app.shown.is_some());
+    assert!(run.app.shown.is_none());
+    run.aim_at(MouseEventKind::Drag(left), &over);
+    let ask = run.aim_at(MouseEventKind::Up(left), &over);
+    assert!(matches!(ask, Some(Ask::Move { .. })), "{ask:?}");
+    assert!(run.app.shown.is_none());
+    run.carry_out(ask);
+    // The keys went with it, so the first click only brings them back.
+    for opened in [false, true] {
+        run.aim_at(MouseEventKind::Down(left), &on);
+        run.aim_at(MouseEventKind::Up(left), &on);
+        assert_eq!(run.app.shown.is_some(), opened);
+    }
     // `esc` comes back to it.
     run.press(KeyCode::Esc);
     assert!(run.app.lanes_have_keys());
-    assert_eq!(run.at_card(), "Water the plants");
+    assert_eq!(run.at_card(), "Pay the rent");
 }
 
 #[test]

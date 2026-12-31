@@ -195,6 +195,8 @@ pub struct Calendars {
     /// The todo that is being dragged, and the day that it is over.
     held: Option<At>,
     pub over: Option<At>,
+    /// It was the one that the keys were on, so that a click on it opens its note.
+    opens: bool,
 }
 
 impl Calendars {
@@ -789,7 +791,8 @@ impl App {
     // ----- The mouse -------------------------------------------------------------------------
 
     /// A click goes to what it is on, and a second does what `↩` does. A todo can be dragged
-    /// to another day, or to those that have none. `None` when it is about something else.
+    /// to another day, or to those that have none, so that a second click on one waits until the
+    /// button is up. `None` when it is about something else.
     pub(super) fn calendar_mouse(&mut self, event: &MouseEvent) -> Option<Option<Ask>> {
         let kind = self.calendar_kind()?;
         let at = Position::new(event.column, event.row);
@@ -803,15 +806,16 @@ impl App {
                 let again = self.column == Column::Note && on == Some(self.at_on(&page));
                 let on = on?;
                 let is_todo = page.entry(on).is_some_and(|entry| !entry.again);
-                self.calendars.held = (kind == Which::Todos && is_todo).then_some(on);
-                self.calendars.over = None;
+                let can_go = kind == Which::Todos && is_todo;
+                self.calendars.held = can_go.then_some(on);
+                (self.calendars.over, self.calendars.opens) = (None, can_go && again);
                 self.column = Column::Note;
                 self.put_at(kind, on);
                 // What only says how much more there is has nothing else a click could be for.
                 let opens = matches!(on, At::More(_))
                     || matches!(on, At::Under(nth)
                         if matches!(page.under.get(nth), Some(Under::More)));
-                Some(if again || opens {
+                Some(if (again && !can_go) || opens {
                     self.open_on_calendar(&page, on)
                 } else {
                     None
@@ -820,11 +824,15 @@ impl App {
             MouseEventKind::Drag(MouseButton::Left) if self.calendars.held.is_some() => {
                 let over = on.filter(|on| Some(*on) != self.calendars.held);
                 self.calendars.over = over.map(|on| on.day().map_or(on, At::Day));
+                self.calendars.opens = false;
                 Some(None)
             }
             MouseEventKind::Up(MouseButton::Left) => {
                 let (held, over) = (self.calendars.held.take(), self.calendars.over.take());
                 let page = self.calendar_page()?;
+                if std::mem::take(&mut self.calendars.opens) {
+                    return Some(self.open_on_calendar(&page, held?));
+                }
                 let entry = page.entry(held?)?;
                 let due = match over? {
                     At::Under(nth) => match page.under.get(nth)? {

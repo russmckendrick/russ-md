@@ -8,7 +8,7 @@
 //! until then the tick is shown as asked.
 
 use russmd_core::lang;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -203,6 +203,9 @@ pub(super) struct Todos {
     /// The user's own columns on the board, and those that are listed to the end.
     pub(super) columns: Columns,
     whole: HashSet<Column>,
+    /// How wide a card on it is, and the note and line of the one that was dragged last.
+    card_width: Rc<Cell<Pixels>>,
+    held: Rc<RefCell<Option<(PathBuf, usize)>>>,
     /// The field at the top of the page that adds to today's todos.
     pub(super) field: Entity<InputState>,
     completing: Vec<Completion>,
@@ -232,6 +235,8 @@ impl Todos {
             asked: settings.todo_scope(),
             scope: TodoScope::All,
             scope_at: Rc::default(),
+            card_width: Rc::default(),
+            held: Rc::default(),
             columns: settings.board_columns(),
             whole: HashSet::new(),
             field,
@@ -1387,23 +1392,16 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         let entries = due_menu(&group.rel, item, self.today);
         let (hover, today) = (palette.hover, self.today);
-        let late = palette.status(Status::Warning).mark;
-        let button = div()
+        let button = day_of(item, today, palette)
             .id(("todo-due", id))
             .role(Role::Button)
-            .flex_none()
-            .h(px(22.))
-            .px(px(6.))
-            .flex()
-            .items_center()
             .rounded(px(6.))
-            .text_size(px(12.))
             .hover(move |style| style.bg(hover))
             .on_click(move |event, window, cx| {
                 menus::show(entries(), event.position(), window, cx);
             });
         match item.due {
-            Some(date) => {
+            Some(_) => {
                 let label = item.due_label(today).unwrap_or_default();
                 let every = item.every.map(Every::label);
                 let said = every
@@ -1413,21 +1411,9 @@ impl Workspace {
                     });
                 button
                     .aria_label(SharedString::from(lang::todos::change_the_day(&said)))
-                    .gap(px(5.))
-                    .children(
-                        every
-                            .is_some()
-                            .then(|| icon(Icon::Repeat, 11., palette.secondary)),
-                    )
                     .when_some(every, |button, every| {
                         button.tooltip(tip::words(every.into()))
                     })
-                    .text_color(if When::of(date, today) == When::Overdue {
-                        late
-                    } else {
-                        palette.secondary
-                    })
-                    .child(label)
             }
             None => button
                 .aria_label(lang::todos::give_it_a_day_it_is())
@@ -1439,7 +1425,31 @@ impl Workspace {
     }
 }
 
-/// The menu that says when an item is due, and how often it comes round.
+/// The day that an item is due, with the mark of one that comes round again before it. With no
+/// day it has the room of one and nothing in it.
+fn day_of(item: &Item, today: Date, palette: &Palette) -> Div {
+    let late = item
+        .due
+        .is_some_and(|due| When::of(due, today) == When::Overdue);
+    div()
+        .flex_none()
+        .h(px(22.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .text_size(px(12.))
+        .text_color(if late {
+            palette.status(Status::Warning).mark
+        } else {
+            palette.secondary
+        })
+        .when(item.due.is_some() && item.every.is_some(), |day| {
+            day.child(icon(Icon::Repeat, 11., palette.secondary))
+        })
+        .children(item.due_label(today))
+}
+
 /// The menu of a todo, in the list, on the calendar and on the board: ticking it, going to it,
 /// the column it is in, and when it is due unless it is done.
 fn todo_menu(
