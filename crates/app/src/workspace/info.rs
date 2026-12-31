@@ -34,6 +34,7 @@ use gpui_kit::{
 use russmd_core::explore::Around;
 use russmd_core::index::Index;
 use russmd_core::layout::InfoTab;
+use russmd_core::mentions;
 use russmd_core::overview::{COLUMNS, Ink, Overview};
 use russmd_core::settings::EditorStyle;
 
@@ -41,8 +42,8 @@ use super::finding::Jump;
 use super::{Mode, SEGMENT_PADDING, SWITCH_INSET, SheetState, Workspace, icon, inline};
 use super::{segment_label, segment_width};
 use crate::actions::{
-    CloseNoteInfo, ExploreOpenNote, GoToPlace, NextInfoTab, NextSection, OpenBacklink,
-    PreviousInfoTab, PreviousSection, SetInfoTab, ToggleNoteInfo,
+    CloseNoteInfo, ExploreOpenNote, GoToPlace, LinkMentions, NextInfoTab, NextSection,
+    OpenBacklink, PreviousInfoTab, PreviousSection, SetInfoTab, ToggleNoteInfo,
 };
 use crate::assets::Icon;
 use crate::layout;
@@ -100,6 +101,8 @@ struct Facts {
     overview: Overview,
     /// The notes at the other end of its links, both ways.
     around: Around,
+    /// How many places name it in notes that have no link to it.
+    mentions: usize,
 }
 
 /// What the facts were worked out from.
@@ -540,6 +543,13 @@ impl Workspace {
             info.aim = None;
             info.glide = None;
         }
+        // Who names it is the same until the notes have been read again.
+        let same_index = info
+            .source
+            .as_ref()
+            .is_some_and(|source| Arc::ptr_eq(&source.index, &now.index));
+        let known = info.facts.as_ref().filter(|_| same_note && same_index);
+        let known = known.map(|facts| facts.mentions);
         let (note, text, index) = (now.note.clone(), now.text.clone(), now.index.clone());
         info.source = Some(now);
         // Dropping the last job stops it, so this waits for a pause in the typing.
@@ -552,6 +562,7 @@ impl Workspace {
                     Facts {
                         overview: Overview::of(&text),
                         around: Around::of(&note, &text, &index),
+                        mentions: known.unwrap_or_else(|| mentions::count(&index, &note)),
                         note,
                     }
                 })
@@ -1376,6 +1387,33 @@ impl Workspace {
     }
 
     /// Shows the note in the middle of the Explore page.
+    /// How many places name the note and do not link to it, which opens the sheet that makes
+    /// links of them. There is none when nothing does.
+    fn render_mentions_button(
+        &self,
+        facts: &Facts,
+        palette: &Palette,
+    ) -> Option<impl IntoElement + use<>> {
+        let hover = palette.hover;
+        let said = (facts.mentions > 0).then(|| lang::mentions::mentions(facts.mentions))?;
+        let button = div()
+            .id("info-mentions")
+            .role(Role::Button)
+            .aria_label(said.clone())
+            .aria_description(lang::mentions::link_mentions())
+            .px(px(7.))
+            .rounded(px(6.))
+            .text_color(palette.fg)
+            .hover(move |style| style.bg(hover))
+            .child(said)
+            .tooltip(tip::keyed(
+                lang::mentions::name_it_with_no_link(),
+                LinkMentions,
+            ))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(LinkMentions), cx));
+        Some(button)
+    }
+
     fn render_explore_button(&self, palette: &Palette) -> impl IntoElement + use<> {
         let hover = palette.hover;
         div()

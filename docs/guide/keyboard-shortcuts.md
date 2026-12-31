@@ -132,7 +132,7 @@ These work in the inline style, with a diagram selected.
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Remove Link**, **Heading 1** to **Heading 3**, **Bulleted List**, **Numbered List**, **Quotation**, **Insert Table…**, **Convert to Table** and the **Highlight Colour**, **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image or File…** and **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Export as Word Document…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash…** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** folding or opening every heading, and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Remove Link**, **Heading 1** to **Heading 3**, **Bulleted List**, **Numbered List**, **Quotation**, **Insert Table…**, **Convert to Table** and the **Highlight Colour**, **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image or File…** and **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Export as Word Document…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note**, **Link Mentions…** and **Empty Trash…** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** folding or opening every heading, and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 
@@ -167,6 +167,16 @@ In a table these keys move through it instead. See [Writing notes](writing-notes
 | `↑` and `↓` | Move through the results |
 | `↩` | Open the result, or run the command |
 | `esc` | Close it |
+
+In the sheet that [links what names a note](finding-and-linking.md#linking-what-names-a-note):
+
+| Keys | What it does |
+|------|--------------|
+| `↑` and `↓` | Go from line to line |
+| `space` | Tick the line, or clear it |
+| `⌘A` | Clear every line, or tick them all when none is |
+| `↩` | Make the links |
+| `esc` | Close it and leave everything as it is |
 
 In the find field of a note, `↩` goes to the next match and `⇧↩` to the previous one. In the field under it, `↩` replaces the match and goes to the next.
 

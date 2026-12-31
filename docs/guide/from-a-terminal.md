@@ -217,7 +217,7 @@ Press `i` to open [note info](finding-and-linking.md#note-info) in the bottom ri
 
 - **Contents** lists the headings beside a small map of the note. `↑` and `↓` go to the section before or after, and the note moves with them. With the mouse, click a heading, or drag on the map.
 - **Stats** counts the words, sections, links and todos.
-- **Links** has the notes that link here on the left and those this one links to on the right. Choose one with `↑` and `↓`, and press `↩` to go to it.
+- **Links** has the notes that link here on the left and those this one links to on the right. Choose one with `↑` and `↓`, and press `↩` to go to it. If other notes name this one without a link, it says how many times, such as **5 mentions**. Click that, or press `.` on the note and choose **Link Mentions…**, to [make links of them](finding-and-linking.md#linking-what-names-a-note). In the box, `space` ticks a line or clears it, `a` does so for them all, and `↩` makes the links. `⌃Z` takes it back.
 - **History** lists the changes made to the note.
 
 `esc` or `i` puts the panel away. `tab` goes back to the note and leaves the map in the corner, and `→` or `i` brings the rest back.

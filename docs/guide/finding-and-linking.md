@@ -127,7 +127,7 @@ Press `⇧⌘I`, or click the button with three dots above the note and choose *
 
 - **Contents** lists the headings. Click one to go to it. Beside them is a map of the note, with a frame round the part you can see. Click the map to go to a place, or drag to move through the note.
 - **Stats** has the number of words, characters, sections and links, how long the note takes to read, and how many of its todos are done.
-- **Links** shows this note as a dot, with the notes that link to it on the left and the notes it links to on the right. Click one to open it. If there are more than fit, the last row says how many, and opens them in [Explore](#explore). **Explore** at the bottom does the same.
+- **Links** shows this note as a dot, with the notes that link to it on the left and the notes it links to on the right. Click one to open it. If there are more than fit, the last row says how many, and opens them in [Explore](#explore). **Explore** at the bottom does the same. If other notes name this one without a link, the bottom says how many times, such as **3 mentions**. Click that to [make links of them](#linking-what-names-a-note).
 - **History** lists the changes made to the note, by you, by AI assistants and by other apps, and when it was made. See [Earlier versions of a note](#earlier-versions-of-a-note).
 
 <p align="center">
@@ -395,6 +395,20 @@ Something in double brackets inside a code block, inline code, an HTML block or 
 The note opens in the view you were using, at the heading if the link names one.
 
 Following a link to a note that is not there makes it. It is made beside the note the link is in. From a daily note it is made in `Inbox`, because the daily folder holds only the days. A name with folders is made in those folders, from the top of your notes folder. The new note holds its title as a heading, opens in the edit view, and is ready to type in. Following a date that has no note makes that day's daily note. A link that cannot name a file makes nothing, and a message says **This link cannot name a note**.
+
+### Linking what names a note
+
+Notes often name another note without a link to it. To make links of those places, right-click the note in the list and choose **Link Mentions…**, or click the number of mentions at the bottom of the **Links** tab in [note info](#note-info). It is also in the **File** menu and the palette (`⌘K`).
+
+A sheet lists each place, under the note it is in, with a tick by it. Take the tick off the ones that mean something else, then press `↩`. `↑` and `↓` go from line to line, `space` ticks a line or clears it, `⌘A` clears them all or ticks them again, and `esc` leaves everything as it is.
+
+- The note is looked for by its title, its file's name and its [other names](#other-names-for-a-note), as whole words.
+- A name of one word counts only with the same capitals: "Plan" and not "plan". A name of several words counts in any case.
+- Your sentences read as they did. If one of its other names is "The launch", then "the launch" becomes `[[Project kickoff|the launch]]`.
+- Headings, code, links, tags and front matter are left out, and so are notes that already have a link to this one.
+- The sheet shows up to 300 places at once. If there are more, it says how many, and leaves them as they are. Open it again for the rest.
+
+To take it all back, press `⌘Z` while the sidebar or the note list has the keyboard. If a note has changed since the sheet was opened, it is left as it is and Russ.MD says which one.
 
 ### Showing a note inside another
 

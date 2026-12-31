@@ -507,13 +507,33 @@ name-of-the-tag = "Name of the tag"
 could-not-be-changed-without-changing = "{names} could not be changed without changing more than the tag."
 add-a-tag-to-notes = "Add a tag to {notes} notes"
 is-a-new-tag = "#{tag} is a new tag"
-changed-since-so-the-tag-was = { one = "{names} has changed since, so the tag was left as it is there.", other = "{names} have changed since, so the tag was left as it is there." }
+has-changed-since = { one = "{names} has changed since.", other = "{names} have changed since." }
+was-left-as-it-was = { one = "1 file was left as it was", other = "{count} files were left as they were" }
 not-been-downloaded = { one = "{names} has not been downloaded.", other = "{names} have not been downloaded." }
 changes = { one = " changes{front}.", other = " change{front}." }
 becomes = " becomes "
 stay-as-written = { one = " {names} stays as written: changing the tag there would change more than the tag.", other = " {names} stay as written: changing the tag there would change more than the tag." }
 files-not-downloaded = { one = " One file is not downloaded and is not looked at.", other = " {count} files are not downloaded and are not looked at." }
 files-not-read = { one = " One file could not be read.", other = " {count} files could not be read." }
+
+# Making links of the places that name a note.
+[mentions]
+link-mentions = "Link Mentions…"
+link-mentions-step = "Link Mentions"
+link-mentions-of = "Link Mentions of “{name}”"
+mentions = { one = "1 mention", other = "{count} mentions" }
+name-it-with-no-link = "Notes that name this one and have no link to it"
+it-is-named-in = "It is named in "
+places = { one = "1 place", other = "{count} places" }
+places-in-notes = "{places} in {notes}"
+with-no-link-to-it = { one = " that has no link to it. Untick what means something else.", other = " that have no link to it. Untick what means something else." }
+nothing-names-it = "No note names it without a link to it."
+more-are-not-shown = { one = " There is 1 more, which is left as it is.", other = " There are {count} more, which are left as they are." }
+link = "Link"
+link-count = { one = "Link 1 Mention", other = "Link {count} Mentions" }
+tick-all = "Tick All"
+untick-all = "Untick All"
+what-becomes-a-link = "What becomes a link"
 
 # The Todo page, and the menu of a todo.
 [todos]

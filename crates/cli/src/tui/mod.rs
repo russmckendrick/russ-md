@@ -40,6 +40,7 @@ use russmd_core::folds::Folds;
 use russmd_core::history::By;
 use russmd_core::importing::{Choices, Found as Importable, Kind as ImportKind};
 use russmd_core::index::Index;
+use russmd_core::mentions;
 use russmd_core::outside::Opened;
 use russmd_core::pins::Pins;
 use russmd_core::reach::{self, Checks};
@@ -1261,6 +1262,10 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 tagged: Arc::new(tagged),
                 unread,
             };
+        }
+        Ask::ReadMentions(note) => {
+            let found = mentions::read(&notes.root, index, &note);
+            return Told::Mentions { note, found };
         }
         Ask::GoThrough { key, tagged, retag } => {
             let ready = Box::new(retagging::go_through(&tagged, &key, retag));

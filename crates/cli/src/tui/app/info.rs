@@ -11,6 +11,7 @@ use ratatui::layout::{Position, Rect};
 use russmd_core::explore::{Around, Linked};
 use russmd_core::lang;
 use russmd_core::layout::InfoTab;
+use russmd_core::mentions;
 use russmd_core::overview::Overview;
 
 use super::{App, Ask, Column, Spot, line_start};
@@ -23,6 +24,8 @@ const REST: Duration = Duration::from_millis(400);
 pub struct Facts {
     pub overview: Overview,
     pub around: Around,
+    /// How many places name it in notes that have no link to it.
+    pub mentions: usize,
 }
 
 /// What something was worked out from: the note, the notes as they were last read, and how
@@ -125,7 +128,15 @@ impl App {
         let (Some(text), Some(found)) = (self.info_text(), &self.found) else {
             return;
         };
+        // Who names it is the same until the notes have been read again.
+        let known = info.facts.as_ref();
+        let known = known.filter(|(of, _)| (&of.0, of.1) == (&stamp.0, stamp.1));
+        let mentions = match known {
+            Some((_, facts)) => facts.mentions,
+            None => mentions::count(&found.index, &stamp.0),
+        };
         let facts = Facts {
+            mentions,
             overview: Overview::of(&text),
             around: Around::of(&stamp.0, &text, &found.index),
         };

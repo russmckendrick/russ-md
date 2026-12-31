@@ -20,6 +20,7 @@ mod importing;
 mod info;
 mod listing;
 mod marking;
+mod mentioning;
 mod mouse;
 mod organising;
 mod outside;
@@ -55,6 +56,7 @@ use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::layout::InfoTab;
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
+use russmd_core::mentions;
 use russmd_core::outside::Saved as OutsideSaved;
 use russmd_core::past::{Against, Shown as Version, Whose};
 use russmd_core::pasted::{Pasted, Picture, Saved};
@@ -85,6 +87,7 @@ pub use self::importing::{Import, Stage};
 pub use self::info::{Info, MapPlace, no_links};
 pub use self::listing::Selected;
 use self::marking::{Marking, PageText};
+pub use self::mentioning::Mentions;
 pub use self::mouse::{Spot, matters};
 pub use self::outside::{Errand, File};
 pub use self::past::{Past, Sheet, is_told};
@@ -344,6 +347,8 @@ pub enum Ask {
         key: String,
         notes: Vec<Has>,
     },
+    /// Read the notes that name this one and have no link to it.
+    ReadMentions(PathBuf),
     /// Work out what that would change in them.
     GoThrough {
         key: String,
@@ -463,6 +468,7 @@ impl Ask {
                 | Ask::PutAwayFile { .. }
                 | Ask::ReadImport { .. }
                 | Ask::ReadTagged { .. }
+                | Ask::ReadMentions(_)
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
                 | Ask::Set(_)
@@ -577,6 +583,11 @@ pub enum Told {
     GoneThrough {
         key: String,
         ready: Box<Ready>,
+    },
+    /// The notes that name `note`.
+    Mentions {
+        note: PathBuf,
+        found: mentions::Found,
     },
     /// A note was made, to be gone to once the folder has been read.
     Made(PathBuf),
@@ -958,6 +969,7 @@ pub struct App {
     going: Option<(PathBuf, Option<usize>)>,
     pub picker: Option<Picker>,
     pub tag_sheet: Option<TagSheet>,
+    pub mentions: Option<Mentions>,
     pub form: Option<Form>,
     /// The file that the page is of, if that is not of the notes.
     pub file: Option<File>,
@@ -1111,6 +1123,7 @@ impl App {
             going: None,
             picker: None,
             tag_sheet: None,
+            mentions: None,
             importing: None,
             file: None,
             recent: Vec::new(),
@@ -1749,6 +1762,7 @@ impl App {
                 unread,
             } => self.tagged(&key, tagged, unread),
             Told::GoneThrough { key, ready } => self.gone_through(&key, *ready),
+            Told::Mentions { note, found } => self.mentions_read(&note, found),
             Told::Made(rel) => self.was_made(rel),
             Told::MadeWith { rel, links } => {
                 self.was_made(rel.clone());
@@ -2260,6 +2274,9 @@ impl App {
         if self.tag_sheet.is_some() {
             return self.tag_sheet_paste(text);
         }
+        if self.mentions.is_some() {
+            return;
+        }
         if self.panes.is_some() && self.picker.is_none() {
             return self.panes_paste(text);
         }
@@ -2391,6 +2408,7 @@ impl App {
             if self.typing.take().is_some()
                 || self.picker.take().is_some()
                 || self.tag_sheet.take().is_some()
+                || self.mentions.take().is_some()
                 || self.form.take().is_some()
             {
                 return None;
@@ -2406,6 +2424,9 @@ impl App {
         }
         if self.tag_sheet.is_some() {
             return self.tag_sheet_key(key);
+        }
+        if self.mentions.is_some() {
+            return self.mentions_key(key);
         }
         if self.form.is_some() {
             return self.form_key(key);
@@ -2469,7 +2490,7 @@ impl App {
     /// `None` for a key that is for the page.
     fn beside_key(&mut self, key: KeyEvent) -> Option<Option<Ask>> {
         let boxed = self.help || self.typing.is_some() || self.searching;
-        if boxed || self.tag_sheet.is_some() || self.form.is_some() {
+        if boxed || self.tag_sheet.is_some() || self.mentions.is_some() || self.form.is_some() {
             return None;
         }
         if self.info_has_keys() {

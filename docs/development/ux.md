@@ -70,7 +70,7 @@ In this order, with a line between the groups and without what does not apply. `
 
 1. Open it, or begin something in it: Open in New Window, New Note, New Folder, Add a Link…
 2. Its name and its place: Pin Note, Rename, Duplicate, Customise…, Move To ▸, Tags ▸
-3. Take it elsewhere: Share…, Explore Links, Copy Link, the Finder
+3. Take it elsewhere: Share…, Explore Links, Link Mentions…, Copy Link, the Finder
 4. Show Note Info, Show Earlier Versions, then the exports and Print…, in the File menu's order
 5. Deselect
 6. Move to Trash, always last and always alone
@@ -93,7 +93,7 @@ The icons are the `Icon` enum in `crates/app/src/assets.rs`. If the meaning is h
 | Icon | Means | Used |
 |------|-------|------|
 | `Calendar` | A day, or a view of days | Today, the way to the daily calendar, Todo as a calendar, giving a due day |
-| `Notes` | A note | All notes, a note in the palette |
+| `Notes` | A note | All notes, a note in the palette, the sheet about what names a note |
 | `Inbox` | Not filed yet | Inbox, Unsorted links |
 | `Folder`, `Tag` | A folder, a tag | The sidebar, where a note is, the sheets about them |
 | `Todo`, `Links`, `Explore` | Todos, saved web pages, the map | Their rows and Settings panes, a saved page in results |
@@ -209,6 +209,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **The keyboard** goes to the first field when a sheet or a bar opens, and back to what had it when it closes (`back_to`). A change that `⌘Z` takes back puts it in the sidebar, where that key does so.
 - **The buttons of a sheet** are at the right: Cancel, then a verb that says what will happen. Never OK, and no key written on a button (proposed).
 - **What can be undone does not ask.** Moving, renaming and Move to Trash happen at once. What cannot be undone asks first and says what will go: Empty Trash, Delete Now, Clear History.
+- **What is changed in many places at once is shown first,** each place on its own line under the note it is in, as when a tag is renamed. Where a place may be something else, each line has a tick, all of them ticked to begin with: `↑` `↓` choose a line, `space` ticks it or clears it, and `⌘A` (`a` in a terminal) does so for them all. The verb on the button says how many are ticked: Link 4 Mentions. Nothing is changed that was not shown.
 - **Choosing from many** is a sheet with a search field at the top and the choices under it, where the arrows move and `↩` chooses, as in the palette, the folder panel and the templates (`⌥⌘N`). What is done to one of the choices is in its own menu there. Templates have that in Settings (section 2), and Manage Templates… at the foot goes there.
 - **What a kind of note needs while it is written** is in a bar over the note for as long as it is open, as on a template: what it is, at the left, and what can be done, at the right. It is not a callout, which is about something that happened.
 

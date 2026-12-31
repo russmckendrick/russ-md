@@ -77,6 +77,11 @@ pub(super) enum Job {
         notes: Vec<PathBuf>,
         edits: Vec<(String, String)>,
     },
+    /// Links made of the places that name a note, with the edits as for a tag.
+    LinkMentions {
+        notes: Vec<PathBuf>,
+        edits: Vec<(String, String)>,
+    },
     Undo,
     Redo,
 }
@@ -92,6 +97,7 @@ impl Job {
             Job::Retag { retag, .. } if retag.adds() => lang::folders::add_tag(),
             Job::Retag { retag, .. } if retag.to().is_some() => lang::folders::rename_tag(),
             Job::Retag { .. } => lang::folders::remove_tag(),
+            Job::LinkMentions { .. } => lang::mentions::link_mentions_step(),
             Job::Undo | Job::Redo => "",
         }
     }
@@ -102,7 +108,8 @@ impl Job {
             Job::MoveNotes { notes, .. }
             | Job::Duplicate { notes }
             | Job::TrashNotes { notes }
-            | Job::Retag { notes, .. } => notes,
+            | Job::Retag { notes, .. }
+            | Job::LinkMentions { notes, .. } => notes,
             Job::RenameNote { note, .. } => std::slice::from_mut(note),
             Job::MoveFolder { folder, .. }
             | Job::RenameFolder { folder, .. }
@@ -364,7 +371,7 @@ impl Workspace {
     // ----- One job ---------------------------------------------------------------------
 
     fn begin(&mut self, job: Job, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
-        let (name, retag, way, acts) = match job {
+        let (name, retag, way, tagged, acts) = match job {
             Job::Undo | Job::Redo => {
                 let way = if matches!(job, Job::Undo) {
                     Way::Back
@@ -381,15 +388,17 @@ impl Workspace {
                     .rev()
                     .map(|change| change.back(|rel, folder| self.discard(rel, folder, cx)))
                     .collect();
+                let tagged = step.retag.is_some();
                 let retag = step.retag.as_ref().and_then(Retag::back);
-                (step.name, retag, way, acts)
+                (step.name, retag, way, tagged, acts)
             }
             job => {
                 let retag = match &job {
                     Job::Retag { retag, .. } => Some(retag.clone()),
                     _ => None,
                 };
-                (job.name(), retag, Way::Forward, self.acts_for(job, cx))
+                let (name, tagged) = (job.name(), retag.is_some());
+                (name, retag, Way::Forward, tagged, self.acts_for(job, cx))
             }
         };
         let mut moved_on = Vec::new();
@@ -405,7 +414,7 @@ impl Workspace {
             .iter()
             .any(|act| matches!(act, Act::Rewrite { .. } | Act::RewriteOpen { .. }))
         {
-            By::Tag
+            if tagged { By::Tag } else { By::Links }
         } else {
             By::You
         };
@@ -563,6 +572,16 @@ impl Workspace {
                     was,
                     now,
                     retag: Some(retag.clone()),
+                })
+                .collect(),
+            Job::LinkMentions { notes, edits } => notes
+                .into_iter()
+                .zip(edits)
+                .map(|(note, (was, now))| Act::Rewrite {
+                    note,
+                    was,
+                    now,
+                    retag: None,
                 })
                 .collect(),
             Job::Undo | Job::Redo => Vec::new(),

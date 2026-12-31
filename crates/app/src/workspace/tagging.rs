@@ -23,6 +23,7 @@ use russmd_core::{lang, tags};
 
 use super::filing::Job;
 use super::info::past::{Size, render_line};
+use super::mentioning::note_name;
 use super::{Selection, Workspace, icon};
 use crate::actions::{
     ChangeTag, CloseTagPanel, RemoveShownTag, RemoveTag, RenameShownTag, RenameTag,
@@ -477,7 +478,7 @@ impl Workspace {
 
 // ----- Small pieces ----------------------------------------------------------------------
 
-fn told(words: &[(String, bool)], palette: &Palette) -> StyledText {
+pub(super) fn told(words: &[(String, bool)], palette: &Palette) -> StyledText {
     let mut text = String::new();
     let mut heavy = Vec::new();
     for (words, matters) in words {
@@ -510,30 +511,7 @@ fn render_preview(
         .enumerate();
     let more = panel.sheet.ready.as_ref().map_or(0, |ready| ready.more);
     let rows = rows.map(|(at, row)| match row {
-        Row::Note { title, folder } => div()
-            .flex()
-            .items_baseline()
-            .gap(px(8.))
-            .mx(px(16.))
-            .mt(px(10.))
-            .mb(px(2.))
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .font_family(SANS)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(13.))
-                    .child(title.clone()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(11.))
-                    .text_color(palette.muted)
-                    .child(folder.clone()),
-            )
-            .into_any_element(),
+        Row::Note { title, folder } => note_name(title, folder, palette),
         Row::Line(line) => div()
             .w_full()
             .px(px(8.))

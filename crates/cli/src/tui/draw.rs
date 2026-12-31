@@ -8,6 +8,7 @@ mod exploring;
 mod form;
 mod importing;
 mod info;
+mod mentioning;
 mod over;
 mod past;
 mod picker;
@@ -265,6 +266,8 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         form::form(app, frame, area);
     } else if app.tag_sheet.is_some() {
         tagging::tag_sheet(app, frame, area);
+    } else if app.mentions.is_some() {
+        mentioning::mentions(app, frame, area);
     }
     if app.import_box().is_some() {
         importing::import(app, frame, area);
@@ -754,6 +757,18 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             const {
                 &[
                     ("↑ ↓", lang::terminal::move_it()),
+                    ("esc", lang::terminal::close()),
+                ]
+            },
+            &[],
+        );
+    }
+    if app.mentions.is_some() {
+        return (
+            const {
+                &[
+                    ("↑ ↓", lang::terminal::move_it()),
+                    ("space", lang::terminal::tick()),
                     ("esc", lang::terminal::close()),
                 ]
             },

@@ -17,6 +17,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Your macOS text replacements work in notes.** Type a shortcut you have set in System Settings → Keyboard, such as `omw`, and a space or a full stop, and it is replaced. `⌘Z` gives you back what you typed. Code and links are left alone. They work in quick capture and the terminal version too, and can be turned off in Settings → Editor.
 - **Link to a heading without typing it out.** Type `#` after a note's name in `[[` and its headings are offered. Part of the name is enough: `[[kick#` finds the headings of Project kickoff. `[[#` has those of the note you are in. It works in Source, Inline and the terminal version.
 - **A note can go by other names.** List them under `aliases:` in its front matter, as in Obsidian, and links, `⌘K`, search and what is offered after `[[` all find the note by them. It works in the terminal version and for `russmd show` too.
+- **Make links of the places that name a note.** The Links tab of note info says how many times other notes name this one without a link, such as "3 mentions". Click it, or choose **Link Mentions…** in the note's menu, and tick the places to link. Your sentences read the same, and one `⌘Z` takes it all back. It works in the terminal version too.
 
 ## Changed
 
@@ -27,3 +28,4 @@ What has changed on `main` since the last release. A change that a user of the a
 ## Fixed
 
 - A printed note has the highlight colour you chose in Settings. Before, it always had the yellow one.
+- In the terminal version, a note's history says "You changed a tag" when you did. Before, it said "You edited".

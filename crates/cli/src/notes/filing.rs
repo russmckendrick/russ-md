@@ -71,6 +71,11 @@ pub enum Job {
         notes: Vec<PathBuf>,
         edits: Vec<(String, String)>,
     },
+    /// Makes links of the places that name a note, with the edits as for a tag.
+    LinkMentions {
+        notes: Vec<PathBuf>,
+        edits: Vec<(String, String)>,
+    },
     /// Takes a step back, or does it again.
     Turn {
         way: Way,
@@ -86,7 +91,8 @@ impl Job {
             | Job::Duplicate { notes }
             | Job::Trash { notes }
             | Job::Tag { notes, .. }
-            | Job::Retag { notes, .. } => notes,
+            | Job::Retag { notes, .. }
+            | Job::LinkMentions { notes, .. } => notes,
             Job::Rename { note, .. } | Job::FollowTitle { note, .. } => std::slice::from_mut(note),
             Job::MoveFolder { folder, into } => {
                 if let Some(now) = followed(into, from, to) {
@@ -141,14 +147,14 @@ pub struct Binned {
 }
 
 /// Writes each note as it is to be, if it still holds what it did.
-fn rewrites(notes: Vec<PathBuf>, edits: Vec<(String, String)>, retag: &Retag) -> Vec<Act> {
+fn rewrites(notes: Vec<PathBuf>, edits: Vec<(String, String)>, retag: Option<&Retag>) -> Vec<Act> {
     let edits = notes.into_iter().zip(edits);
     edits
         .map(|(note, (was, now))| Act::Rewrite {
             note,
             was,
             now,
-            retag: Some(retag.clone()),
+            retag: retag.cloned(),
         })
         .collect()
 }
@@ -200,6 +206,7 @@ impl Notes {
         };
         let (mut left, mut away) = (Vec::new(), Vec::new());
         let mut retagged = None;
+        let mut tagged = matches!(job, Job::Tag { .. } | Job::Retag { .. });
         let mut follows = false;
         let (name, way, acts): (_, _, Vec<Act>) = match job {
             Job::Move { notes, folder } => (
@@ -269,7 +276,7 @@ impl Notes {
                 if let Some(retag) = retag {
                     let edits = retagging::edits(&self.root, here, &retag);
                     left = edits.left;
-                    acts = rewrites(edits.notes, edits.edits, &retag);
+                    acts = rewrites(edits.notes, edits.edits, Some(&retag));
                     retagged = Some(retag);
                 }
                 (name, Way::Forward, acts)
@@ -284,12 +291,17 @@ impl Notes {
                 } else {
                     lang::folders::remove_tag()
                 };
-                let acts = rewrites(notes, edits, &retag);
+                let acts = rewrites(notes, edits, Some(&retag));
                 retagged = Some(retag);
                 (name, Way::Forward, acts)
             }
+            Job::LinkMentions { notes, edits } => {
+                let acts = rewrites(notes, edits, None);
+                (lang::mentions::link_mentions_step(), Way::Forward, acts)
+            }
             // The last thing done is the first taken back.
             Job::Turn { way, step } => {
+                tagged = step.retag.is_some();
                 retagged = step.retag.as_ref().and_then(Retag::back);
                 let changes = step.changes.into_iter().rev();
                 let back = |change: Change| change.back(|rel, folder| self.discard(rel, folder));
@@ -306,14 +318,22 @@ impl Notes {
             links: PathBuf::from(settings.links_folder()),
             templates: settings.templates_folder().to_owned(),
         };
-        let done = history::writing(&self.history(), By::You, || tools.run(acts, None, None));
+        // Only a tag and links are changed in notes that may never have been looked at.
+        let rewritten = acts.iter().any(|act| matches!(act, Act::Rewrite { .. }));
+        let by = match (rewritten, tagged) {
+            (true, true) => By::Tag,
+            (true, false) => By::Links,
+            (false, _) => By::You,
+        };
+        let done = history::writing(&self.history(), by, || tools.run(acts, None, None));
         let (pins, folders, lost) = self.carry(&done);
         let unlinked = self.relink(index, &done);
         let moves = done.moves();
-        // Which notes kept their tag is said by name.
-        let (named, others) = match retagged {
-            Some(_) => (done.failed, Vec::new()),
-            None => (Vec::new(), done.failed),
+        // Which notes were left as they were is said by name.
+        let (named, others) = if rewritten {
+            (done.failed, Vec::new())
+        } else {
+            (Vec::new(), done.failed)
         };
         let others = others.into_iter().map(|(_, problem)| problem);
         let problems = done.problems.into_iter().chain(others).chain(lost);

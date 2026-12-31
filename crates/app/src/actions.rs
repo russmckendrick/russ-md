@@ -74,6 +74,21 @@ actions!(
         /// Choose the next of the tags it offers, or the one before.
         NextTagChoice,
         PreviousTagChoice,
+        /// Make links of the places that name the open note: opens a sheet that shows them.
+        LinkMentions,
+        /// Close that sheet, changing nothing: `esc`.
+        CloseMentions,
+        /// Make links of the lines that are ticked in it.
+        LinkTicked,
+        /// Go to its next line, or the one before, the first or the last.
+        NextMention,
+        PreviousMention,
+        FirstMention,
+        LastMention,
+        /// Tick the line, or take its tick away.
+        TickMention,
+        /// Tick every line, or none when any is ticked.
+        TickAllMentions,
         /// Give the folder on show an icon and a description.
         CustomiseShownFolder,
         /// Close the panel a folder's icon and description are given in, keeping what the
@@ -1482,6 +1497,21 @@ pub struct ExploreNote {
     pub note: PathBuf,
 }
 
+/// Make links of the places that name a note and have no link to it: opens a sheet that
+/// shows them. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct LinkMentionsOf {
+    pub note: PathBuf,
+}
+
+/// Tick one of the lines in that sheet, or take its tick away.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct TickMentionAt {
+    pub nth: usize,
+}
+
 /// Show one folder's notes on the Explore page's map and fade the rest, or show them all
 /// again if it is the one on show.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -2417,6 +2447,16 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("enter", SaveNewTag, Some(workspace::ADD_TAG_CONTEXT)),
         KeyBinding::new("down", NextTagChoice, Some(workspace::ADD_TAG_KEYS)),
         KeyBinding::new("up", PreviousTagChoice, Some(workspace::ADD_TAG_KEYS)),
+        KeyBinding::new("escape", CloseMentions, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("enter", LinkTicked, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("down", NextMention, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("up", PreviousMention, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("home", FirstMention, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("end", LastMention, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("alt-up", FirstMention, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("alt-down", LastMention, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("space", TickMention, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("cmd-a", TickAllMentions, Some(workspace::MENTIONS_CONTEXT)),
         KeyBinding::new(
             "left",
             PreviousFolderIcon,
@@ -3042,6 +3082,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (lang::common::rename_note(), Box::new(RenameOpenNote)),
         (lang::common::duplicate_note(), Box::new(DuplicateOpenNote)),
         (lang::common::add_tag(), Box::new(AddTagToOpenNote)),
+        (lang::mentions::link_mentions(), Box::new(LinkMentions)),
         (
             lang::commands::sort_notes_by_date_edited(),
             Box::new(SetNoteSort { by: SortBy::Edited }),

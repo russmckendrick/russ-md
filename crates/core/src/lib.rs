@@ -106,6 +106,7 @@ pub mod markdown;
 pub mod marker;
 pub mod markup;
 pub mod maths;
+pub mod mentions;
 pub mod note;
 pub mod outside;
 pub mod overview;

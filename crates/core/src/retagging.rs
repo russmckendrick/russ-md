@@ -485,8 +485,8 @@ impl Sheet {
 
 // ----- What is said afterwards ---------------------------------------------------------------
 
-/// Which notes a change left as they were, because something else had changed them or they
-/// could not be written: a title, and more about it.
+/// Which notes a change to a tag, or making links, left as they were, because something else
+/// had changed them or they could not be written: a title, and more about it.
 pub fn left_after(
     library: &Library,
     changed: &[PathBuf],
@@ -495,21 +495,13 @@ pub fn left_after(
     let mut said = Vec::new();
     if !changed.is_empty() {
         let names = quoted(library, changed);
-        said.push(lang::tags::changed_since_so_the_tag_was(
-            changed.len(),
-            names,
-        ));
+        said.push(lang::tags::has_changed_since(changed.len(), names));
     }
     if !failed.is_empty() {
         said.push(lang::tags::could_not_be_written(quoted(library, failed)));
     }
-    let count = lang::common::files(changed.len() + failed.len());
-    (!said.is_empty()).then(|| {
-        (
-            lang::tags::the_tag_was_not_changed_in(count),
-            said.join(" "),
-        )
-    })
+    let count = changed.len() + failed.len();
+    (!said.is_empty()).then(|| (lang::tags::was_left_as_it_was(count), said.join(" ")))
 }
 
 /// Which notes a tag could not be put in or taken off, because more than the tag would

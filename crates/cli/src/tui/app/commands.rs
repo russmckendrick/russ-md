@@ -114,6 +114,8 @@ pub enum Command {
     Explore,
     ExploreNote,
     ExploreThis(PathBuf),
+    /// Make links of the places that name the note.
+    LinkMentions,
     /// On the map, show one folder's notes, or every folder's, and zoom.
     MapFolder(Option<PathBuf>),
     /// Open a markdown file from outside the notes: ask for its path, or list those that have
@@ -209,6 +211,7 @@ impl Command {
                 | Do::ShowInFinder
                 | Do::Export(_)
                 | Do::ExploreNote
+                | Do::LinkMentions
                 | Do::LinksHere
                 | Do::NoteInfo
                 | Do::ShowHistory
@@ -561,6 +564,10 @@ impl App {
                 self.explore_note(&note);
             }
             Command::ExploreThis(note) => self.explore_note(&note),
+            Command::LinkMentions => {
+                let note = self.a_note(on)?;
+                self.open_mentions(note);
+            }
             Command::MapFolder(folder) => self.pick_map_folder(folder.as_deref()),
             Command::ZoomMap(closer) => self.zoom_map(closer),
             Command::WholeMap => self.explore.on.wanted = View::WHOLE,
@@ -1089,6 +1096,12 @@ impl App {
                 lang::commands::explore_links_of_note(),
                 "",
                 Do::ExploreNote,
+            ),
+            (
+                is_note,
+                lang::mentions::link_mentions(),
+                "",
+                Do::LinkMentions,
             ),
             (true, lang::common::add_a_todo(), "t", Do::AddTodo),
             (
@@ -1678,6 +1691,7 @@ impl App {
             item(lang::common::tags(), "#", Do::Tags),
             Offer::rule(),
             item(lang::folders::explore_links(), "", Do::ExploreNote),
+            item(lang::mentions::link_mentions(), "", Do::LinkMentions),
             item(lang::folders::copy_link(), "", Do::CopyLink),
         ];
         if self.has_clipboard {

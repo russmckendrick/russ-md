@@ -36,6 +36,7 @@ mod inline;
 mod keyboard;
 mod linking;
 mod list_header;
+mod mentioning;
 mod organise;
 mod outside;
 mod palette;
@@ -132,6 +133,7 @@ pub use finding::FIND_FIELD_KEYS;
 pub use info::INFO_CONTEXT;
 pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
+pub use mentioning::MENTIONS_CONTEXT;
 pub use reading::DIAGRAM_CONTEXT;
 pub use saved::{
     ADD_LINK_CONTEXT, Asks, BOX_WIDTH, LINKS_CONTEXT, LINKS_KEYS, LinkBox, PAGE_CONTEXT, PAGE_KEYS,
@@ -443,6 +445,7 @@ pub struct Workspace {
     chooser: Option<templates::Chooser>,
     tag_panel: Option<tagging::TagPanel>,
     add_tag: Option<tagging::AddTagPanel>,
+    mentions: Option<mentioning::MentionsPanel>,
     keep_search: Option<search::KeepSearchPanel>,
     /// A column that was hidden or shown and has not finished sliding.
     slide: Option<columns::Slide>,
@@ -858,6 +861,7 @@ impl Workspace {
             chooser: None,
             tag_panel: None,
             add_tag: None,
+            mentions: None,
             keep_search: None,
             info: if alone {
                 None
@@ -3318,6 +3322,17 @@ impl Workspace {
             .on_action(cx.listener(Self::next_tag_choice))
             .on_action(cx.listener(Self::previous_tag_choice))
             .on_action(cx.listener(Self::change_tag))
+            .on_action(cx.listener(Self::link_mentions))
+            .on_action(cx.listener(Self::link_mentions_of))
+            .on_action(cx.listener(Self::close_mentions))
+            .on_action(cx.listener(Self::link_ticked))
+            .on_action(cx.listener(Self::next_mention))
+            .on_action(cx.listener(Self::previous_mention))
+            .on_action(cx.listener(Self::first_mention))
+            .on_action(cx.listener(Self::last_mention))
+            .on_action(cx.listener(Self::tick_mention))
+            .on_action(cx.listener(Self::tick_mention_at))
+            .on_action(cx.listener(Self::tick_all_mentions))
             .on_action(cx.listener(Self::save_folder))
             .on_action(cx.listener(Self::choose_folder_icon))
             .on_action(cx.listener(Self::previous_folder_icon))
@@ -3486,6 +3501,7 @@ impl Render for Workspace {
             .children(self.render_chooser(&palette, window, cx))
             .children(self.render_tag_panel(&palette, cx))
             .children(self.render_add_tag(&palette, cx))
+            .children(self.render_mentions(&palette, cx))
             .children(self.render_keep_search(&palette, cx))
             .children(self.render_add_link(&palette, cx))
             .children(self.render_zoom(&palette, cx))

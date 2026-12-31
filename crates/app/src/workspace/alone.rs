@@ -17,9 +17,9 @@ use super::linking::{Moved, relink_at_exit};
 use super::{Selection, SheetState, Workspace};
 use crate::actions::{
     AddTagTo, AddTagToOpenNote, DuplicateNotes, DuplicateOpenNote, EmptyTrash, ExploreNote,
-    ExploreOpenNote, MoveNotes, NewFolder, OpenNoteInWindow, OpenNoteWindow, OpenPalette,
-    RenameNote, RenameOpenNote, SearchNotes, SetNotesTag, ShowAllNotes, ShowFolder, ShowInbox,
-    ShowNoteWindow, ShowTag, TrashNotes, TrashOpenNote,
+    ExploreOpenNote, LinkMentions, LinkMentionsOf, MoveNotes, NewFolder, OpenNoteInWindow,
+    OpenNoteWindow, OpenPalette, RenameNote, RenameOpenNote, SearchNotes, SetNotesTag,
+    ShowAllNotes, ShowFolder, ShowInbox, ShowNoteWindow, ShowTag, TrashNotes, TrashOpenNote,
 };
 use crate::document;
 use crate::note_window::{self, Seed};
@@ -258,6 +258,7 @@ impl Workspace {
     ) -> Stateful<Div> {
         let root = Self::finding_actions(root);
         let root = forward::<ExploreNote>(root, true, Self::explore_note);
+        let root = forward::<LinkMentionsOf>(root, true, Self::link_mentions_of);
         let root = forward::<RenameNote>(root, true, Self::rename_note);
         let root = forward::<MoveNotes>(root, false, Self::move_notes);
         let root = forward::<DuplicateNotes>(root, true, Self::duplicate_notes);
@@ -267,6 +268,11 @@ impl Workspace {
         root.on_action(cx.listener(|this, _: &ExploreOpenNote, window, cx| {
             if let Some(note) = this.open.clone() {
                 window.dispatch_action(Box::new(ExploreNote { note }), cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &LinkMentions, window, cx| {
+            if let Some(note) = this.open.clone() {
+                window.dispatch_action(Box::new(LinkMentionsOf { note }), cx);
             }
         }))
         .on_action(cx.listener(|this, _: &TrashOpenNote, window, cx| {

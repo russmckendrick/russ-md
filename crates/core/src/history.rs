@@ -60,7 +60,8 @@ pub enum By {
     Mine,
     /// The user renamed or removed a tag.
     Tag,
-    /// Links were brought up to date after a note was moved or renamed.
+    /// Links were brought up to date after a note was moved or renamed, or were made of the
+    /// places that name a note.
     Links,
     /// Something other than the app and its MCP server.
     Outside,

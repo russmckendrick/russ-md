@@ -473,8 +473,14 @@ fn links(app: &mut App, frame: &mut Frame<'_>, page: Rect, look: &Look) {
         return;
     };
     let [here, out] = &sides;
+    let foot = usize::from(page.height).saturating_sub(1);
     if here.is_empty() && out.is_empty() {
-        return nothing(frame, page, no_links(app.found.is_some()), look);
+        nothing(frame, page, no_links(app.found.is_some()), look);
+        return mentions(app, frame, inside(row(page, foot)), look);
+    }
+    // Over the title of the one that is chosen, where there is room for both.
+    if page.height > 6 {
+        mentions(app, frame, inside(row(page, foot - 1)), look);
     }
     let chosen = app.info.as_ref().map_or(0, |info| info.at);
     let line = inside(row(page, 0));
@@ -492,7 +498,7 @@ fn links(app: &mut App, frame: &mut Frame<'_>, page: Rect, look: &Look) {
         );
     }
     // The title of the one that is chosen is said whole under them, since most are cut short.
-    let foot = inside(row(page, usize::from(page.height).saturating_sub(1)));
+    let foot = inside(row(page, foot));
     let name = lang::common::explore();
     if let Some(link) = app.chosen_link() {
         let room = usize::from(foot.width).saturating_sub(name.width() + 2);
@@ -600,6 +606,22 @@ fn links(app: &mut App, frame: &mut Frame<'_>, page: Rect, look: &Look) {
         }
         app.drew(area, Spot::InfoRow(nth));
     }
+}
+
+/// How many places name the note and do not link to it, which opens the sheet that makes
+/// links of them. Nothing is said when none does.
+fn mentions(app: &mut App, frame: &mut Frame<'_>, line: Rect, look: &Look) {
+    let count = app.facts().map_or(0, |facts| facts.mentions);
+    if count == 0 {
+        return;
+    }
+    let said = lang::mentions::mentions(count);
+    let area = Rect {
+        width: u16::try_from(said.width()).unwrap_or(0).min(line.width),
+        ..line
+    };
+    put(frame, area, Line::styled(said, look.text));
+    app.drew(area, Spot::Do(Do::LinkMentions));
 }
 
 /// A day is said as the note list says it, which is shorter.

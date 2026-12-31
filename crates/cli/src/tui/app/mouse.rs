@@ -19,6 +19,11 @@ pub enum Spot {
     Place(Place),
     /// What `↩` does in the sheet that changes a tag.
     ChangeTag,
+    /// One of the lines that name a note, by its number; what ticks them all; and what `↩`
+    /// does in the sheet they are in.
+    Mention(usize),
+    TickMentions,
+    LinkMentions,
     /// A field of a box, and what keeps the box.
     Field(usize),
     KeepForm,
@@ -157,7 +162,7 @@ impl App {
     /// Whether something is up over the page that has the mouse to itself.
     fn is_boxed(&self) -> bool {
         let boxed = self.picker.is_some() || self.tag_sheet.is_some() || self.form.is_some();
-        boxed || self.import_box().is_some()
+        boxed || self.mentions.is_some() || self.import_box().is_some()
     }
 
     /// Opens the menu of what is under the pointer. It chooses nothing, but for a todo, whose
@@ -232,6 +237,20 @@ impl App {
                 Some(Spot::ChangeTag) => return self.change_tag(),
                 Some(Spot::Over) => {}
                 _ if open.is_untouched() => self.tag_sheet = None,
+                _ => {}
+            }
+            return None;
+        }
+        if let Some(open) = &mut self.mentions {
+            match spot {
+                Some(Spot::Mention(nth)) => {
+                    open.sheet.turn(nth);
+                    open.follows = false;
+                }
+                Some(Spot::TickMentions) => open.sheet.turn_all(),
+                Some(Spot::LinkMentions) => return self.link_mentions(),
+                Some(Spot::Over) => {}
+                _ if open.sheet.is_untouched() => self.mentions = None,
                 _ => {}
             }
             return None;
@@ -314,6 +333,7 @@ impl App {
             Spot::Info | Spot::InfoRow(_) | Spot::Map | Spot::Do(_) => {}
             Spot::Chart | Spot::Star(_) | Spot::Connections | Spot::Connection(_) => {}
             Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
+            Spot::Mention(_) | Spot::TickMentions | Spot::LinkMentions => {}
             Spot::ImportSwitch(_) | Spot::GoOnWithImport => {}
         }
         None
@@ -341,6 +361,9 @@ impl App {
         }
         if self.tag_sheet.is_some() {
             return self.tag_sheet_wheel(by * TURN);
+        }
+        if self.mentions.is_some() {
+            return self.mentions_wheel(by * TURN);
         }
         if self.form.is_some() {
             return;

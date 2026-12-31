@@ -541,6 +541,23 @@ impl Index {
             .map(|entry| (entry.rel.as_path(), entry.text.as_str()))
     }
 
+    /// The notes whose text, in lower case, `is_wanted`: the path, the text, and that in lower
+    /// case.
+    pub(crate) fn texts_that(
+        &self,
+        is_wanted: impl Fn(&str) -> bool,
+    ) -> impl Iterator<Item = (&Path, &str, &str)> {
+        self.notes()
+            .filter(move |entry| !entry.unread && is_wanted(&entry.folded))
+            .map(|entry| {
+                (
+                    entry.rel.as_path(),
+                    entry.text.as_str(),
+                    entry.folded.as_str(),
+                )
+            })
+    }
+
     /// The files the notes show whose text can be read, those of the newest note first. One
     /// that two notes show is here twice.
     pub(crate) fn files_with_text(&self) -> impl Iterator<Item = &Path> {
@@ -1455,7 +1472,7 @@ fn line_at(text: &str, at: usize) -> (usize, Range<usize>) {
 
 /// A matching line as it is shown: without the white space around it, and starting near
 /// the first match when that is a long way in.
-fn shown(
+pub(crate) fn shown(
     text: &str,
     number: usize,
     line: Range<usize>,

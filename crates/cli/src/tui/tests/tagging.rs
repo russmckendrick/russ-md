@@ -201,7 +201,7 @@ fn a_note_that_has_changed_since_keeps_its_tag_and_is_named() {
     run.does(KeyCode::Enter);
     assert!(run.read("Plan.md").contains("#works"));
     assert_eq!(run.read("Sam.md"), newer);
-    let said = "The tag was not changed in 1 file. “Sam” has changed since, so the tag was left as it is there.";
+    let said = "1 file was left as it was. “Sam” has changed since.";
     assert_eq!(run.said(), said);
 }
 

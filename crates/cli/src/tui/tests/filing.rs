@@ -510,6 +510,7 @@ fn the_menu_is_that_of_what_is_under_the_pointer_and_chooses_nothing() {
             "Tags",
             "-",
             "Explore Links",
+            "Link Mentions…",
             "Copy Link",
             "Show in Finder",
             "-",

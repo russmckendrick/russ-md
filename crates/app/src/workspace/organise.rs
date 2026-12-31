@@ -17,10 +17,10 @@ use super::filing::Job;
 use super::{Renaming, Selection, SheetState, Workspace};
 use crate::actions::{
     CancelName, ChooseTemplate, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder,
-    DuplicateNotes, DuplicateOpenNote, ExploreNote, MoveFolder, MoveNotes, NewFolder, NewFolderIn,
-    NewFromTemplate, NewNote, NewNoteIn, OpenNoteInWindow, RenameFolder, RenameNote,
-    RenameOpenNote, RevealInFinder, SaveAsTemplate, SetNotesPinned, ShareNotes, TrashFolder,
-    TrashNotes, TrashOpenNote,
+    DuplicateNotes, DuplicateOpenNote, ExploreNote, LinkMentionsOf, MoveFolder, MoveNotes,
+    NewFolder, NewFolderIn, NewFromTemplate, NewNote, NewNoteIn, OpenNoteInWindow, RenameFolder,
+    RenameNote, RenameOpenNote, RevealInFinder, SaveAsTemplate, SetNotesPinned, ShareNotes,
+    TrashFolder, TrashNotes, TrashOpenNote,
 };
 use crate::document::InFlight;
 use crate::menus::Entry;
@@ -664,6 +664,10 @@ impl Workspace {
                 Entry::item(
                     lang::folders::explore_links(),
                     ExploreNote { note: note.clone() },
+                ),
+                Entry::item(
+                    lang::mentions::link_mentions(),
+                    LinkMentionsOf { note: note.clone() },
                 ),
                 Entry::item(
                     lang::folders::copy_link(),

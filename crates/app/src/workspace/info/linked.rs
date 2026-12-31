@@ -4,7 +4,7 @@
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Animation, AnimationExt, AnyElement, FontWeight, InteractiveElement, IntoElement,
+    Animation, AnimationExt, AnyElement, Div, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, canvas, div, px,
 };
 use russmd_core::{dates, lang};
@@ -49,6 +49,21 @@ fn across(width: f32, here: bool, out: bool) -> (f32, f32) {
     }
 }
 
+/// A row of words over the picture, or under it.
+fn words(palette: &Palette) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .justify_between()
+        .text_size(px(12.))
+        .text_color(palette.secondary)
+}
+
+/// The row under it, for what can be pressed.
+fn foot(palette: &Palette) -> Div {
+    words(palette).h(px(FOOT)).items_end().mx(px(-7.))
+}
+
 impl Workspace {
     pub(super) fn render_linked(
         &self,
@@ -64,7 +79,11 @@ impl Workspace {
             } else {
                 lang::common::reading_the_notes()
             };
-            return page().child(nothing(said, palette)).into_any_element();
+            let mentions = self.render_mentions_button(facts, palette);
+            return page()
+                .child(nothing(said, palette))
+                .children(mentions.map(|mentions| foot(palette).child(mentions)))
+                .into_any_element();
         }
         let width = WIDTH - 2. * (PADDING + 2.);
         let height = info.height - TABS - HEAD - FOOT - PADDING;
@@ -213,16 +232,10 @@ impl Workspace {
 
         let said =
             |said: &str, count: usize| (count > 0).then(|| format!("{said} {}", grouped(count)));
-        let words = |row: gpui_kit::Div| {
-            row.flex_none()
-                .flex()
-                .justify_between()
-                .text_size(px(12.))
-                .text_color(palette.secondary)
-        };
         page()
             .child(
-                words(div().h(px(HEAD)))
+                words(palette)
+                    .h(px(HEAD))
                     .child(div().children(said(lang::common::links_here(), here.len())))
                     .child(div().children(said(lang::common::links_to(), out.len()))),
             )
@@ -235,8 +248,8 @@ impl Workspace {
                     .children(rows),
             )
             .child(
-                words(div().h(px(FOOT)).items_end().mx(px(-7.)))
-                    .child(div())
+                foot(palette)
+                    .child(div().children(self.render_mentions_button(facts, palette)))
                     .child(self.render_explore_button(palette)),
             )
             .into_any_element()
