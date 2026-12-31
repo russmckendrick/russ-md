@@ -241,6 +241,29 @@ pub fn new_note_place(root: &Path, folder: &Path) -> Result<PathBuf> {
     ))
 }
 
+/// Where a new note with this title goes in `folder`, as a path inside the notes folder:
+/// `Title.md`, or the first ` 2`, ` 3` that is free. `None` when the title gives no name.
+/// Nothing is made.
+pub fn place_for(root: &Path, folder: &Path, title: &str) -> Result<Option<PathBuf>> {
+    let dir = resolve(root, folder)?;
+    let stem = note::file_stem(title);
+    Ok(stem.map(|stem| rel_of(root, &free_name(&dir, &stem, Some(EXTENSION), None))))
+}
+
+/// Makes the note at `rel`, holding `text`. A note that is there already is left as it is,
+/// and is a problem.
+pub fn make_note(root: &Path, rel: &Path, text: &str) -> Result<()> {
+    let path = resolve(root, rel)?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|error| Error::io(lang::doing::to_create(), dir, error))?;
+    }
+    if crate::fs::create_atomic(&path, text.as_bytes())? {
+        return Ok(());
+    }
+    let taken = io::Error::from(ErrorKind::AlreadyExists);
+    Err(Error::io(lang::doing::to_create(), &path, taken))
+}
+
 /// Whether the note at `rel` takes its file name from its title. A daily note does not:
 /// its name is its date (the plan, section 3.2). Nor does a template, whose title is
 /// mostly words to be filled in (section 3.32).

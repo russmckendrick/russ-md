@@ -685,6 +685,15 @@ pub fn writing<T>(history: &History, by: By, job: impl FnOnce() -> T) -> T {
     job()
 }
 
+/// The same, for a part of a job whose changes are made `by` another than the rest.
+pub(crate) fn writing_by<T>(by: By, job: impl FnOnce() -> T) -> T {
+    let history = WRITING.with(|writing| Some(writing.borrow().as_ref()?.0.clone()));
+    match history {
+        Some(history) => writing(&history, by, job),
+        None => job(),
+    }
+}
+
 fn with_writer(told: impl FnOnce(&History, &By)) {
     // Copied out, so that nothing is borrowed while the disk is used.
     if let Some((history, by)) = WRITING.with(|writing| writing.borrow().clone()) {

@@ -462,8 +462,8 @@ fn words(piece: &str) -> String {
             .or_else(|| remaining.strip_prefix("![["))
             && let Some(end) = after.find("]]")
         {
-            let inner = &after[..end];
-            out.push_str(inner.rsplit('|').next().unwrap_or(inner));
+            // As it is where the note is read.
+            out.push_str(&crate::links::parts(&after[..end]).shown());
             remaining = &after[end + 2..];
             continue;
         }
@@ -674,6 +674,13 @@ mod tests {
         let summary = summarise("```sh\n# a comment\n```\n\n# Title\n", "file");
         assert_eq!(summary.title, "Title");
         assert_eq!(summary.snippet, "# a comment");
+    }
+
+    #[test]
+    fn a_link_to_a_heading_reads_as_it_does_in_a_note() {
+        let text = "# Sam\n\nRuns [[Plan#Costs]] and [[#Dates]], not [[Plan#Costs|money]].\n";
+        let said = "Runs Plan › Costs and Dates, not money.";
+        assert_eq!(summarise(text, "file").snippet, said);
     }
 
     #[test]

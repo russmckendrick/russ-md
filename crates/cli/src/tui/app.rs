@@ -22,6 +22,7 @@ mod listing;
 mod marking;
 mod mentioning;
 mod mouse;
+mod moving_text;
 mod organising;
 mod outside;
 mod past;
@@ -903,6 +904,8 @@ pub struct App {
     doing: Doing,
     /// A note that a job brought, until it has been read.
     reveal: Option<PathBuf>,
+    /// The heading that is gone to in it.
+    under: Option<String>,
     /// The note that is being given another name at the foot.
     naming: Option<PathBuf>,
     /// The note that was chosen in each place when it was left.
@@ -1082,6 +1085,7 @@ impl App {
             waiting: VecDeque::new(),
             doing: Doing::Nothing,
             reveal: None,
+            under: None,
             naming: None,
             left: HashMap::new(),
             side_top: 0,

@@ -99,7 +99,7 @@ impl Run {
         self.app.said.as_ref().map_or("", |said| &said.text)
     }
 
-    fn has_file(&self, rel: &str) -> bool {
+    pub(super) fn has_file(&self, rel: &str) -> bool {
         self.notes.root.join(rel).exists()
     }
 
@@ -507,6 +507,7 @@ fn the_menu_is_that_of_what_is_under_the_pointer_and_chooses_nothing() {
             "Duplicate",
             "Save as Template",
             "Move To",
+            "Merge Into…",
             "Tags",
             "-",
             "Explore Links",
@@ -535,6 +536,9 @@ fn the_menu_is_that_of_what_is_under_the_pointer_and_chooses_nothing() {
     run.keys("m");
     let picker = run.app.picker.as_ref().unwrap();
     assert_eq!(picker.offers[picker.at].name, "Move To");
+    run.keys("m");
+    let picker = run.app.picker.as_ref().unwrap();
+    assert_eq!(picker.offers[picker.at].name, "Merge Into…");
     run.keys("m");
     let picker = run.app.picker.as_ref().unwrap();
     assert_eq!(picker.offers[picker.at].name, "Move to Trash");

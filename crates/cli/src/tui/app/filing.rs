@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use russmd_core::filing::{Change, Way, followed, stem_of};
 use russmd_core::library::Folder;
 use russmd_core::retagging;
-use russmd_core::{dates, lang, template};
+use russmd_core::{dates, lang, links, template};
 
 use super::picking::{Choice, For, Offer, Picker};
 use super::{App, Ask, Column, Hit, Input, Place, To, binned_in, briefly, found_at, saved};
@@ -88,6 +88,16 @@ impl App {
         if self.doing != Doing::Nothing {
             return None;
         }
+        // Text is moved out of a note once that has been closed. If it cannot be saved, or is
+        // written in again, nothing is.
+        if let Some(Wanted::Job(Job::MoveToNewNote { .. })) = self.waiting.front()
+            && let Some(editor) = &self.editor
+        {
+            if !editor.is_closing() {
+                self.waiting.pop_front();
+            }
+            return None;
+        }
         let wanted = self.waiting.pop_front()?;
         // A version that was put in the note that is read comes before what was done to notes.
         if matches!(wanted, Wanted::Undo | Wanted::Redo)
@@ -128,15 +138,29 @@ impl App {
             }
         }
         self.say_filed(&filed);
+        let read = self.shown.as_ref().map(|shown| shown.rel.clone());
         let (mut binned, mut arrived) = (filed.way != Way::Forward, None);
+        let (mut took, mut went, mut stays) = (None, None, false);
         for change in &filed.step.changes {
             match change {
                 Change::Trashed { rel, .. } => {
                     binned = true;
+                    went.get_or_insert_with(|| self.title_of(rel));
                     self.let_go(rel);
                 }
-                Change::Arrived { rel, folder: false } => {
+                Change::Arrived {
+                    rel, folder: false, ..
+                } => {
                     arrived.get_or_insert_with(|| rel.clone());
+                }
+                // Text went from it or came to it.
+                Change::Rewritten {
+                    rel,
+                    moves_text: true,
+                    ..
+                } => {
+                    stays |= read.as_ref() == Some(rel);
+                    took.get_or_insert_with(|| rel.clone());
                 }
                 _ => {}
             }
@@ -149,7 +173,13 @@ impl App {
         if let (true, Some(arrived)) = (self.panes.is_some(), &arrived) {
             self.choose_template(arrived);
         } else if self.place != Place::Trash {
-            self.reveal = arrived;
+            // The note that is read stays when text went from it. One that another was added
+            // to is shown at what was added.
+            let added = took.zip(went).filter(|_| filed.way != Way::Back);
+            (self.reveal, self.under) = match added {
+                Some((into, name)) => (Some(into), Some(name)),
+                None => (arrived.filter(|_| !stays), None),
+            };
         }
         (self.pins, self.folders, self.retagged) = (filed.pins, filed.folders, filed.retag);
         self.steps.done(filed.way, filed.step);
@@ -317,6 +347,9 @@ impl App {
         let Some(rel) = self.reveal.take_if(|rel| found_at(&self.found, rel)) else {
             return;
         };
+        let under = self.under.take();
+        let place = under.zip(self.text_of(&rel));
+        let from = place.and_then(|(name, text)| Some(links::heading(text, &name)?.start));
         let at = self.hits.iter().position(|hit| hit.rel == rel);
         match at.filter(|_| self.place != Place::Todo) {
             Some(at) => {
@@ -324,8 +357,11 @@ impl App {
                 self.let_go_of_selected();
                 (self.hit, self.unchosen) = (at, false);
                 self.aim();
+                if let Some(shown) = self.shown.as_mut().filter(|shown| shown.rel == rel) {
+                    (shown.from, shown.at_top) = (from.or(shown.from), from.is_some());
+                }
             }
-            None => self.visit(rel, None),
+            None => self.visit(rel, from),
         }
     }
 

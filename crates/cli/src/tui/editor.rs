@@ -264,6 +264,10 @@ impl Editor {
         self.save_now();
     }
 
+    pub fn is_closing(&self) -> bool {
+        self.closing
+    }
+
     /// What is to be written now, if it is time. One is written after another, since each
     /// has to know what the one before it left.
     pub fn due(&mut self, now: Instant) -> Option<Save> {

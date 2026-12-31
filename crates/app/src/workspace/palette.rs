@@ -26,9 +26,10 @@ use russmd_core::shortcut;
 
 use super::{Workspace, icon};
 use crate::actions::{
-    self, AddLink, ClosePalette, CustomiseShownFolder, KeepSearch, LinkMentions, NewFromTemplate,
-    OpenNote, OpenPalette, OpenSavedLink, RemoveShownTag, RenameShownTag, SetNoteSort,
-    SetShowEmptyDays, ShowSearch, ShowTag, ToggleCapture, ToggleTodoCapture,
+    self, AddLink, ClosePalette, CustomiseShownFolder, KeepSearch, LinkMentions, MergeInto,
+    MoveToNewNote, NewFromTemplate, OpenNote, OpenPalette, OpenSavedLink, RemoveShownTag,
+    RenameShownTag, SetNoteSort, SetShowEmptyDays, ShowSearch, ShowTag, ToggleCapture,
+    ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -116,6 +117,8 @@ impl Workspace {
         let folder = self.shown_folder().is_some();
         let tag = self.shown_tag().is_some();
         let one_note = self.one_note().is_some();
+        let can_merge = self.one_note().is_some_and(|note| !self.is_template(&note));
+        let can_move = self.can_move_selected(cx);
         let empty_days = self.empty_days(cx);
         let templates = self.templates(cx).into_iter().map(|template| {
             let label = lang::commands::new_note_from_template(&template.name);
@@ -146,7 +149,12 @@ impl Workspace {
             .filter(|(_, action)| sorts || !action.as_any().is::<SetNoteSort>())
             .filter(|(_, action)| searching || !action.as_any().is::<KeepSearch>())
             .filter(|(_, action)| folder || !action.as_any().is::<CustomiseShownFolder>())
-            .filter(|(_, action)| one_note || !action.as_any().is::<LinkMentions>())
+            .filter(|(_, action)| {
+                let action = action.as_any();
+                (one_note || !action.is::<LinkMentions>())
+                    && (can_merge || !action.is::<MergeInto>())
+            })
+            .filter(|(_, action)| can_move || !action.as_any().is::<MoveToNewNote>())
             // The one of the two that would change the list, where there are such days.
             .filter(|(_, action)| {
                 let set = action.as_any().downcast_ref::<SetShowEmptyDays>();

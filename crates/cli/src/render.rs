@@ -192,6 +192,8 @@ struct Renderer<'a> {
     link: Option<usize>,
     /// Between the marks of a highlight.
     highlighted: bool,
+    /// In a wiki link with no words of its own, which shows what it goes to.
+    bare: bool,
     images: Vec<(String, usize)>,
     tags: Vec<Range<usize>>,
     /// Where a card that has been drawn ends in the note, which is not drawn again as text.
@@ -444,6 +446,7 @@ pub fn render<'a>(
         goes: Vec::new(),
         link: None,
         highlighted: false,
+        bare: false,
         images: Vec::new(),
         tags: tags::find(body).into_iter().map(|tag| tag.range).collect(),
         carded: 0,
@@ -663,6 +666,16 @@ impl Renderer<'_> {
                     html.push_str(&text);
                 } else if let Some(code) = &mut self.code {
                     code.push((text.into_string(), range.start));
+                } else if let Some((target, heading)) = text.split_once('#').filter(|_| self.bare) {
+                    // A heading in a note is said as the app says it, and not by its mark.
+                    let style = self.style();
+                    self.push(target.trim_end(), style, range.start);
+                    let mark = range.start + target.len();
+                    if !target.trim().is_empty() {
+                        self.push(" › ", style, mark);
+                    }
+                    let gap = heading.len() - heading.trim_start().len();
+                    self.push(heading.trim_start(), style, mark + 1 + gap);
                 } else {
                     self.words(&text, range, note);
                 }
@@ -833,6 +846,9 @@ impl Renderer<'_> {
             } => {
                 self.linked += 1;
                 self.link = Some(self.goes.len());
+                let has_words = LinkType::WikiLink { has_pothole: true };
+                self.bare =
+                    matches!(link_type, LinkType::WikiLink { .. }) && link_type != has_words;
                 self.goes.push(match link_type {
                     LinkType::WikiLink { .. } => Goes::Wiki(dest_url.into_string()),
                     LinkType::Email => Goes::Address(format!("mailto:{dest_url}")),
@@ -955,6 +971,7 @@ impl Renderer<'_> {
                 self.styles.pop();
             }
             TagEnd::Link => {
+                self.bare = false;
                 self.linked = self.linked.saturating_sub(1);
                 self.link = None;
                 self.styles.pop();
@@ -2019,6 +2036,14 @@ mod tests {
                 ("Office".to_owned(), 5, wiki("Office")),
             ]
         );
+    }
+
+    #[test]
+    fn a_link_to_a_heading_is_shown_as_in_the_app() {
+        let note = "[[Plan#Costs]], [[#Dates]] and [[Plan#Costs|money]]";
+        let lines = render(note, 60, &Look::plain(), None);
+        assert_eq!(lines[0].line.to_string(), "Plan › Costs, Dates and money");
+        assert_eq!(shown_as(note, "Dates", 60), ["Dates"]);
     }
 
     #[test]

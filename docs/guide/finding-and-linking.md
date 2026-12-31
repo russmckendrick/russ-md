@@ -410,6 +410,29 @@ A sheet lists each place, under the note it is in, with a tick by it. Take the t
 
 To take it all back, press `⌘Z` while the sidebar or the note list has the keyboard. If a note has changed since the sheet was opened, it is left as it is and Russ.MD says which one.
 
+### Merging two notes
+
+To add one note to the end of another, right-click it in the list and choose **Merge Into…**. It is also in the **File** menu and the palette (`⌘K`). Type a few letters of the note to add it to, choose it with `↑` and `↓`, and press `↩`.
+
+The text goes at the end of that note, under a heading that is the title of the note you merged. That note then goes to the [Trash](writing-notes.md#the-trash), with its earlier versions.
+
+- Links still work. `[[Project kickoff]]` becomes `[[Launch plan#Project kickoff]]`, and a link to one of its headings goes to the same heading in the other note.
+- Its headings go down a level or two, so that they stay under its title.
+- Its front matter is not added, since Russ.MD does not write in the front matter of your notes. The sheet lists what stays behind in the Trash, such as tags. Add the ones you want to keep to the other note yourself.
+- Templates cannot be merged.
+
+### Moving text to a new note
+
+Select some text in Source or Inline, then right-click it and choose **Move to New Note…**. It is also in the **Edit** menu and the palette. Type a title and press `↩`. The text goes to a new note with that title, and a link to it takes its place.
+
+- If the text begins with a heading, that is offered as the title.
+- If you select more than one line, whole lines go. A table, a block of code or a link is never cut in two.
+- The new note is made in the same folder. From a daily note it goes to `Inbox`.
+- Links to a heading that was moved go to the new note.
+- The note keeps its title and its front matter.
+
+Press `⌘Z` after either one, while the sidebar or the note list has the keyboard, to take it all back, with the links in your other notes.
+
 ### Showing a note inside another
 
 Put `!` before a link and give it a line of its own, and the note is shown there:

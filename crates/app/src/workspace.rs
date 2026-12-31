@@ -37,6 +37,7 @@ mod keyboard;
 mod linking;
 mod list_header;
 mod mentioning;
+mod moving_text;
 mod organise;
 mod outside;
 mod palette;
@@ -134,6 +135,7 @@ pub use info::INFO_CONTEXT;
 pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use mentioning::MENTIONS_CONTEXT;
+pub use moving_text::{MERGE_CONTEXT, MERGE_KEYS, NEW_NOTE_NAME_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
 pub use saved::{
     ADD_LINK_CONTEXT, Asks, BOX_WIDTH, LINKS_CONTEXT, LINKS_KEYS, LinkBox, PAGE_CONTEXT, PAGE_KEYS,
@@ -446,6 +448,8 @@ pub struct Workspace {
     tag_panel: Option<tagging::TagPanel>,
     add_tag: Option<tagging::AddTagPanel>,
     mentions: Option<mentioning::MentionsPanel>,
+    merge: Option<moving_text::MergePanel>,
+    new_note_name: Option<moving_text::NewNoteName>,
     keep_search: Option<search::KeepSearchPanel>,
     /// A column that was hidden or shown and has not finished sliding.
     slide: Option<columns::Slide>,
@@ -862,6 +866,8 @@ impl Workspace {
             tag_panel: None,
             add_tag: None,
             mentions: None,
+            merge: None,
+            new_note_name: None,
             keep_search: None,
             info: if alone {
                 None
@@ -3110,6 +3116,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         root.on_action(cx.listener(Self::open_note))
+            // The menu bar has it greyed while nothing is selected.
+            .when(self.can_move_selected(cx), |root| {
+                root.on_action(cx.listener(Self::move_to_new_note))
+            })
             .on_action(cx.listener(Self::show_note_menu))
             .on_action(cx.listener(Self::toggle_edit_read))
             .on_action(cx.listener(Self::set_note_mode))
@@ -3333,6 +3343,16 @@ impl Workspace {
             .on_action(cx.listener(Self::tick_mention))
             .on_action(cx.listener(Self::tick_mention_at))
             .on_action(cx.listener(Self::tick_all_mentions))
+            .on_action(cx.listener(Self::merge_into))
+            .on_action(cx.listener(Self::merge_note))
+            .on_action(cx.listener(Self::merge_into_chosen))
+            .on_action(cx.listener(Self::next_merge_choice))
+            .on_action(cx.listener(Self::previous_merge_choice))
+            .on_action(cx.listener(Self::choose_merge_into))
+            .on_action(cx.listener(Self::close_merge))
+            .on_action(cx.listener(Self::move_text))
+            .on_action(cx.listener(Self::move_selected))
+            .on_action(cx.listener(Self::close_new_note_name))
             .on_action(cx.listener(Self::save_folder))
             .on_action(cx.listener(Self::choose_folder_icon))
             .on_action(cx.listener(Self::previous_folder_icon))
@@ -3502,6 +3522,8 @@ impl Render for Workspace {
             .children(self.render_tag_panel(&palette, cx))
             .children(self.render_add_tag(&palette, cx))
             .children(self.render_mentions(&palette, cx))
+            .children(self.render_merge(&palette, cx))
+            .children(self.render_new_note_name(&palette, cx))
             .children(self.render_keep_search(&palette, cx))
             .children(self.render_add_link(&palette, cx))
             .children(self.render_zoom(&palette, cx))

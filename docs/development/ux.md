@@ -69,11 +69,13 @@ Add it to each of these that applies, from the top.
 In this order, with a line between the groups and without what does not apply. `⋯` in the header is the same menu with group 4 added.
 
 1. Open it, or begin something in it: Open in New Window, New Note, New Folder, Add a Link…
-2. Its name and its place: Pin Note, Rename, Duplicate, Customise…, Move To ▸, Tags ▸
+2. Its name and its place: Pin Note, Rename, Duplicate, Customise…, Move To ▸, Merge Into…, Tags ▸
 3. Take it elsewhere: Share…, Explore Links, Link Mentions…, Copy Link, the Finder
 4. Show Note Info, Show Earlier Versions, then the exports and Print…, in the File menu's order
 5. Deselect
 6. Move to Trash, always last and always alone
+
+The menu of the text has what can be done to the word first, then Table, then Cut to Paste with Formatting, Select All, and last what takes the selected text elsewhere: Move to New Note…, which is not there while nothing is selected.
 
 What can be dragged into something has Move To in its menu. The empty space below a set of rows has the menu for making a new one.
 
@@ -211,6 +213,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **What can be undone does not ask.** Moving, renaming and Move to Trash happen at once. What cannot be undone asks first and says what will go: Empty Trash, Delete Now, Clear History.
 - **What is changed in many places at once is shown first,** each place on its own line under the note it is in, as when a tag is renamed. Where a place may be something else, each line has a tick, all of them ticked to begin with: `↑` `↓` choose a line, `space` ticks it or clears it, and `⌘A` (`a` in a terminal) does so for them all. The verb on the button says how many are ticked: Link 4 Mentions. Nothing is changed that was not shown.
 - **Choosing from many** is a sheet with a search field at the top and the choices under it, where the arrows move and `↩` chooses, as in the palette, the folder panel and the templates (`⌥⌘N`). What is done to one of the choices is in its own menu there. Templates have that in Settings (section 2), and Manage Templates… at the foot goes there.
+- **Where choosing one changes notes at once,** as when a note is merged into another, the sheet says what will happen under the choices, and what will be left behind. Nothing is chosen until something is typed or an arrow is pressed, so that `↩` alone does nothing.
 - **What a kind of note needs while it is written** is in a bar over the note for as long as it is open, as on a template: what it is, at the left, and what can be done, at the right. It is not a callout, which is about something that happened.
 
 ## 7. Selected text

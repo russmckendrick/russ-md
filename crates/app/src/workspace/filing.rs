@@ -22,13 +22,15 @@ use gpui_kit::{
     AppContext, Context, SharedString, Task, Window,
     component::input::{Redo, Undo},
 };
-use russmd_core::filing::{Act, Change, Outcome, Step, Steps, Tools, Way};
+use russmd_core::filing::{self, Act, Change, Outcome, Step, Steps, Tools, Way};
 use russmd_core::history::{self, By};
 use russmd_core::retag::Retag;
+use russmd_core::text_moves::TextMove;
 use russmd_core::{lang, link, note, template, text, vault};
 
 pub(super) use russmd_core::filing::{followed, stem_of};
 
+use super::finding::Jump;
 use super::linking::Moved;
 use super::{Selection, SheetState, Workspace, is_within, trashed};
 use crate::document::{self, InFlight};
@@ -82,6 +84,8 @@ pub(super) enum Job {
         notes: Vec<PathBuf>,
         edits: Vec<(String, String)>,
     },
+    /// A note merged into another, or a passage moved to a note of its own.
+    MoveText(TextMove),
     Undo,
     Redo,
 }
@@ -98,6 +102,8 @@ impl Job {
             Job::Retag { retag, .. } if retag.to().is_some() => lang::folders::rename_tag(),
             Job::Retag { .. } => lang::folders::remove_tag(),
             Job::LinkMentions { .. } => lang::mentions::link_mentions_step(),
+            Job::MoveText(moved) if moved.merges => lang::moving_text::merge_into_step(),
+            Job::MoveText(_) => lang::moving_text::move_to_new_note_step(),
             Job::Undo | Job::Redo => "",
         }
     }
@@ -109,7 +115,8 @@ impl Job {
             | Job::Duplicate { notes }
             | Job::TrashNotes { notes }
             | Job::Retag { notes, .. }
-            | Job::LinkMentions { notes, .. } => notes,
+            | Job::LinkMentions { notes, .. }
+            | Job::MoveText(TextMove { notes, .. }) => notes,
             Job::RenameNote { note, .. } => std::slice::from_mut(note),
             Job::MoveFolder { folder, .. }
             | Job::RenameFolder { folder, .. }
@@ -117,6 +124,19 @@ impl Job {
             Job::Undo | Job::Redo => &mut [],
         }
     }
+}
+
+/// A job as what it comes to.
+struct Doing {
+    name: &'static str,
+    retag: Option<Retag>,
+    way: Way,
+    /// Whether it changes a tag, or takes such a change back.
+    tagged: bool,
+    /// Whether text goes from one note to another with it, as [`filing::in_order`] says.
+    moves_text: bool,
+    under: Option<String>,
+    acts: Vec<Act>,
 }
 
 /// What is waiting to be done, and what has been.
@@ -139,6 +159,9 @@ pub(super) struct Filing {
     /// The tag that was renamed last, until the index has read the notes again: the list
     /// that was of the old one is then of the new.
     retagged: Option<Retag>,
+    /// The heading that the text of the open note is under in the one that it is being
+    /// merged into, which is then shown there.
+    under: Option<String>,
 }
 
 impl Filing {
@@ -298,6 +321,17 @@ impl Workspace {
             && (!self.indexed || self.filing.read >= self.filing.changed)
     }
 
+    /// Whether everything that was asked for is done and has been read, so that the index
+    /// has each note where it is.
+    pub(super) fn is_settled(&self) -> bool {
+        let filing = &self.filing;
+        self.indexed
+            && !filing.running
+            && !filing.doing
+            && filing.relinking == 0
+            && filing.is_up_to_date()
+    }
+
     /// The app has changed what is in the notes folder: it is to be read again.
     pub(super) fn disk_changed(&mut self) {
         self.filing.changed += 1;
@@ -371,7 +405,11 @@ impl Workspace {
     // ----- One job ---------------------------------------------------------------------
 
     fn begin(&mut self, job: Job, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
-        let (name, retag, way, tagged, acts) = match job {
+        let under = match &job {
+            Job::MoveText(moved) if moved.merges => Some(moved.heading.clone()),
+            _ => None,
+        };
+        let (name, retag, way, tagged, mut acts) = match job {
             Job::Undo | Job::Redo => {
                 let way = if matches!(job, Job::Undo) {
                     Way::Back
@@ -401,11 +439,67 @@ impl Workspace {
                 (name, retag, Way::Forward, tagged, self.acts_for(job, cx))
             }
         };
+        let doing = Doing {
+            name,
+            retag,
+            way,
+            tagged,
+            moves_text: filing::in_order(&mut acts),
+            under,
+            acts,
+        };
+        let held = filing::held(&doing.acts);
+        if held.is_empty() {
+            return self.go_on(doing, window, cx);
+        }
+        // Whether a note that is to go says what was moved out of it still is known before
+        // anything is changed, in the editor too.
+        let going: Vec<PathBuf> = held.iter().map(|(note, _)| note.clone()).collect();
+        let root = self.root.clone();
+        let changed = cx.background_spawn(async move { filing::changed_since(&root, held) });
+        cx.spawn_in(window, async move |this, cx| {
+            let mut changed = changed.await;
+            let work = this.update_in(cx, |this, window, cx| {
+                let typed_in = this.doc.as_ref().filter(|doc| doc.dirty);
+                let typed_in = typed_in.map(|doc| doc.place.key().to_path_buf());
+                changed.extend(typed_in.filter(|note| going.contains(note)));
+                if changed.is_empty() {
+                    return this.go_on(doing, window, cx);
+                }
+                changed.dedup();
+                this.say_tag_left(&changed, &[], cx);
+                Task::ready(())
+            });
+            if let Ok(work) = work {
+                work.await;
+            }
+        })
+    }
+
+    /// Does what a job came to: what the window does before, the work, and what is after.
+    fn go_on(&mut self, doing: Doing, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        let Doing {
+            name,
+            retag,
+            way,
+            tagged,
+            moves_text,
+            under,
+            acts: asked,
+        } = doing;
         let mut moved_on = Vec::new();
-        let acts: Vec<Act> = acts
-            .into_iter()
-            .filter_map(|act| self.with_open_text(act, &mut moved_on, window, cx))
-            .collect();
+        let mut acts = Vec::with_capacity(asked.len());
+        for (nth, act) in asked.into_iter().enumerate() {
+            match self.with_open_text(act, &mut moved_on, window, cx) {
+                Some(act) => acts.push(act),
+                // Without the first, text would leave one note and be in no other.
+                None if moves_text && nth == 0 => {
+                    acts.clear();
+                    break;
+                }
+                None => {}
+            }
+        }
         if acts.is_empty() {
             self.say_tag_left(&moved_on, &[], cx);
             return Task::ready(());
@@ -439,9 +533,15 @@ impl Workspace {
             cx,
             |alone, _, _| alone.held(),
         );
+        // The note that the text of the one that goes is in now, or the next in the list.
+        let has_text = acts.first().filter(|_| moves_text).and_then(Act::touches);
         let next = (open_goes || picked_go)
-            .then(|| self.after_going(going))
+            .then(|| {
+                let has_text = has_text.map(Path::to_path_buf);
+                has_text.or_else(|| self.after_going(going))
+            })
             .flatten();
+        self.filing.under = under.filter(|_| open_goes);
         if let Selection::Folder(selected) = &self.selection
             && going(selected)
         {
@@ -572,6 +672,7 @@ impl Workspace {
                     was,
                     now,
                     retag: Some(retag.clone()),
+                    moves_text: false,
                 })
                 .collect(),
             Job::LinkMentions { notes, edits } => notes
@@ -582,8 +683,10 @@ impl Workspace {
                     was,
                     now,
                     retag: None,
+                    moves_text: false,
                 })
                 .collect(),
+            Job::MoveText(moved) => moved.acts(|note| self.discard(note, false, cx)),
             Job::Undo | Job::Redo => Vec::new(),
         }
     }
@@ -595,6 +698,7 @@ impl Workspace {
             pins: pins::with(cx, |pins| pins.at(&self.root, &rel)),
             rel,
             folder,
+            holds: None,
         }
     }
 
@@ -612,6 +716,7 @@ impl Workspace {
             was,
             now,
             retag,
+            moves_text,
         } = act
         {
             let Some(doc) = self.doc.as_ref().filter(|doc| doc.place.key() == note) else {
@@ -620,6 +725,7 @@ impl Workspace {
                     was,
                     now,
                     retag,
+                    moves_text,
                 });
             };
             let before = self.editor.read(cx).value().to_string();
@@ -642,6 +748,7 @@ impl Workspace {
                 note,
                 was: whole,
                 now,
+                moves_text,
             });
         }
         let (Act::Retitle { note, .. } | Act::TitleBack { note, .. }) = &act else {
@@ -818,7 +925,7 @@ impl Workspace {
                         self.note_trashed(rel, cx);
                     }
                 }
-                Change::Arrived { rel, folder } => {
+                Change::Arrived { rel, folder, .. } => {
                     binned = true;
                     if !folder && !done.links.contains(rel) {
                         arrived.push(rel.clone());
@@ -859,6 +966,12 @@ impl Workspace {
             self.filing.retagged = retag.clone();
         }
 
+        // The open note stays when text went from it or came to it.
+        let moved_text = |change: &Change| {
+            matches!(change, Change::Rewritten { rel, moves_text: true, .. }
+                if self.open.as_ref() == Some(rel))
+        };
+        let stays = done.changes.iter().any(moved_text);
         let step = Step {
             name,
             retag,
@@ -876,12 +989,19 @@ impl Workspace {
         let show = arrived
             .into_iter()
             .next()
-            .filter(|_| self.selection != Selection::Trash)
+            .filter(|_| self.selection != Selection::Trash && !stays)
             // A copy of a template that was made in Settings stays there.
             .filter(|note| !self.is_template(note) || window.is_window_active())
             .or_else(|| next.filter(|_| self.open.is_none() && self.picked.notes.is_empty()));
+        let under = self.filing.under.take().map(Jump::Heading);
         if let Some(note) = show {
-            self.show_note(note, window, cx);
+            // One with a window of its own is chosen in the list too.
+            if under.is_none() || crate::note_window::has(&note, cx) {
+                self.show_note(note.clone(), window, cx);
+            }
+            if under.is_some() {
+                self.go_to_note(note, under, window, cx);
+            }
         }
         cx.notify();
     }

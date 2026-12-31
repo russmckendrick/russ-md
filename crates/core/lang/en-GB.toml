@@ -535,6 +535,27 @@ tick-all = "Tick All"
 untick-all = "Untick All"
 what-becomes-a-link = "What becomes a link"
 
+# Merging a note into another, and moving text to a note of its own.
+[moving-text]
+merge-into = "Merge Into…"
+merge-into-step = "Merge"
+move-to-new-note = "Move to New Note…"
+move-to-new-note-step = "Move to New Note"
+merge-of = "Merge “{name}”"
+name-of-the-note = "Note to add it to"
+its-text-goes-at-the-end = "Its text goes at the end of the note you choose, under its title. The note then goes to the Trash."
+its-text-goes-at-the-end-of = "Its text goes at the end of “{into}”, under its title. The note then goes to the Trash."
+its-front-matter-goes-to-the = "Its front matter is not added. It goes to the Trash with the note:"
+more-fields = { one = "and 1 more", other = "and {count} more" }
+no-note-is-called-that = "No note is called that."
+title-of-the-new-note = "Title of the new note"
+nothing-was-moved = "Nothing was moved"
+a-notes-title-and-front-matter = "A note keeps its title and its front matter. Select something else in it to move."
+what-is-selected-goes-to = "What is selected goes to a new note in {folder}. A link to it takes its place."
+there-is-a-note-called-that = "There is a note called that already, so this one’s file is “{name}”."
+it-ends-in-a-block-that = "it ends in a block of code or a comment that is not closed, so nothing can be added after it"
+there-is-nothing-to-move = "there is nothing here that can be moved to a note of its own"
+
 # The Todo page, and the menu of a todo.
 [todos]
 the-todo-could-not-be-added = "The todo could not be added"
@@ -1676,6 +1697,8 @@ remove-the-highlight = "remove the highlight"
 no-other-note-links-to-this = "No other note links to this one"
 friday-or-2027-01-31 = "friday, or 2027-01-31"
 its-name = "its name"
+its-title = "its title"
+type-its-title = "Type its title"
 that-is-not-a-day = "That is not a day"
 no-template-is-called-that = "No template is called that"
 no-note-is-called-that = "No note is called that"

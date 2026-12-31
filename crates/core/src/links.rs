@@ -455,6 +455,17 @@ impl Names {
         }))
     }
 
+    /// The names once the note at `gone` is not there any more.
+    pub(crate) fn without(&self, gone: &Path) -> Self {
+        Self::made_of(self.notes.iter().filter(|name| name.rel != gone).cloned())
+    }
+
+    /// The names once there is a note at `new` as well.
+    pub(crate) fn with(&self, new: &Path) -> Self {
+        let new = Name::new(new, Vec::new());
+        Self::made_of(self.notes.iter().cloned().chain(new))
+    }
+
     /// The names as they were before some notes moved, whether these are from before that or
     /// from after it.
     fn before(&self, moved: &[(PathBuf, PathBuf)]) -> Self {
@@ -695,7 +706,7 @@ fn strip_note_extension(folded: &str) -> &str {
 /// Whether a link target is written with folders, and with the extension of `note`, the
 /// note it leads to. A title that only ends as an extension does, `[[Russ.MD]]` for the
 /// note `Russ.MD.md`, is written without one.
-fn written_with(target: &str, note: &Path) -> (bool, bool) {
+pub(crate) fn written_with(target: &str, note: &Path) -> (bool, bool) {
     let last = target.rsplit('/').next().unwrap_or(target);
     let file = note
         .file_name()
@@ -830,6 +841,25 @@ impl Renames {
     /// One note renamed or moved.
     pub fn one(names: Names, from: &Path, to: &Path) -> Self {
         Self::new(names, vec![(from.to_path_buf(), to.to_path_buf())])
+    }
+
+    /// The note at `from` made part of the one at `into`, for the addresses that lead to it.
+    pub(crate) fn merged(names: &Names, from: &Path, into: &Path) -> Self {
+        Self {
+            before: names.clone(),
+            after: names.without(from),
+            moved: vec![(from.to_path_buf(), into.to_path_buf())],
+            folders: Vec::new(),
+        }
+    }
+
+    /// Nothing renamed, for text that is written in another note than it was.
+    pub(crate) fn none(names: &Names) -> Self {
+        Self {
+            before: names.clone(),
+            after: names.clone(),
+            ..Self::default()
+        }
     }
 
     /// A folder renamed or moved: every note under `from` is now under `to`. As with
@@ -1158,7 +1188,7 @@ pub(crate) fn unescaped(written: &str) -> String {
 
 /// The changes to the ordinary links and images in the note now at `rel`, which was at
 /// `was`. See [`edits`].
-fn address_edits(
+pub(crate) fn address_edits(
     text: &str,
     rel: &Path,
     was: &Path,
@@ -1298,7 +1328,8 @@ fn carried_edits(text: &str, rel: &Path, host: &Path) -> Vec<(Range<usize>, Stri
     addresses(text).into_iter().filter_map(edit).collect()
 }
 
-fn edited(text: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
+/// `text` with each of the ranges replaced. One that begins inside another is left out.
+pub(crate) fn edited(text: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     edits.sort_by_key(|(range, _)| (range.start, range.end));
     let mut out = String::with_capacity(text.len() + 64);
     let mut copied = 0;

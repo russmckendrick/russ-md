@@ -454,7 +454,8 @@ impl App {
         }
         if editor.is_done() && !self.unread && !self.placing {
             self.close_editor();
-            return self.asks.pop_front();
+            // What waited for it is done now.
+            return self.asks.pop_front().or_else(|| self.next_job());
         }
         None
     }

@@ -17,9 +17,10 @@ use super::linking::{Moved, relink_at_exit};
 use super::{Selection, SheetState, Workspace};
 use crate::actions::{
     AddTagTo, AddTagToOpenNote, DuplicateNotes, DuplicateOpenNote, EmptyTrash, ExploreNote,
-    ExploreOpenNote, LinkMentions, LinkMentionsOf, MoveNotes, NewFolder, OpenNoteInWindow,
-    OpenNoteWindow, OpenPalette, RenameNote, RenameOpenNote, SearchNotes, SetNotesTag,
-    ShowAllNotes, ShowFolder, ShowInbox, ShowNoteWindow, ShowTag, TrashNotes, TrashOpenNote,
+    ExploreOpenNote, LinkMentions, LinkMentionsOf, MergeInto, MergeNote, MoveNotes, MoveText,
+    NewFolder, OpenNoteInWindow, OpenNoteWindow, OpenPalette, RenameNote, RenameOpenNote,
+    SearchNotes, SetNotesTag, ShowAllNotes, ShowFolder, ShowInbox, ShowNoteWindow, ShowTag,
+    TrashNotes, TrashOpenNote,
 };
 use crate::document;
 use crate::note_window::{self, Seed};
@@ -259,6 +260,8 @@ impl Workspace {
         let root = Self::finding_actions(root);
         let root = forward::<ExploreNote>(root, true, Self::explore_note);
         let root = forward::<LinkMentionsOf>(root, true, Self::link_mentions_of);
+        let root = forward::<MergeNote>(root, true, Self::merge_note);
+        let root = forward::<MoveText>(root, true, Self::move_text);
         let root = forward::<RenameNote>(root, true, Self::rename_note);
         let root = forward::<MoveNotes>(root, false, Self::move_notes);
         let root = forward::<DuplicateNotes>(root, true, Self::duplicate_notes);
@@ -273,6 +276,11 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &LinkMentions, window, cx| {
             if let Some(note) = this.open.clone() {
                 window.dispatch_action(Box::new(LinkMentionsOf { note }), cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &MergeInto, window, cx| {
+            if let Some(note) = this.open.clone() {
+                window.dispatch_action(Box::new(MergeNote { note }), cx);
             }
         }))
         .on_action(cx.listener(|this, _: &TrashOpenNote, window, cx| {

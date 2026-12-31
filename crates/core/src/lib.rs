@@ -144,6 +144,7 @@ pub mod tags;
 pub mod template;
 pub mod terrain;
 pub mod text;
+pub mod text_moves;
 pub mod theme;
 pub mod theme_file;
 pub mod timeline;

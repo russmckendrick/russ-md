@@ -18,6 +18,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Link to a heading without typing it out.** Type `#` after a note's name in `[[` and its headings are offered. Part of the name is enough: `[[kick#` finds the headings of Project kickoff. `[[#` has those of the note you are in. It works in Source, Inline and the terminal version.
 - **A note can go by other names.** List them under `aliases:` in its front matter, as in Obsidian, and links, `⌘K`, search and what is offered after `[[` all find the note by them. It works in the terminal version and for `russmd show` too.
 - **Make links of the places that name a note.** The Links tab of note info says how many times other notes name this one without a link, such as "3 mentions". Click it, or choose **Link Mentions…** in the note's menu, and tick the places to link. Your sentences read the same, and one `⌘Z` takes it all back. It works in the terminal version too.
+- **Merge two notes.** **Merge Into…** in a note's menu adds it to the end of another note, under its title, and puts it in the Trash. Links to it, and to its headings, still work. Its tags and other front matter are not added, and the sheet shows you what is left behind.
+- **Move text to a new note.** Select some text and choose **Move to New Note…** from its menu or the **Edit** menu. The text goes to a note of its own and a link takes its place. If it begins with a heading, that is offered as the title. One `⌘Z` in the sidebar takes back either of these, and both work in the terminal version too.
 
 ## Changed
 
@@ -28,4 +30,5 @@ What has changed on `main` since the last release. A change that a user of the a
 ## Fixed
 
 - A printed note has the highlight colour you chose in Settings. Before, it always had the yellow one.
+- A link to a heading in the note you are in, `[[#Agenda]]`, is shown as "Agenda" in the note list and the terminal version. Before, it had a `#` in front.
 - In the terminal version, a note's history says "You changed a tag" when you did. Before, it said "You edited".

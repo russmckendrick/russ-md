@@ -17,10 +17,10 @@ use super::filing::Job;
 use super::{Renaming, Selection, SheetState, Workspace};
 use crate::actions::{
     CancelName, ChooseTemplate, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder,
-    DuplicateNotes, DuplicateOpenNote, ExploreNote, LinkMentionsOf, MoveFolder, MoveNotes,
-    NewFolder, NewFolderIn, NewFromTemplate, NewNote, NewNoteIn, OpenNoteInWindow, RenameFolder,
-    RenameNote, RenameOpenNote, RevealInFinder, SaveAsTemplate, SetNotesPinned, ShareNotes,
-    TrashFolder, TrashNotes, TrashOpenNote,
+    DuplicateNotes, DuplicateOpenNote, ExploreNote, LinkMentionsOf, MergeNote, MoveFolder,
+    MoveNotes, NewFolder, NewFolderIn, NewFromTemplate, NewNote, NewNoteIn, OpenNoteInWindow,
+    RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SaveAsTemplate, SetNotesPinned,
+    ShareNotes, TrashFolder, TrashNotes, TrashOpenNote,
 };
 use crate::document::InFlight;
 use crate::menus::Entry;
@@ -641,8 +641,14 @@ impl Workspace {
                 )
             });
         }
+        entries.push(Entry::submenu(lang::common::move_to(), folders));
+        if let Some(note) = one.filter(|note| !self.is_template(note)) {
+            entries.push(Entry::item(
+                lang::moving_text::merge_into(),
+                MergeNote { note: note.clone() },
+            ));
+        }
         entries.extend([
-            Entry::submenu(lang::common::move_to(), folders),
             Entry::submenu(lang::common::tags(), self.tags_menu(notes)),
             Entry::Separator,
             Entry::item(

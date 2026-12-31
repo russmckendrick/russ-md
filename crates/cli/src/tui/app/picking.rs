@@ -3,6 +3,7 @@
 //! What is typed narrows them down. The menu of a thing and a question that has to be
 //! answered are the same box with nothing to type in.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -24,6 +25,9 @@ use crate::notes::{Job, shown};
 
 /// The most notes that are offered for a link.
 const NOTES: usize = 50;
+
+/// Where the box is when nothing in it is chosen.
+pub(super) const NONE: usize = usize::MAX;
 
 /// What is being chosen.
 pub(super) enum For {
@@ -64,6 +68,16 @@ pub(super) enum For {
         all: Vec<Offer>,
         on: Option<PathBuf>,
     },
+    /// The note that another is added to. What is offered is [`App::offer_again`]'s.
+    Merge {
+        note: PathBuf,
+    },
+    /// The title of the note that a part of another goes to, which says `text`.
+    NewNote {
+        from: PathBuf,
+        text: String,
+        range: Range<usize>,
+    },
     /// Whether to do something that cannot be taken back.
     Sure {
         all: Vec<Offer>,
@@ -88,6 +102,10 @@ pub(super) enum Choice {
         tag: String,
         on: bool,
     },
+    /// Add the note to this one.
+    Merge(PathBuf),
+    /// Move what is selected to a note with this title.
+    MoveTo(String),
     Do(Command),
     Yes,
     No,
@@ -222,7 +240,7 @@ pub struct Picker {
     pub top: usize,
     /// How many there are with nothing typed, which is how tall the box stays.
     pub all: usize,
-    what: For,
+    pub(super) what: For,
 }
 
 impl Picker {
@@ -247,6 +265,7 @@ impl Picker {
     pub fn hint(&self) -> &'static str {
         match self.what {
             For::Due { .. } => lang::terminal::friday_or_2027_01_31(),
+            For::NewNote { .. } => lang::terminal::its_title(),
             _ => lang::terminal::its_name(),
         }
     }
@@ -266,7 +285,8 @@ impl Picker {
         match self.what {
             For::Due { .. } => lang::terminal::that_is_not_a_day(),
             For::Template { .. } => lang::terminal::no_template_is_called_that(),
-            For::Link { .. } => lang::terminal::no_note_is_called_that(),
+            For::Link { .. } | For::Merge { .. } => lang::terminal::no_note_is_called_that(),
+            For::NewNote { .. } => lang::terminal::type_its_title(),
             For::Into { .. } => lang::terminal::no_folder_is_called_that(),
             For::Tags { .. } => {
                 let typed = self.input.text();
@@ -372,6 +392,7 @@ impl Picker {
                     .collect()
             }
             For::Menu { all, .. } | For::Sure { all, .. } => all.clone(),
+            For::Merge { .. } | For::NewNote { .. } => Vec::new(),
         };
         self.at = self
             .offers
@@ -385,7 +406,10 @@ impl Picker {
     pub(super) fn move_by(&mut self, by: isize) {
         let can = |at: usize| self.offers.get(at).is_some_and(|offer| !offer.is_off);
         let last = self.offers.len().saturating_sub(1);
-        let to = self.at.saturating_add_signed(by).min(last);
+        let to = match self.at {
+            NONE => 0,
+            at => at.saturating_add_signed(by).min(last),
+        };
         let on = (to..=last).find(|&at| can(at));
         let back = (0..=to).rev().find(|&at| can(at));
         let next = if by > 0 { on.or(back) } else { back.or(on) };
@@ -565,6 +589,7 @@ impl App {
             _ => {
                 if picker.input.key(key) {
                     picker.offer(today);
+                    self.offer_again();
                 }
             }
         }
@@ -575,6 +600,7 @@ impl App {
         if let Some(picker) = self.picker.as_mut().filter(|picker| picker.has_field()) {
             picker.input.insert(&text.replace(['\n', '\r'], " "));
             picker.offer(self.today);
+            self.offer_again();
         }
     }
 
@@ -636,6 +662,15 @@ impl App {
             }
             (For::Commands { on, .. } | For::Menu { on, .. }, Choice::Do(command)) => {
                 self.run_on(command, on)
+            }
+            (For::Merge { note }, Choice::Merge(into)) => self.merge(&note, into),
+            (For::NewNote { from, text, range }, Choice::MoveTo(title)) => {
+                self.move_to_new_note(Job::MoveToNewNote {
+                    note: from,
+                    text,
+                    range,
+                    title,
+                })
             }
             (For::Sure { ask, .. }, Choice::Yes) => {
                 self.is_asked(&ask);

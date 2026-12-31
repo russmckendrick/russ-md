@@ -18,6 +18,7 @@ mod folding;
 mod importing;
 mod listing;
 mod mentioning;
+mod moving_text;
 mod organising;
 mod outside;
 mod over;

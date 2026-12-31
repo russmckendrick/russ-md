@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use crate::deleted::Trash;
+use crate::history::{self, By};
 use crate::index::Index;
 use crate::retag::Retag;
 use crate::vault::Saved;
@@ -62,13 +63,19 @@ pub enum Change {
         /// The notes that were pinned, which are pinned again when it comes back.
         pins: Vec<PathBuf>,
     },
-    /// In the notes folder, where it was not: a copy, or something put back.
-    Arrived { rel: PathBuf, folder: bool },
-    /// The whole file went from `was` to `now`.
+    /// In the notes folder, where it was not: a copy, or something put back. `text` is what
+    /// it held then, for a note that text was moved to or from.
+    Arrived {
+        rel: PathBuf,
+        folder: bool,
+        text: Option<String>,
+    },
+    /// The whole file went from `was` to `now`. `moves_text` is as in [`Act::Rewrite`].
     Rewritten {
         rel: PathBuf,
         was: String,
         now: String,
+        moves_text: bool,
     },
 }
 
@@ -164,10 +171,25 @@ impl Steps {
     }
 
     /// What can no longer be put back, because it is not in the Trash any more, is not
-    /// offered.
+    /// offered. Where its text was moved to another note, none of that is: the text would
+    /// be taken out of the one and be in neither.
     pub fn only_in_trash(&mut self, there: impl Fn(&str) -> bool) {
         for steps in [&mut self.undo, &mut self.redo] {
             for step in steps.iter_mut() {
+                let moved = |change: &Change| {
+                    matches!(
+                        change,
+                        Change::Rewritten {
+                            moves_text: true,
+                            ..
+                        }
+                    )
+                };
+                let gone =
+                    |change: &Change| matches!(change, Change::Trashed { id, .. } if !there(id));
+                if step.changes.iter().any(moved) && step.changes.iter().any(gone) {
+                    step.changes.clear();
+                }
                 step.changes
                     .retain(|change| !matches!(change, Change::Trashed { id, .. } if !there(id)));
             }
@@ -229,6 +251,11 @@ pub enum Act {
     Duplicate {
         note: PathBuf,
     },
+    /// Makes a note that holds `text`, where there is none.
+    Create {
+        note: PathBuf,
+        text: String,
+    },
     Discard {
         rel: PathBuf,
         folder: bool,
@@ -236,6 +263,8 @@ pub enum Act {
         /// is not, since that would fetch it.
         read: bool,
         pins: Vec<PathBuf>,
+        /// What the note has to hold still, since that is in another note now.
+        holds: Option<String>,
     },
     PutBack {
         id: String,
@@ -256,17 +285,22 @@ pub enum Act {
     },
     /// Puts `now` in a file that holds `was`. `retag` is how one came from the other, for
     /// a note whose text has moved on in the editor.
+    ///
+    /// With `moves_text` the difference is text that another note gives or takes, one that
+    /// comes or goes in the same job. See [`in_order`].
     Rewrite {
         note: PathBuf,
         was: String,
         now: String,
         retag: Option<Retag>,
+        moves_text: bool,
     },
     /// The same for the open note, whose text the editor already has.
     RewriteOpen {
         note: PathBuf,
         was: String,
         now: String,
+        moves_text: bool,
     },
 }
 
@@ -289,12 +323,64 @@ impl Act {
             | Act::Duplicate { note }
             | Act::Rewrite { note, .. }
             | Act::RewriteOpen { note, .. }
+            | Act::Create { note, .. }
             | Act::TitleBack { note, .. } => Some(note),
             Act::MoveFolder { folder, .. } | Act::NameFolder { folder, .. } => Some(folder),
             Act::PlaceBack { from, .. } => Some(from),
             Act::Discard { .. } | Act::PutBack { .. } => None,
         }
     }
+}
+
+/// Whether a job moves text from one note to another, one of which comes or goes with it: a
+/// note merged into another, a passage moved to a note of its own, and either taken back.
+///
+/// If it does, its acts are put in order. The first two are about those notes and come as
+/// they were asked for: the text is put in the one, and only then taken out of the other. So
+/// when the first of them is not done nothing is, and the text is never in neither note.
+/// After them come the notes whose links follow.
+pub fn in_order(acts: &mut [Act]) -> bool {
+    let moves = |act: &Act| {
+        matches!(
+            act,
+            Act::Rewrite {
+                moves_text: true,
+                ..
+            } | Act::RewriteOpen {
+                moves_text: true,
+                ..
+            }
+        )
+    };
+    let moves_text = acts.iter().any(moves);
+    if moves_text {
+        let follows =
+            |act: &Act| matches!(act, Act::Rewrite { .. } | Act::RewriteOpen { .. }) && !moves(act);
+        acts.sort_by_key(follows);
+    }
+    moves_text
+}
+
+/// The notes that are to go once their text is in another, with what they have to hold still.
+pub fn held(acts: &[Act]) -> Vec<(PathBuf, String)> {
+    let held = |act: &Act| match act {
+        Act::Discard {
+            rel,
+            holds: Some(text),
+            ..
+        } => Some((rel.clone(), text.clone())),
+        _ => None,
+    };
+    acts.iter().filter_map(held).collect()
+}
+
+/// Which of those hold something else by now, so that the job is not to be done.
+pub fn changed_since(root: &Path, held: Vec<(PathBuf, String)>) -> Vec<PathBuf> {
+    let changed = |(note, text): (PathBuf, String)| {
+        let same = vault::read_whole(root, &note).is_ok_and(|now| now == text);
+        (!same).then_some(note)
+    };
+    held.into_iter().filter_map(changed).collect()
 }
 
 /// What the acts are done with.
@@ -356,7 +442,7 @@ impl Outcome {
 impl Tools {
     pub fn run(
         &self,
-        acts: Vec<Act>,
+        mut acts: Vec<Act>,
         mut disk: Option<&mut Disk>,
         unsaved: Option<String>,
     ) -> Outcome {
@@ -368,10 +454,21 @@ impl Tools {
         {
             done.problems.push(error);
         }
+        let moves_text = in_order(&mut acts);
+        if moves_text {
+            done.moved_on = changed_since(&self.root, held(&acts));
+            if !done.moved_on.is_empty() {
+                return done;
+            }
+        }
         let mut gone = Vec::new();
         for act in acts {
             match self.act(act, disk.as_deref_mut(), &mut gone, &mut done) {
-                Ok(Some(change)) => {
+                Ok(Some(mut change)) => {
+                    // What it holds is what it has to hold still when this is taken back.
+                    if moves_text && let Change::Arrived { rel, text, .. } = &mut change {
+                        *text = vault::read_whole(&self.root, rel).ok();
+                    }
                     if let (
                         Some(disk),
                         Change::Moved { from, to, .. } | Change::Retitled { from, to, .. },
@@ -384,6 +481,9 @@ impl Tools {
                 }
                 Ok(None) => {}
                 Err(error) => done.problems.push(error),
+            }
+            if moves_text && done.changes.is_empty() {
+                break;
             }
         }
         done
@@ -493,11 +593,18 @@ impl Tools {
                     line,
                 })
             }
-            Act::Rewrite { note, was, now, .. } => match self.rewrite(&note, &was, &now) {
+            Act::Rewrite {
+                note,
+                was,
+                now,
+                moves_text,
+                ..
+            } => match by_user(moves_text, || self.rewrite(&note, &was, &now)) {
                 Ok(true) => Some(Change::Rewritten {
                     rel: note,
                     was,
                     now,
+                    moves_text,
                 }),
                 Ok(false) => {
                     done.moved_on.push(note);
@@ -508,15 +615,29 @@ impl Tools {
                     None
                 }
             },
-            Act::RewriteOpen { note, was, now } => {
+            Act::RewriteOpen {
+                note,
+                was,
+                now,
+                moves_text,
+            } => {
                 let Some(disk) = disk else {
                     return Ok(None);
                 };
-                self.write(disk, &now, done)?;
+                by_user(moves_text, || self.write(disk, &now, done))?;
                 Some(Change::Rewritten {
                     rel: note,
                     was,
                     now,
+                    moves_text,
+                })
+            }
+            Act::Create { note, text } => {
+                vault::make_note(root, &note, &text)?;
+                Some(Change::Arrived {
+                    rel: note,
+                    folder: false,
+                    text: Some(text),
                 })
             }
             Act::Duplicate { note } => Some(Change::Arrived {
@@ -526,17 +647,19 @@ impl Tools {
                     vault::duplicate_note(root, &note)?
                 },
                 folder: false,
+                text: None,
             }),
             Act::Discard {
                 rel,
                 folder,
                 read,
                 pins,
+                ..
             } => {
                 let images = if folder {
                     Vec::new()
                 } else {
-                    self.images_going(&rel, read, gone)
+                    self.images_going(&rel, read, gone, &done.changes)
                 };
                 let discarded = self.bin.discard(root, &rel, &images, self.now)?;
                 gone.push(rel.clone());
@@ -576,6 +699,7 @@ impl Tools {
                 Some(Change::Arrived {
                     rel: back.rel,
                     folder,
+                    text: None,
                 })
             }
         })
@@ -604,8 +728,15 @@ impl Tools {
 
     /// The images in `assets/` that go to the Trash with a note: those it shows that no
     /// note left behind mentions (see [`images::going_with`]). `gone` is what has gone
-    /// already in the same job.
-    fn images_going(&self, rel: &Path, read: bool, gone: &[PathBuf]) -> Vec<PathBuf> {
+    /// already in the same job, and `changes` what it has written, which the index has not
+    /// read: a note that was merged into another leaves its images to that.
+    fn images_going(
+        &self,
+        rel: &Path,
+        read: bool,
+        gone: &[PathBuf],
+        changes: &[Change],
+    ) -> Vec<PathBuf> {
         let text = read
             .then(|| vault::resolve(&self.root, rel).ok())
             .flatten()
@@ -618,9 +749,23 @@ impl Tools {
             .texts_but(|other| other == rel || gone.iter().any(|gone| gone == other))
             .map(|mut others| {
                 others.extend(self.open_text.as_deref());
+                others.extend(changes.iter().filter_map(|change| match change {
+                    Change::Rewritten { now, .. } => Some(now.as_str()),
+                    _ => None,
+                }));
                 others
             });
         images::going_with(&text, rel, others.as_deref())
+    }
+}
+
+/// Does `job`, whose change to a note is the user's own if `is_theirs`, and otherwise by
+/// whatever the whole of the work is by: links that follow.
+fn by_user<T>(is_theirs: bool, job: impl FnOnce() -> T) -> T {
+    if is_theirs {
+        history::writing_by(By::You, job)
+    } else {
+        job()
     }
 }
 
@@ -663,12 +808,24 @@ impl Change {
                 folder,
                 pins,
             },
-            Change::Arrived { rel, folder } => discard(rel, folder),
-            Change::Rewritten { rel, was, now } => Act::Rewrite {
+            Change::Arrived { rel, folder, text } => {
+                let mut act = discard(rel, folder);
+                if let Act::Discard { holds, .. } = &mut act {
+                    *holds = text;
+                }
+                act
+            }
+            Change::Rewritten {
+                rel,
+                was,
+                now,
+                moves_text,
+            } => Act::Rewrite {
                 note: rel,
                 was: now,
                 now: was,
                 retag: None,
+                moves_text,
             },
         }
     }
@@ -785,6 +942,7 @@ mod tests {
             was: was.into(),
             now: now.into(),
             retag: None,
+            moves_text: false,
         };
         let acts = vec![
             rewrite("A.md", "#work\r\n", "#job\r\n"),
@@ -794,6 +952,7 @@ mod tests {
                 note: "Open.md".into(),
                 was: "#work\n".into(),
                 now: "#job and typed\n".into(),
+                moves_text: false,
             },
         ];
         let done = tools.run(acts, Some(&mut disk), None);
@@ -838,6 +997,7 @@ mod tests {
             folder: false,
             read: true,
             pins: vec![rel.into()],
+            holds: None,
         };
         let done = tools.run(
             vec![discard("Plan.md"), discard("Ideas.md"), discard("None.md")],
@@ -922,6 +1082,7 @@ mod tests {
         let arrived = |rel: &str| Change::Arrived {
             rel: rel.into(),
             folder: false,
+            text: None,
         };
         assert_eq!(
             done.changes,

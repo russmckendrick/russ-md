@@ -89,6 +89,21 @@ actions!(
         TickMention,
         /// Tick every line, or none when any is ticked.
         TickAllMentions,
+        /// Add the open note to another: opens a sheet that asks for that.
+        MergeInto,
+        /// Close that sheet, changing nothing: `esc`.
+        CloseMerge,
+        /// Add the note to the one that is chosen in it.
+        MergeIntoChosen,
+        /// Choose the next note in it, or the one before.
+        NextMergeChoice,
+        PreviousMergeChoice,
+        /// Move what is selected to a note of its own: opens a sheet that asks for its title.
+        MoveToNewNote,
+        /// Close that sheet, changing nothing: `esc`.
+        CloseNewNoteName,
+        /// Move it to a note with the title that is typed.
+        MoveSelected,
         /// Give the folder on show an icon and a description.
         CustomiseShownFolder,
         /// Close the panel a folder's icon and description are given in, keeping what the
@@ -1505,6 +1520,31 @@ pub struct LinkMentionsOf {
     pub note: PathBuf,
 }
 
+/// Add a note to another: opens a sheet that asks for that. The path is inside the notes
+/// folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct MergeNote {
+    pub note: PathBuf,
+}
+
+/// Choose one of the notes that are offered in it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ChooseMergeInto {
+    pub nth: usize,
+}
+
+/// Move a part of a note to a note of its own: opens a sheet that asks for its title. The
+/// text is what the note says, and the range is in bytes of it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct MoveText {
+    pub note: PathBuf,
+    pub text: SharedString,
+    pub range: std::ops::Range<usize>,
+}
+
 /// Tick one of the lines in that sheet, or take its tick away.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -2457,6 +2497,20 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("alt-down", LastMention, Some(workspace::MENTIONS_CONTEXT)),
         KeyBinding::new("space", TickMention, Some(workspace::MENTIONS_CONTEXT)),
         KeyBinding::new("cmd-a", TickAllMentions, Some(workspace::MENTIONS_CONTEXT)),
+        KeyBinding::new("escape", CloseMerge, Some(workspace::MERGE_CONTEXT)),
+        KeyBinding::new("enter", MergeIntoChosen, Some(workspace::MERGE_CONTEXT)),
+        KeyBinding::new("down", NextMergeChoice, Some(workspace::MERGE_KEYS)),
+        KeyBinding::new("up", PreviousMergeChoice, Some(workspace::MERGE_KEYS)),
+        KeyBinding::new(
+            "escape",
+            CloseNewNoteName,
+            Some(workspace::NEW_NOTE_NAME_CONTEXT),
+        ),
+        KeyBinding::new(
+            "enter",
+            MoveSelected,
+            Some(workspace::NEW_NOTE_NAME_CONTEXT),
+        ),
         KeyBinding::new(
             "left",
             PreviousFolderIcon,
@@ -3083,6 +3137,11 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (lang::common::duplicate_note(), Box::new(DuplicateOpenNote)),
         (lang::common::add_tag(), Box::new(AddTagToOpenNote)),
         (lang::mentions::link_mentions(), Box::new(LinkMentions)),
+        (lang::moving_text::merge_into(), Box::new(MergeInto)),
+        (
+            lang::moving_text::move_to_new_note(),
+            Box::new(MoveToNewNote),
+        ),
         (
             lang::commands::sort_notes_by_date_edited(),
             Box::new(SetNoteSort { by: SortBy::Edited }),

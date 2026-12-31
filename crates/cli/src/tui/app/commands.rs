@@ -116,6 +116,10 @@ pub enum Command {
     ExploreThis(PathBuf),
     /// Make links of the places that name the note.
     LinkMentions,
+    /// Add the note to another.
+    MergeInto,
+    /// Move what is selected in the note that is written in to a note of its own.
+    MoveToNewNote,
     /// On the map, show one folder's notes, or every folder's, and zoom.
     MapFolder(Option<PathBuf>),
     /// Open a markdown file from outside the notes: ask for its path, or list those that have
@@ -212,6 +216,7 @@ impl Command {
                 | Do::Export(_)
                 | Do::ExploreNote
                 | Do::LinkMentions
+                | Do::MergeInto
                 | Do::LinksHere
                 | Do::NoteInfo
                 | Do::ShowHistory
@@ -568,6 +573,8 @@ impl App {
                 let note = self.a_note(on)?;
                 self.open_mentions(note);
             }
+            Command::MergeInto => self.offer_merges(on),
+            Command::MoveToNewNote => self.offer_new_note(),
             Command::MapFolder(folder) => self.pick_map_folder(folder.as_deref()),
             Command::ZoomMap(closer) => self.zoom_map(closer),
             Command::WholeMap => self.explore.on.wanted = View::WHOLE,
@@ -1103,6 +1110,12 @@ impl App {
                 "",
                 Do::LinkMentions,
             ),
+            (
+                is_note && !is_template,
+                lang::moving_text::merge_into(),
+                "",
+                Do::MergeInto,
+            ),
             (true, lang::common::add_a_todo(), "t", Do::AddTodo),
             (
                 are_notes,
@@ -1323,6 +1336,7 @@ impl App {
     /// Offers every command for the text of the note that is written in, by its name in the
     /// app and in the app's order.
     fn offer_text_commands(&mut self) {
+        let can_move = self.can_move_selected();
         let Some(editor) = &mut self.editor else {
             return;
         };
@@ -1444,6 +1458,10 @@ impl App {
             text(lang::common::add_image_or_file(), Make::File),
             text(lang::common::add_image_from_address(), Make::Image),
         ]);
+        if can_move {
+            let name = lang::moving_text::move_to_new_note();
+            all.push(named(name, Command::MoveToNewNote));
+        }
         for (name, does) in [
             (
                 lang::commands::toggle_typewriter_scrolling(),
@@ -1485,6 +1503,7 @@ impl App {
     fn text_menu(&mut self) -> Vec<Offer> {
         let word = self.misspelt_here();
         let guess = self.guesses;
+        let can_move = self.can_move_selected();
         let Some(editor) = &mut self.editor else {
             return Vec::new();
         };
@@ -1541,8 +1560,17 @@ impl App {
             Offer::rule(),
             text(lang::common::select_all(), "", Make::SelectAll),
             Offer::rule(),
-            item(lang::commands::commands_dots(), ":", Command::TextCommands),
         ]);
+        if can_move {
+            let name = lang::moving_text::move_to_new_note();
+            menu.push(item(name, "", Command::MoveToNewNote));
+            menu.push(Offer::rule());
+        }
+        menu.extend([item(
+            lang::commands::commands_dots(),
+            ":",
+            Command::TextCommands,
+        )]);
         menu
     }
 
@@ -1673,7 +1701,8 @@ impl App {
         } else {
             lang::common::pin_note()
         };
-        let template = if template::is_template(&self.templates, rel) {
+        let is_template = template::is_template(&self.templates, rel);
+        let template = if is_template {
             let begin = Do::FromTemplate(rel.to_path_buf());
             item(lang::folders::new_note_from_this(), "", begin)
         } else {
@@ -1688,12 +1717,17 @@ impl App {
             item(lang::common::duplicate(), "", Do::Duplicate),
             template,
             item(lang::common::move_to(), "▸", Do::MoveTo),
+        ];
+        if !is_template {
+            menu.push(item(lang::moving_text::merge_into(), "", Do::MergeInto));
+        }
+        menu.extend([
             item(lang::common::tags(), "#", Do::Tags),
             Offer::rule(),
             item(lang::folders::explore_links(), "", Do::ExploreNote),
             item(lang::mentions::link_mentions(), "", Do::LinkMentions),
             item(lang::folders::copy_link(), "", Do::CopyLink),
-        ];
+        ]);
         if self.has_clipboard {
             menu.push(item(
                 lang::common::copy_with_formatting(),

@@ -6,6 +6,7 @@
 //! notes, so its files are changed as they are now (`core::shared`), and it takes that in.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -20,6 +21,7 @@ use russmd_core::links::{self, Renames};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
 use russmd_core::settings::Settings;
+use russmd_core::text_moves::{self, TextMove};
 use russmd_core::{Error, cloud, lang, library, link, note, retagging, shared, text, vault};
 
 use super::Notes;
@@ -76,6 +78,18 @@ pub enum Job {
         notes: Vec<PathBuf>,
         edits: Vec<(String, String)>,
     },
+    /// Adds a note to another, and puts it in the Trash.
+    Merge {
+        note: PathBuf,
+        into: PathBuf,
+    },
+    /// Moves a part of a note, which says `text`, to a note of its own.
+    MoveToNewNote {
+        note: PathBuf,
+        text: String,
+        range: Range<usize>,
+        title: String,
+    },
     /// Takes a step back, or does it again.
     Turn {
         way: Way,
@@ -93,7 +107,15 @@ impl Job {
             | Job::Tag { notes, .. }
             | Job::Retag { notes, .. }
             | Job::LinkMentions { notes, .. } => notes,
-            Job::Rename { note, .. } | Job::FollowTitle { note, .. } => std::slice::from_mut(note),
+            Job::Rename { note, .. }
+            | Job::FollowTitle { note, .. }
+            | Job::MoveToNewNote { note, .. } => std::slice::from_mut(note),
+            Job::Merge { note, into } => {
+                if let Some(now) = followed(into, from, to) {
+                    *into = now;
+                }
+                std::slice::from_mut(note)
+            }
             Job::MoveFolder { folder, into } => {
                 if let Some(now) = followed(into, from, to) {
                     *into = now;
@@ -155,6 +177,7 @@ fn rewrites(notes: Vec<PathBuf>, edits: Vec<(String, String)>, retag: Option<&Re
             was,
             now,
             retag: retag.cloned(),
+            moves_text: false,
         })
         .collect()
 }
@@ -208,6 +231,14 @@ impl Notes {
         let mut retagged = None;
         let mut tagged = matches!(job, Job::Tag { .. } | Job::Retag { .. });
         let mut follows = false;
+        let mut trouble = None;
+        let mut moved = |moved: Result<TextMove, Error>| match moved {
+            Ok(moved) => moved.acts(|note| self.discard(note, false)),
+            Err(problem) => {
+                trouble = Some(problem);
+                Vec::new()
+            }
+        };
         let (name, way, acts): (_, _, Vec<Act>) = match job {
             Job::Move { notes, folder } => (
                 lang::folders::move_it(),
@@ -299,6 +330,23 @@ impl Notes {
                 let acts = rewrites(notes, edits, None);
                 (lang::mentions::link_mentions_step(), Way::Forward, acts)
             }
+            Job::Merge { note, into } => (
+                lang::moving_text::merge_into_step(),
+                Way::Forward,
+                moved(text_moves::merge(&self.root, index, &note, &into)),
+            ),
+            Job::MoveToNewNote {
+                note,
+                text,
+                range,
+                title,
+            } => {
+                let settings = self.settings();
+                let (daily, from) = (settings.daily_folder(), (note.as_path(), text.as_str()));
+                let new = text_moves::to_new_note(&self.root, index, daily, from, range, &title);
+                let name = lang::moving_text::move_to_new_note_step();
+                (name, Way::Forward, moved(new))
+            }
             // The last thing done is the first taken back.
             Job::Turn { way, step } => {
                 tagged = step.retag.is_some();
@@ -336,7 +384,8 @@ impl Notes {
             (Vec::new(), done.failed)
         };
         let others = others.into_iter().map(|(_, problem)| problem);
-        let problems = done.problems.into_iter().chain(others).chain(lost);
+        let problems = trouble.into_iter().chain(done.problems);
+        let problems = problems.chain(others).chain(lost);
         Filed {
             way,
             step: Step {
@@ -389,6 +438,7 @@ impl Notes {
             pins: self.pins().at(&self.root, &rel),
             rel,
             folder,
+            holds: None,
         }
     }
 

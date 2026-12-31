@@ -30,13 +30,19 @@ pub(super) fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         width_of_menu(picker)
     }
     .min(area.width);
-    // A question is said whole, however long the name in it is.
+    // A question is said whole, however long the name in it is. Over a line to type in there
+    // is as much of it as leaves room for that and for one that is offered.
     let mut words = Vec::new();
     if !picker.detail.is_empty() {
         let room = usize::from(width).saturating_sub(SIDES);
         words = wrapped(&[(clean(&picker.title), look.strong)], room);
-        words.extend(wrapped(&[(picker.detail.clone(), look.secondary)], room));
+        for line in picker.detail.split('\n') {
+            words.extend(wrapped(&[(clean(line), look.secondary)], room));
+        }
         words.push(Line::default());
+        if has_field {
+            words.truncate(usize::from(area.height).saturating_sub(4));
+        }
     }
     let over_offers = words.len() + usize::from(has_field);
     let room = usize::from(area.height)
@@ -93,7 +99,9 @@ pub(super) fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         ..page
     };
     let fits = usize::from(offers.height);
-    picker.top = kept_in_view(picker.top, picker.at, fits, picker.offers.len());
+    let at = picker.at.min(picker.offers.len());
+    let at = if at < picker.offers.len() { at } else { 0 };
+    picker.top = kept_in_view(picker.top, at, fits, picker.offers.len());
     if picker.offers.is_empty() {
         say(frame, inside(offers), picker.none(), &look);
     }

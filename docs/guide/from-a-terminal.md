@@ -254,11 +254,12 @@ If something else changes the file while you have typing that is not saved, you 
 
 ### Renaming, moving and deleting
 
-Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions**, **Export as Web Page…**, **Export as PDF…**, **Export as Word Document…** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
+Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Merge Into…**, **Tags**, **Link Mentions…**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions**, **Export as Web Page…**, **Export as PDF…**, **Export as Word Document…** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
 
 - **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
 - **Move To** lists your folders. Type a few letters to find one.
-- **Move to Trash** does not ask, because `⌃Z` puts the note back. So does `⌃Z` after a move, a rename or a copy, and `⌃Y` does it again. It goes back through what you have done since you opened the terminal version.
+- **Merge Into…** [adds the note to the end of another](finding-and-linking.md#merging-two-notes) and puts it in the Trash. The box says what goes with it. Type a few letters of the other note, and press `↩`.
+- **Move to Trash** does not ask, because `⌃Z` puts the note back. So does `⌃Z` after a move, a rename, a copy or a merge, and `⌃Y` does it again. It goes back through what you have done since you opened the terminal version.
 
 ### The order of a list
 
@@ -381,7 +382,7 @@ Cells copied from a spreadsheet are pasted as a table, or into the table you are
 
 #### The menu of the text
 
-Press `⌃O`, or right-click, while you write. On a misspelt word, which is underlined in red, it begins with what the word may have been meant to be, and with **Learn Spelling** and **Ignore Spelling**. In a table it has **Table**, to add, move, delete and align rows and columns. **Copy with Formatting** copies what you selected so that it goes into Mail or Word formatted, and **Paste with Formatting** [turns what you copied from a web page or a document into markdown](writing-notes.md#copying-and-pasting-with-formatting), which `⌘V` in a terminal cannot do. Both need the clipboard of the Mac that `russmd` runs on, so they cannot be used over SSH. **Commands…**, or `:`, lists every command for the text by its name. Spelling is checked if it is in the app, in **Settings → Editor**.
+Press `⌃O`, or right-click, while you write. On a misspelt word, which is underlined in red, it begins with what the word may have been meant to be, and with **Learn Spelling** and **Ignore Spelling**. In a table it has **Table**, to add, move, delete and align rows and columns. **Copy with Formatting** copies what you selected so that it goes into Mail or Word formatted, and **Paste with Formatting** [turns what you copied from a web page or a document into markdown](writing-notes.md#copying-and-pasting-with-formatting), which `⌘V` in a terminal cannot do. Both need the clipboard of the Mac that `russmd` runs on, so they cannot be used over SSH. With something selected, **Move to New Note…** [puts it in a note of its own](finding-and-linking.md#moving-text-to-a-new-note) and leaves a link. The note is closed first, so `⌃Z` takes the whole change back. **Commands…**, or `:`, lists every command for the text by its name. Spelling is checked if it is in the app, in **Settings → Editor**.
 
 Paste the address of a web page or a video on a line of its own and it becomes a [card](writing-notes.md#links-as-cards) a moment later, as it does in the app. `⌃Z` brings the address back. Move onto a card to see and change its markdown. An address that is already in a note stays as it is: cut it and paste it again to make it a card.
 
