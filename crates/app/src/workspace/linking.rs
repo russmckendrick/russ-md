@@ -83,7 +83,7 @@ impl Linked {
     }
 
     /// What to offer for what is being typed at `offset` of `text`: the notes there are in a
-    /// wiki link, and the rest that `core::complete` knows of. Each says what to write and
+    /// wiki link, the headings of the one it names, and the rest that `core::complete` knows of. Each says what to write and
     /// where.
     pub(super) fn offer(&self, text: &Rope, offset: usize, today: Date) -> Vec<CompletionItem> {
         let row = text.offset_to_point(offset).row;
@@ -102,15 +102,13 @@ impl Linked {
         let line_start = text.line_start_offset(row);
         let before = text.slice(line_start..offset).to_string();
         let line = text.slice_line(row).to_string();
+        let note = text.to_string();
         let typed = Typed {
             before: &before,
             after: line.get(before.len()..).unwrap_or_default(),
+            note: &note,
             // The note keeps the line endings it has.
-            ending: if text.to_string().contains("\r\n") {
-                "\r\n"
-            } else {
-                "\n"
-            },
+            ending: if note.contains("\r\n") { "\r\n" } else { "\n" },
         };
         let from = self.note.borrow().clone().unwrap_or_default();
         let index = self.index.borrow().clone();

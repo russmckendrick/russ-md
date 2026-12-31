@@ -135,6 +135,17 @@ pub fn headings(text: &str) -> Vec<Heading> {
     found
 }
 
+/// Whether the first of a note's `headings` is its own title: a `#` heading with nothing
+/// before it but the front matter.
+pub fn opens_with_title(text: &str, headings: &[Heading]) -> bool {
+    headings.first().is_some_and(|first| {
+        first.level == 1
+            && text
+                .get(body_start(text)..first.range.start)
+                .is_none_or(|before| before.trim().is_empty())
+    })
+}
+
 fn level_number(level: HeadingLevel) -> u8 {
     match level {
         HeadingLevel::H1 => 1,

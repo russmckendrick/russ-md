@@ -353,6 +353,8 @@ A heading in this note: [[#Next steps]].
 
 Type `[[` and the app offers up to twelve notes, with the most recently edited first until you type something. Accepting one writes the shortest name that finds it, and the closing brackets. Nothing is offered inside fenced code or inline code, where the brackets are just code.
 
+Type `#` after the name and the headings of that note are offered. You do not have to finish the name first: `[[kick#` offers the headings of Project kickoff, and accepting one writes the whole link. `[[#` offers the headings of the note you are in.
+
 ### Which note a link finds
 
 A link names a note's file name, without `.md`. Case does not matter, and neither does how the spaces are written. A link can search anywhere in your notes folder.

@@ -497,12 +497,14 @@ impl Editor {
 
     /// What finishes what is being typed at the caret, if anything does.
     fn typed_here(&mut self) -> Option<(Typing, Vec<Choice>)> {
+        self.read_marks();
         let (row, column) = self.area.cursor();
         let line = &self.area.lines()[row];
         let (before, after) = line.split_at(byte_at(line, column));
         let typed = Typed {
             before,
             after,
+            note: &self.text,
             ending: "\n",
         };
         let offered = complete::offer(&self.index, &self.rel, typed, self.clock.today())?;

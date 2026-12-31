@@ -2253,7 +2253,8 @@ pub(super) fn floating(id: &'static str, palette: &Palette) -> gpui_kit::Statefu
         .text_color(palette.fg)
 }
 
-/// The list of notes offered after `[[`, as the source view's list shows them.
+/// The list of what is offered while something is typed, as the source view's list shows it.
+/// A long heading is cut short, so that what is said of it is still in the list.
 fn offered(offer: &Offer, palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyElement {
     floating("inline-offer", palette)
         .flex()
@@ -2276,7 +2277,8 @@ fn offered(offer: &Offer, palette: &Palette, cx: &mut Context<InlineEditor>) -> 
                 .when(ix == offer.selected, |row| row.bg(palette.selection))
                 .child(
                     div()
-                        .whitespace_nowrap()
+                        .min_w_0()
+                        .truncate()
                         .child(SharedString::from(item.label.clone())),
                 )
                 .children(item.detail.clone().map(|detail| {

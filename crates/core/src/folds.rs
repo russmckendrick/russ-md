@@ -76,18 +76,14 @@ pub fn sections(text: &str) -> Vec<Section> {
         }
         open.push(at);
     }
-    let body = passage::body_start(text);
+    let titled = passage::opens_with_title(text, &headings);
     let mut seen: BTreeMap<(u8, &str), usize> = BTreeMap::new();
     let mut found = Vec::new();
     for (at, (heading, end)) in headings.iter().zip(ends).enumerate() {
         let count = seen.entry((heading.level, &heading.text)).or_default();
         let nth = *count;
         *count += 1;
-        let is_title = at == 0
-            && heading.level == 1
-            && text
-                .get(body..heading.range.start)
-                .is_none_or(|before| before.trim().is_empty());
+        let is_title = at == 0 && titled;
         let start = heading.range.end;
         let under = text[start..end].trim_end();
         if is_title || under.is_empty() {

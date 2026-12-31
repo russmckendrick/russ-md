@@ -33,6 +33,40 @@ fn a_link_is_finished_from_the_notes_there_are() {
 }
 
 #[test]
+fn a_heading_is_offered_after_the_name_of_a_note() {
+    // One of this note, that has not been saved yet.
+    let mut run = plan("");
+    run.keys("## Paint");
+    run.press(KeyCode::Enter);
+    run.keys("## Post");
+    run.press(KeyCode::Enter);
+    assert_eq!(run.typed("See [[#").as_deref(), Some("Paint"));
+    assert!(run.screen().contains("Heading 2"), "{}", run.screen());
+    assert_eq!(run.typed("po").as_deref(), Some("Post"));
+    run.press(KeyCode::Enter);
+    assert!(
+        run.written().ends_with("\nSee [[#Post]]"),
+        "{}",
+        run.written()
+    );
+    // And one of another, whose name is written whole with it.
+    let mut run = Run::new(
+        120,
+        30,
+        &[("Plan.md", ""), ("Shed.md", "# Shed\n\n## The roof\n")],
+    );
+    run.keys("3");
+    while run.app.shown.as_ref().unwrap().rel != Path::new("Plan.md") {
+        run.press(KeyCode::Down);
+    }
+    let ask = run.press(KeyCode::Char('e'));
+    run.carry_out(ask);
+    assert_eq!(run.typed("[[she#").as_deref(), Some("The roof"));
+    run.press(KeyCode::Enter);
+    assert_eq!(run.written(), "[[Shed#The roof]]");
+}
+
+#[test]
 fn tags_days_callouts_and_emoji_are_finished_too() {
     let mut run = plan("Some #paint\n\n");
     run.end();

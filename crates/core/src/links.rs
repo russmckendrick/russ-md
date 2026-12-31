@@ -315,6 +315,40 @@ pub fn typing(before: &str) -> Option<usize> {
     Some(open + 2)
 }
 
+/// The unfinished link the caret is typing the heading of, for offering headings after
+/// `[[Note#`: where the target is in `before`, and where the typed heading starts.
+///
+/// The target is empty in a link to a heading of the same note, `[[#`.
+pub fn typing_heading(before: &str) -> Option<(Range<usize>, usize)> {
+    let open = before.rfind("[[")?;
+    let start = open + 2;
+    let typed = &before[start..];
+    let hash = start + typed.find('#')?;
+    if typed.contains(['|', '[', ']']) || before[..open].matches('`').count() % 2 == 1 {
+        return None;
+    }
+    Some((trimmed(before, start..hash), hash + 1))
+}
+
+/// Whether a link to a heading that says `heading` can be written: one with a `|` or a
+/// bracket in it cannot, since those are the link's own marks.
+pub fn can_name(heading: &str) -> bool {
+    let link = format!("[[#{heading}]]");
+    matches!(find(&link).as_slice(), [one] if one.range == (0..link.len())
+        && one.parts(&link).heading == Some(heading) && one.parts(&link).label.is_none())
+}
+
+/// Whether the link the caret is in is closed further along its line, `after` being what
+/// is after the caret: by its brackets, or by a heading or shown text and then those.
+pub fn is_closed(after: &str) -> bool {
+    let rest = after.strip_prefix('\\').unwrap_or(after);
+    after.starts_with("]]")
+        || rest.starts_with(['|', '#'])
+            && rest
+                .find("]]")
+                .is_some_and(|close| !rest[..close].contains("[["))
+}
+
 // ----- Resolving ---------------------------------------------------------------------------
 
 /// The names a link can resolve to: every note in the notes folder, by its path.

@@ -371,6 +371,7 @@ To choose the colour of [highlighted words](themes-and-settings.md#highlight), p
 | Type | What is offered |
 |------|-----------------|
 | `[[` | Your notes, to link to |
+| `#` after a name in `[[` | The headings of that note. `[[#` has those of the note you are in |
 | `#` and a letter | Your tags |
 | `due:` and `every:` in a todo | Days, and how often it repeats |
 | `> [!` | Callouts |
