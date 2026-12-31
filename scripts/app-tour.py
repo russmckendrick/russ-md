@@ -61,7 +61,7 @@ def tour(app, today):
     app.click(396, 346, after=2.3)
     # The todos of every note, then the week, with one of them put off until today.
     app.click(59, 163, after=1.0)
-    app.click(1227, 24, after=1.0)
+    app.click(1197, 24, after=1.0)
     app.drag((760, row(late(today), today)), (780, row(today, today)), seconds=0.9, after=1.4)
     # A note from a template.
     app.keys("secondary-alt-n", after=1.1)
