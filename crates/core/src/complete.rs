@@ -14,7 +14,7 @@ use std::path::Path;
 
 use crate::callout::{self, Callout};
 use crate::dates::{self, Date};
-use crate::index::Index;
+use crate::index::{Called, Index};
 use crate::{due, emoji, lang, links, passage, rank, repeat, tags};
 
 /// How many notes, headings, tags and emoji are offered.
@@ -58,7 +58,7 @@ pub struct Typed<'a> {
 pub fn offer(index: &Index, from: &Path, typed: Typed<'_>, today: Date) -> Option<Offered> {
     let before = typed.before;
     let (at, all) = if let Some(at) = links::typing(before) {
-        (at, notes(index, from, &before[at..], typed.after))
+        (at, notes(index, from, typed, at))
     } else if let Some((target, at)) = links::typing_heading(before) {
         headings(index, from, typed, target, at)
     } else if let Some(at) = callout::typing(before) {
@@ -90,44 +90,85 @@ fn ending(after: &str) -> &'static str {
     if links::is_closed(after) { "" } else { "]]" }
 }
 
-/// The notes whose file name or title matches what was typed, the best first, each with its
-/// title and its file name.
-fn matching<'a>(index: &'a Index, typed: &str, most: usize) -> Vec<(&'a Path, &'a str, String)> {
-    let mut notes: Vec<Option<(&Path, &str, String)>> = index
-        .titles()
-        .map(|(rel, title)| {
-            let stem = rel.file_stem().unwrap_or_default().to_string_lossy();
-            Some((rel, title, stem.into_owned()))
+/// A note that what was typed matches.
+struct Matched<'a> {
+    rel: &'a Path,
+    title: &'a str,
+    /// The name of its file.
+    stem: String,
+    /// Another name it has, when what was typed matches that better than its own.
+    alias: Option<&'a str>,
+}
+
+/// The notes that are called something like what was typed, the best first.
+fn matching<'a>(index: &'a Index, typed: &str, most: usize) -> Vec<Matched<'a>> {
+    let notes: Vec<(Called<'a>, String)> = index
+        .called()
+        .map(|note| {
+            let stem = note.rel.file_stem().unwrap_or_default().to_string_lossy();
+            (note, stem.into_owned())
         })
         .collect();
-    let candidates = notes.iter().flatten().enumerate();
-    let candidates = candidates.flat_map(|(at, (_, title, stem))| {
-        let by_title = (!title.eq_ignore_ascii_case(stem)).then_some((at, *title));
-        std::iter::once((at, stem.as_str())).chain(by_title)
-    });
-    let mut found: Vec<usize> = Vec::new();
-    for (at, _) in rank::rank(typed, candidates, most * 3) {
-        if !found.contains(&at) {
-            found.push(at);
+    let mut names: Vec<((usize, Option<&'a str>), &str)> = Vec::new();
+    for (at, (note, stem)) in notes.iter().enumerate() {
+        names.push(((at, None), stem));
+        if !note.title.eq_ignore_ascii_case(stem) {
+            names.push(((at, None), note.title));
+        }
+        // With nothing typed every name matches, and a note is offered by its own.
+        if !typed.trim().is_empty() {
+            let aliases = note.aliases.iter().map(String::as_str);
+            names.extend(aliases.map(|alias| ((at, Some(alias)), alias)));
+        }
+    }
+    let most_names = names.len();
+    let mut found: Vec<(usize, Option<&'a str>)> = Vec::new();
+    for (name, _) in rank::rank(typed, names, most_names) {
+        if !found.iter().any(|(at, _)| *at == name.0) {
+            found.push(name);
         }
         if found.len() == most {
             break;
         }
     }
-    found
-        .into_iter()
-        .filter_map(|at| notes[at].take())
-        .collect()
+    let matched = |(at, alias): (usize, Option<&'a str>)| Matched {
+        rel: notes[at].0.rel,
+        title: notes[at].0.title,
+        stem: notes[at].1.clone(),
+        alias,
+    };
+    found.into_iter().map(matched).collect()
 }
 
 /// A note is offered by its file name, which is what a link is written with, and found by its
-/// title too where the two differ, as they do for a daily note.
-fn notes(index: &Index, from: &Path, typed: &str, after: &str) -> Vec<Offer> {
-    let end = ending(after);
-    matching(index, typed, NOTES)
+/// title too where the two differ, as they do for a daily note. Found by another name it has,
+/// it is offered by that, and the link is to its file and shows the name, since other apps
+/// find a note by its file alone.
+fn notes(index: &Index, from: &Path, typed: Typed<'_>, at: usize) -> Vec<Offer> {
+    let end = ending(typed.after);
+    // There may be words already for the link to show, or a heading that it is to.
+    let has_more = end.is_empty() && !typed.after.starts_with("]]");
+    let in_table = links::in_table(typed.before);
+    matching(index, &typed.before[at..], NOTES)
         .into_iter()
-        .map(|(rel, title, stem)| {
+        .map(|note| {
+            let Matched {
+                rel, title, stem, ..
+            } = note;
             let target = index.names().target_for(from, rel, false, false);
+            if let Some(alias) = note.alias {
+                let inner = if has_more {
+                    target.clone()
+                } else {
+                    links::showing(&target, alias, in_table)
+                };
+                return Offer {
+                    label: alias.to_owned(),
+                    detail: Some(target),
+                    with: format!("{inner}{end}"),
+                    note: true,
+                };
+            }
             let folder = rel
                 .parent()
                 .map(|folder| folder.to_string_lossy().into_owned())
@@ -166,7 +207,7 @@ fn headings(
         (from, None)
     } else if let Some(rel) = index.names().resolve(from, name) {
         (rel, None)
-    } else if let Some((rel, ..)) = matching(index, name, 1).pop() {
+    } else if let Some(Matched { rel, .. }) = matching(index, name, 1).pop() {
         (rel, Some(index.names().target_for(from, rel, false, false)))
     } else {
         return (at, Vec::new());
@@ -282,7 +323,10 @@ mod tests {
                 "Work/Project kickoff.md",
                 "# Project kickoff\n\n#work/clients",
             ),
-            ("Garage door.md", "# Garage door\n\n#home #work"),
+            (
+                "Garage door.md",
+                "---\naliases: [The shutter, \"Up ]] over\"]\n---\n\n# Garage door\n\n#home #work",
+            ),
             ("Daily/2026-12-27.md", "# Sunday 27 December 2026\n"),
             (
                 "Work/Plan.md",
@@ -380,6 +424,36 @@ mod tests {
         ] {
             assert!(on(none, "").is_empty(), "{none}");
         }
+    }
+
+    #[test]
+    fn a_note_is_offered_by_another_name_when_that_is_what_was_typed() {
+        let one =
+            |label: &str, with: &str| [(label.to_owned(), some("Garage door"), with.to_owned())];
+        // The link is to the file, which every app finds, and shows the name.
+        assert_eq!(
+            on("[[shut", ""),
+            one("The shutter", "Garage door|The shutter]]")
+        );
+        assert_eq!(
+            on("[[shut", "]]"),
+            one("The shutter", "Garage door|The shutter")
+        );
+        // There are words for it to show already.
+        assert_eq!(
+            on("[[shut", "|that door]]"),
+            one("The shutter", "Garage door")
+        );
+        // In a table the bar would end the cell.
+        assert_eq!(
+            on("| [[shut", " |"),
+            one("The shutter", "Garage door\\|The shutter]]")
+        );
+        // A link cannot show its own closing brackets, so it is to the note alone.
+        assert_eq!(on("[[over", ""), one("Up ]] over", "Garage door]]"));
+        // Its own name is offered as it was, and with nothing typed it is there once.
+        assert_eq!(on("[[gar", "")[0].2, "Garage door]]");
+        assert_eq!(on("[[", "").len(), 4);
     }
 
     #[test]

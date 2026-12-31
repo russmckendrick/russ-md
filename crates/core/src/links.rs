@@ -29,7 +29,7 @@ use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use crate::dates::{self, Date};
 use crate::library::Library;
 use crate::vault::{self, Saved};
-use crate::{Error, Result, daily, lang, marker, note};
+use crate::{Error, Result, daily, lang, marker, note, table};
 
 /// How many times a rewrite is tried again when something else writes the note between
 /// reading it and writing it. Each try reads the note afresh, so nothing is overwritten.
@@ -338,6 +338,33 @@ pub fn can_name(heading: &str) -> bool {
         && one.parts(&link).heading == Some(heading) && one.parts(&link).label.is_none())
 }
 
+/// What goes between the brackets of a link to `target` that shows another name of the note.
+/// The bar is escaped in a table, where it would end the cell. A name that a link cannot show
+/// is left out.
+pub fn showing(target: &str, name: &str, in_table: bool) -> String {
+    if !can_show(name) {
+        return target.to_owned();
+    }
+    let inner = format!("{target}|{name}");
+    if in_table {
+        table::in_cell(&inner)
+    } else {
+        inner
+    }
+}
+
+/// Whether what is before the caret on its line is of a row of a table.
+pub fn in_table(before: &str) -> bool {
+    before.trim_start_matches(['>', ' ', '\t']).starts_with('|')
+}
+
+/// Whether a link can show `words` in place of the name it is to.
+fn can_show(words: &str) -> bool {
+    let link = format!("[[a|{words}]]");
+    matches!(find(&link).as_slice(), [one] if one.range == (0..link.len())
+        && one.parts(&link).label == Some(words))
+}
+
 /// Whether the link the caret is in is closed further along its line, `after` being what
 /// is after the caret: by its brackets, or by a heading or shown text and then those.
 pub fn is_closed(after: &str) -> bool {
@@ -351,11 +378,13 @@ pub fn is_closed(after: &str) -> bool {
 
 // ----- Resolving ---------------------------------------------------------------------------
 
-/// The names a link can resolve to: every note in the notes folder, by its path.
+/// The names a link can resolve to: every note in the notes folder, by its path, and by the
+/// other names its front matter gives it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Names {
     notes: Vec<Name>,
     by_stem: HashMap<String, Vec<usize>>,
+    by_alias: HashMap<String, Vec<usize>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -365,39 +394,83 @@ struct Name {
     pieces: Vec<String>,
     /// The file name with its extension, folded.
     file: String,
+    /// Its other names, folded.
+    aliases: Vec<String>,
 }
 
 impl Names {
     /// The names of the notes at these paths inside the notes folder.
     pub fn new<P: AsRef<Path>>(rels: impl IntoIterator<Item = P>) -> Self {
-        let mut notes: Vec<Name> = rels
-            .into_iter()
-            .filter_map(|rel| Name::new(rel.as_ref()))
-            .collect();
+        Self::made_of(
+            rels.into_iter()
+                .filter_map(|rel| Name::new(rel.as_ref(), Vec::new())),
+        )
+    }
+
+    /// The same, each note with the other names it has.
+    pub fn with_aliases<'a>(notes: impl IntoIterator<Item = (&'a Path, &'a [String])>) -> Self {
+        Self::made_of(notes.into_iter().filter_map(|(rel, aliases)| {
+            Name::new(rel, aliases.iter().map(|alias| fold(alias)).collect())
+        }))
+    }
+
+    fn made_of(notes: impl Iterator<Item = Name>) -> Self {
+        let mut notes: Vec<Name> = notes.collect();
         notes.sort_by(|a, b| a.pieces.cmp(&b.pieces).then_with(|| a.rel.cmp(&b.rel)));
         notes.dedup_by(|a, b| a.rel == b.rel);
         let mut by_stem: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut by_alias: HashMap<String, Vec<usize>> = HashMap::new();
         for (index, name) in notes.iter().enumerate() {
             if let Some(stem) = name.pieces.last() {
                 by_stem.entry(stem.clone()).or_default().push(index);
             }
+            for alias in &name.aliases {
+                by_alias.entry(alias.clone()).or_default().push(index);
+            }
         }
-        Self { notes, by_stem }
+        Self {
+            notes,
+            by_stem,
+            by_alias,
+        }
     }
 
     /// The names of every note a scan found.
     pub fn of(library: &Library) -> Self {
-        Self::new(library.notes.iter().map(|note| note.rel.as_path()))
+        Self::with_aliases(
+            library
+                .notes
+                .iter()
+                .map(|note| (note.rel.as_path(), note.aliases.as_slice())),
+        )
     }
 
     /// The same names after some notes moved: each pair is a note's path before and after.
     pub fn after(&self, moved: &[(PathBuf, PathBuf)]) -> Self {
-        Self::new(self.notes.iter().map(|name| {
-            moved
-                .iter()
-                .find(|(from, _)| *from == name.rel)
-                .map_or(name.rel.as_path(), |(_, to)| to.as_path())
+        Self::made_of(self.notes.iter().filter_map(|name| {
+            match moved.iter().find(|(from, _)| *from == name.rel) {
+                Some((_, to)) => Name::new(to, name.aliases.clone()),
+                None => Some(name.clone()),
+            }
         }))
+    }
+
+    /// The names as they were before some notes moved, whether these are from before that or
+    /// from after it.
+    fn before(&self, moved: &[(PathBuf, PathBuf)]) -> Self {
+        let aliases = |rel: &Path| {
+            let name = self.notes.iter().find(|name| name.rel == rel)?;
+            Some(name.aliases.clone())
+        };
+        let stayed = self
+            .notes
+            .iter()
+            .filter(|name| !moved.iter().any(|(_, to)| *to == name.rel))
+            .cloned();
+        Self::made_of(stayed.chain(moved.iter().filter_map(|(from, to)| {
+            let aliases = aliases(from).or_else(|| aliases(to)).unwrap_or_default();
+            Name::new(from, aliases)
+        })))
     }
 
     /// Every note's path inside the notes folder, in order of path.
@@ -411,7 +484,7 @@ impl Names {
 
     /// Whether there is a note at `rel`, whatever the case the path is written in.
     fn holds(&self, rel: &Path) -> bool {
-        let Some(wanted) = Name::new(rel) else {
+        let Some(wanted) = Name::new(rel, Vec::new()) else {
             return false;
         };
         wanted.pieces.last().is_some_and(|stem| {
@@ -444,6 +517,9 @@ impl Names {
     /// with folders, the note at exactly that path from the top of the notes folder; a
     /// note in the linking note's own folder; the note nearest the top of the notes
     /// folder; and then the first by path. An empty target is the linking note itself.
+    ///
+    /// A name that is no file's is looked for among the other names that notes give
+    /// themselves, and the same order is kept when two give the same one.
     pub fn resolve(&self, from: &Path, target: &str) -> Option<&Path> {
         let target = target.trim();
         if target.is_empty() {
@@ -480,12 +556,21 @@ impl Names {
                 found = self.matching(std::slice::from_ref(&stem), &stem, stem_of);
             }
         }
+        // The name of a file comes first, so a note cannot take another's links by calling
+        // itself the same. The whole target is the name: one can have a `/` in it.
+        let mut depth = (wanted.len() > 1).then_some(wanted.len());
+        if found.is_empty()
+            && let Some(called) = self.by_alias.get(&fold(target))
+        {
+            found = called.iter().filter_map(|&at| self.notes.get(at)).collect();
+            depth = None;
+        }
         let folder = from.parent().unwrap_or(Path::new(""));
         found
             .into_iter()
             .min_by_key(|name| {
                 (
-                    wanted.len() > 1 && name.pieces.len() != wanted.len(),
+                    depth.is_some_and(|depth| name.pieces.len() != depth),
                     name.rel.parent().unwrap_or(Path::new("")) != folder,
                     name.pieces.len(),
                 )
@@ -571,7 +656,7 @@ impl Names {
 }
 
 impl Name {
-    fn new(rel: &Path) -> Option<Self> {
+    fn new(rel: &Path, aliases: Vec<String>) -> Option<Self> {
         let mut pieces: Vec<String> = rel
             .components()
             .map(|piece| fold(&piece.as_os_str().to_string_lossy()))
@@ -582,6 +667,7 @@ impl Name {
             rel: rel.to_path_buf(),
             pieces,
             file,
+            aliases,
         })
     }
 }
@@ -731,13 +817,7 @@ impl Renames {
     /// back to its old one before anything is worked out.
     pub fn new(names: Names, moved: Vec<(PathBuf, PathBuf)>) -> Self {
         let moved: Vec<_> = moved.into_iter().filter(|(from, to)| from != to).collect();
-        let before = Names::new(
-            names
-                .rels()
-                .filter(|rel| !moved.iter().any(|(_, to)| to == rel))
-                .map(Path::to_path_buf)
-                .chain(moved.iter().map(|(from, _)| from.clone())),
-        );
+        let before = names.before(&moved);
         let after = before.after(&moved);
         Self {
             before,
@@ -1480,6 +1560,61 @@ mod tests {
         assert!(!links[0].embed);
         assert_eq!(&text[links[1].range.clone()], "![[Diagram]]");
         assert!(links[1].embed);
+    }
+
+    #[test]
+    fn a_note_is_found_by_its_other_names_after_the_names_of_files() {
+        let kick = ["Kick".to_owned(), "AC/DC".to_owned(), "Shed".to_owned()];
+        let other = ["kick".to_owned()];
+        let names = Names::with_aliases([
+            (Path::new("Work/Project kickoff.md"), kick.as_slice()),
+            (Path::new("Home/Deep/Other.md"), other.as_slice()),
+            (Path::new("Home/Shed.md"), &[]),
+        ]);
+        let to = |from: &str, target: &str| {
+            let found = names.resolve(Path::new(from), target);
+            found.map(|rel| rel.to_string_lossy().into_owned())
+        };
+        assert_eq!(to("A.md", " KICK ").unwrap(), "Work/Project kickoff.md");
+        assert_eq!(to("Home/Deep/A.md", "Kick").unwrap(), "Home/Deep/Other.md");
+        assert_eq!(to("A.md", "ac/dc").unwrap(), "Work/Project kickoff.md");
+        // A file of that name has it, and a folder before another name is no address.
+        assert_eq!(to("Work/A.md", "Shed").unwrap(), "Home/Shed.md");
+        assert_eq!(to("A.md", "Work/Kick"), None);
+    }
+
+    #[test]
+    fn a_link_that_shows_another_name_is_one_in_a_table_too() {
+        assert_eq!(showing("Kickoff", "The start", false), "Kickoff|The start");
+        let row = format!(
+            "| A |\n| --- |\n| [[{}]] |\n",
+            showing("Kickoff", "The start", true)
+        );
+        let link = &find(&row)[0];
+        assert_eq!(link.parts(&row).target, "Kickoff");
+        assert_eq!(link.parts(&row).label, Some("The start"));
+        assert!(in_table("> | a | [[") && !in_table("a | [["));
+    }
+
+    #[test]
+    fn a_link_by_another_name_goes_with_the_note() {
+        let kick = ["Kick".to_owned()];
+        let names = Names::with_aliases([
+            (Path::new("Project kickoff.md"), kick.as_slice()),
+            (Path::new("Boiler.md"), &[]),
+        ]);
+        let text = "See [[Kick]] and [[Boiler]].";
+        let said = |from: &str, to: &str| {
+            let renames = Renames::one(names.clone(), Path::new(from), Path::new(to));
+            rewrite(text, Path::new("Plan.md"), &renames)
+        };
+        // The name goes with the note, so the link is right as it is.
+        assert_eq!(said("Project kickoff.md", "Work/The start.md"), None);
+        // Another note has taken it, so the link names the file.
+        assert_eq!(
+            said("Boiler.md", "Kick.md").unwrap(),
+            "See [[Project kickoff]] and [[Kick]]."
+        );
     }
 
     #[test]

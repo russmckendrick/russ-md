@@ -16,6 +16,7 @@ use ratatui::layout::{Position, Rect};
 use russmd_core::complete::{self, Offer, Typed};
 use russmd_core::dates::LocalTime;
 use russmd_core::formatting::{self, Block, Change, Emphasis, State};
+use russmd_core::links;
 use russmd_core::repeat;
 use russmd_core::slash::{self, Insertion, Typing};
 use russmd_core::table::Size;
@@ -624,8 +625,9 @@ impl Editor {
         None
     }
 
-    /// Puts a link to a note where the slash is that asked for it.
-    pub fn put_link(&mut self, target: &str, now: Instant) {
+    /// Puts a link to a note where the slash is that asked for it. It shows `name`, another
+    /// name of the note, if that was looked for.
+    pub fn put_link(&mut self, target: &str, name: Option<&str>, now: Instant) {
         self.read_marks();
         let slash = self.over.linking.take().map(|typing| typing.range);
         let slash = slash.filter(|range| {
@@ -637,7 +639,13 @@ impl Editor {
             let caret = self.caret_at();
             caret..caret
         });
-        let with = format!("[[{target}]]");
+        let line = self.text[..range.start].rfind('\n').map_or(0, |at| at + 1);
+        let in_table = links::in_table(&self.text[line..range.start]);
+        let inner = name.map_or_else(
+            || target.to_owned(),
+            |name| links::showing(target, name, in_table),
+        );
+        let with = format!("[[{inner}]]");
         let end = range.start + with.len();
         let change = Change {
             range,

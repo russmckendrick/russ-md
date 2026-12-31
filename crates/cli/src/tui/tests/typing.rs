@@ -67,6 +67,40 @@ fn a_heading_is_offered_after_the_name_of_a_note() {
 }
 
 #[test]
+fn a_note_is_found_by_another_name_it_has() {
+    let shed = "---\naliases: [The workshop]\n---\n\n# Shed\n\nTools.\n";
+    let mut run = Run::new(
+        120,
+        30,
+        &[("Plan.md", "See [[The workshop]].\n\n"), ("Shed.md", shed)],
+    );
+    run.keys("3");
+    while run.app.shown.as_ref().unwrap().rel != Path::new("Plan.md") {
+        run.press(KeyCode::Down);
+    }
+    let ask = run.press(KeyCode::Char('e'));
+    run.carry_out(ask);
+    run.end();
+    // The link is to the file, and shows the name.
+    assert_eq!(run.typed("[[work").as_deref(), Some("The workshop"));
+    assert!(run.screen().contains("Shed"), "{}", run.screen());
+    run.press(KeyCode::Enter);
+    assert!(
+        run.written().ends_with("\n[[Shed|The workshop]]"),
+        "{}",
+        run.written()
+    );
+    // So is one chosen from the box.
+    run.press(KeyCode::Enter);
+    run.keys("/link");
+    run.press(KeyCode::Enter);
+    run.keys("worksh");
+    run.press(KeyCode::Enter);
+    let twice = "\n[[Shed|The workshop]]\n[[Shed|The workshop]]";
+    assert!(run.written().ends_with(twice), "{}", run.written());
+}
+
+#[test]
 fn tags_days_callouts_and_emoji_are_finished_too() {
     let mut run = plan("Some #paint\n\n");
     run.end();

@@ -23,6 +23,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::dates;
 use crate::file_text::{self, Said, Texts};
+use crate::front_matter;
 use crate::library::{self, Library, Places};
 use crate::links::{self, Names, Renames};
 use crate::note;
@@ -49,6 +50,10 @@ struct Entry {
     /// one is the same position in the other.
     folded: String,
     folded_title: String,
+    /// The other names its front matter gives it, as written.
+    aliases: Vec<String>,
+    /// Its title and those, in lower case: a search for what it is called finds it first.
+    folded_names: String,
     has_links: bool,
     /// The note's tags as [`tags::of_note`] reads them, each as first written.
     tags: Vec<String>,
@@ -67,6 +72,14 @@ struct Entry {
     /// The note has not been downloaded by a sync client, and was not read: there is
     /// no text, only the name the folder listing gave.
     unread: bool,
+}
+
+/// What a note is called: its title, and the other names it has.
+#[derive(Clone, Copy, Debug)]
+pub struct Called<'a> {
+    pub rel: &'a Path,
+    pub title: &'a str,
+    pub aliases: &'a [String],
 }
 
 /// The text of every note, as of one scan.
@@ -465,7 +478,11 @@ impl Index {
                 ))
             })
             .collect();
-        let names = Names::new(entries.iter().map(|entry| entry.rel.as_path()));
+        let names = Names::with_aliases(
+            entries
+                .iter()
+                .map(|entry| (entry.rel.as_path(), entry.aliases.as_slice())),
+        );
         Self {
             tags: count_tags(&entries),
             entries,
@@ -544,11 +561,13 @@ impl Index {
             .map(Arc::as_ref)
     }
 
-    /// Every note's path and title, newest edit first: what the jump-to palette ranks
-    /// and what is offered after `[[`.
-    pub fn titles(&self) -> impl Iterator<Item = (&Path, &str)> {
-        self.notes()
-            .map(|entry| (entry.rel.as_path(), entry.title.as_str()))
+    /// What every note is called, newest edit first: what is offered after `[[`.
+    pub fn called(&self) -> impl Iterator<Item = Called<'_>> {
+        self.notes().map(|entry| Called {
+            rel: &entry.rel,
+            title: &entry.title,
+            aliases: &entry.aliases,
+        })
     }
 
     // ----- Tags ----------------------------------------------------------------------------
@@ -754,6 +773,9 @@ impl Index {
 
 impl Entry {
     fn new(rel: &Path, title: &str, modified: SystemTime, text: String) -> Self {
+        let aliases = front_matter::aliases(&text);
+        let names = std::iter::once(title).chain(aliases.iter().map(String::as_str));
+        let folded_names = names.map(fold).collect::<Vec<_>>().join("\n");
         let tags = tags::of_note(&text);
         let mut tag_keys: Vec<String> = Vec::new();
         for name in &tags {
@@ -770,6 +792,8 @@ impl Entry {
             modified,
             folded: fold(&text),
             folded_title: fold(title),
+            aliases,
+            folded_names,
             has_links: text.contains("[[") || text.contains("]("),
             tags,
             tag_keys,
@@ -1063,7 +1087,7 @@ fn shown_in_file(page: &str, number: usize, line: Range<usize>, hits: &[Range<us
     }
 }
 
-/// The entries with every one of the words, those whose title has them first and those that
+/// The entries with every one of the words, those whose title or other names have them first and those that
 /// needed one of their `files` last. With `todos`, the lines shown are of the todos that are
 /// done, or are not.
 fn matching<'a>(
@@ -1094,6 +1118,7 @@ fn matching<'a>(
             continue;
         }
         let (title, text) = (entry.folded_title.as_str(), entry.folded.as_str());
+        let names = entry.folded_names.as_str();
         let as_typed = text_words
             .iter()
             .all(|word| word.is_in(text) || word.is_in(title));
@@ -1124,9 +1149,9 @@ fn matching<'a>(
             2
         } else if !in_note {
             if in_files(Word::is_in) { 4 } else { 5 }
-        } else if text_words.iter().all(|word| word.is_in(title)) {
+        } else if text_words.iter().all(|word| word.is_in(names)) {
             0
-        } else if text_words.iter().all(|word| word.or_a_form_is_in(title)) {
+        } else if text_words.iter().all(|word| word.or_a_form_is_in(names)) {
             1
         } else if as_typed {
             2
@@ -2215,6 +2240,20 @@ mod tests {
     }
 
     #[test]
+    fn a_note_is_known_by_its_other_names() {
+        let index = Index::of_texts([
+            ("Plan.md", "# Plan\n\nThe launch, see [[launch]].\n"),
+            ("Kickoff.md", "---\naliases: [Launch]\n---\n\n# Kickoff\n"),
+        ]);
+        let linked = index.backlinks(Path::new("Kickoff.md"));
+        assert_eq!(linked.len(), 1);
+        // Searched for by that name it comes first, as it would by its title.
+        let results = index.search("launch", Limits::default());
+        let found: Vec<_> = results.found.iter().map(|found| &found.rel).collect();
+        assert_eq!(found, [Path::new("Kickoff.md"), Path::new("Plan.md")]);
+    }
+
+    #[test]
     fn the_notes_worth_reading_for_a_rename_are_the_ones_with_links() {
         let index = sample();
         let renames = Renames::one(
@@ -2384,7 +2423,7 @@ mod tests {
         let library = library::scan(root, places).unwrap();
         let index = Index::build(&library);
         assert_eq!(index.len(), 1);
-        assert_eq!(index.titles().count(), 1);
+        assert_eq!(index.called().count(), 1);
         assert_eq!(index.texts().count(), 1);
         let rust = index.tags().iter().find(|tag| tag.key == "rust").unwrap();
         assert_eq!(rust.notes, 1);

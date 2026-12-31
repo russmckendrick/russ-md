@@ -248,9 +248,10 @@ fn a_todo_that_comes_round_is_written_again_when_it_is_done() {
 #[test]
 fn a_note_is_given_to_another_program_as_it_is() {
     let place = Place::new();
-    let text = "\u{feff}---\ntags: [a]\n---\n# Plan\r\n\r\n**bold** \u{1b}[31m";
+    let text =
+        "\u{feff}---\ntags: [a]\naliases: [The scheme]\n---\n# Plan\r\n\r\n**bold** \u{1b}[31m";
     place.write("Work/Plan.md", text);
-    for named in ["plan", "Work/Plan.md", "Work/Plan"] {
+    for named in ["plan", "Work/Plan.md", "Work/Plan", "the scheme"] {
         assert_eq!(out(&place.run(&["show", named])), text, "{named}");
     }
     let missing = problem(&place.run(&["show", "Pla"]));

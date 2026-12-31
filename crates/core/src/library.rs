@@ -15,6 +15,7 @@ use std::time::SystemTime;
 use crate::cloud;
 use crate::dates::{self, Date, LocalTime};
 use crate::day;
+use crate::front_matter;
 use crate::link;
 use crate::note;
 use crate::{Error, Result, lang};
@@ -33,6 +34,8 @@ pub struct Note {
     /// The path inside the notes folder: `Work/Projects/Project kickoff.md`.
     pub rel: PathBuf,
     pub title: String,
+    /// The other names its front matter gives it ([`front_matter::aliases`]).
+    pub aliases: Vec<String>,
     pub snippet: String,
     pub modified: SystemTime,
     /// When the file was made, if the disk keeps that.
@@ -550,6 +553,7 @@ pub fn of_file(root: &Path, rel: &Path) -> Result<Library> {
         notes: vec![Note {
             rel: rel.to_path_buf(),
             title: read.summary.title,
+            aliases: read.aliases,
             snippet: read.summary.snippet,
             modified: read.modified,
             created: read.created,
@@ -683,6 +687,7 @@ fn scan_folder(
                 match metadata.modified() {
                     Ok(modified) => library.notes.push(Note {
                         title: stem_of(name).to_owned(),
+                        aliases: Vec::new(),
                         snippet: String::new(),
                         path,
                         daily: daily_date(places.daily, &child_rel),
@@ -707,6 +712,7 @@ fn scan_folder(
             match read_summary(&path, name, day.is_some()) {
                 Ok(FirstLook {
                     summary,
+                    aliases,
                     blank,
                     modified,
                     created,
@@ -719,6 +725,7 @@ fn scan_folder(
                     } else {
                         summary.title
                     },
+                    aliases,
                     snippet: summary.snippet,
                     modified,
                     created,
@@ -780,6 +787,7 @@ pub fn summary_of(path: &Path) -> Result<note::Summary> {
 /// What the note list needs of a file.
 struct FirstLook {
     summary: note::Summary,
+    aliases: Vec<String>,
     blank: bool,
     modified: SystemTime,
     created: Option<SystemTime>,
@@ -827,6 +835,7 @@ fn read_summary(path: &Path, name: &str, daily: bool) -> Result<FirstLook> {
         };
     Ok(FirstLook {
         summary,
+        aliases: front_matter::aliases(text),
         blank,
         modified,
         created: metadata.created().ok(),

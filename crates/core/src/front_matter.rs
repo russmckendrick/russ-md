@@ -8,6 +8,7 @@
 
 use std::borrow::Cow;
 
+use crate::links::fold;
 use crate::passage;
 
 /// One field of a note's front matter.
@@ -86,6 +87,33 @@ pub fn fields(note: &str) -> Vec<Field> {
         }
     }
     fields
+}
+
+/// The other names a note has, as Obsidian writes them: the list in `aliases:`, or one name
+/// or several with commas between them. In order, each once whatever its case.
+pub fn aliases(note: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for field in fields(note) {
+        if !["aliases", "alias"]
+            .iter()
+            .any(|name| field.name.eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        let given: Vec<String> = match field.value {
+            Value::List(given) => given,
+            Value::Plain(given) => given.split(',').map(str::to_owned).collect(),
+            Value::Source(_) => Vec::new(),
+        };
+        for name in given {
+            let name = name.trim();
+            let is_known = names.iter().any(|known| fold(known) == fold(name));
+            if !name.is_empty() && !is_known {
+                names.push(name.to_owned());
+            }
+        }
+    }
+    names
 }
 
 /// The name of the field a line begins, and what follows it on the line.
@@ -404,5 +432,23 @@ mod tests {
             }
             of(&front);
         }
+    }
+
+    #[test]
+    fn the_other_names_of_a_note_are_a_list_or_words_with_commas_between_them() {
+        let named = |fields: &str| aliases(&format!("---\n{fields}\n---\n\n# Title\n"));
+        assert_eq!(named("aliases: [Kick, \"AC/DC\"]"), ["Kick", "AC/DC"]);
+        assert_eq!(
+            named("aliases:\n  - Kick off\n  - Smith, John"),
+            ["Kick off", "Smith, John"]
+        );
+        assert_eq!(named("Aliases: Kick, The start"), ["Kick", "The start"]);
+        assert_eq!(
+            named("alias: Kick\naliases:\n- kick\n- Start"),
+            ["Kick", "Start"]
+        );
+        assert!(named("aliases:").is_empty());
+        assert!(named("aliases:\n  first: Kick").is_empty());
+        assert!(aliases("# Title\n\naliases: Kick\n").is_empty());
     }
 }

@@ -16,6 +16,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Dim other paragraphs** fades all but the paragraph you are writing, in the same three places. It is in the **View** menu and in Settings → Editor.
 - **Your macOS text replacements work in notes.** Type a shortcut you have set in System Settings → Keyboard, such as `omw`, and a space or a full stop, and it is replaced. `⌘Z` gives you back what you typed. Code and links are left alone. They work in quick capture and the terminal version too, and can be turned off in Settings → Editor.
 - **Link to a heading without typing it out.** Type `#` after a note's name in `[[` and its headings are offered. Part of the name is enough: `[[kick#` finds the headings of Project kickoff. `[[#` has those of the note you are in. It works in Source, Inline and the terminal version.
+- **A note can go by other names.** List them under `aliases:` in its front matter, as in Obsidian, and links, `⌘K`, search and what is offered after `[[` all find the note by them. It works in the terminal version and for `russmd show` too.
 
 ## Changed
 

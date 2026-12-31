@@ -9,6 +9,7 @@ use std::time::Instant;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use russmd_core::dates::Date;
+use russmd_core::index::Called;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::template::{self, Template};
 use russmd_core::todo::{Item, Plan};
@@ -74,7 +75,8 @@ pub(super) enum For {
 pub(super) enum Choice {
     Due(Option<Date>),
     Begin(Begin),
-    Link(PathBuf),
+    /// A note, and the other name of it that a link to it shows.
+    Link(PathBuf, Option<String>),
     Into(PathBuf),
     /// Make a collection for a saved page.
     NewCollection,
@@ -96,6 +98,8 @@ pub(super) struct Named {
     rel: PathBuf,
     name: String,
     about: String,
+    /// The other names it has.
+    aliases: Vec<String>,
 }
 
 /// What a new note can begin from, and what there is to do about templates.
@@ -288,16 +292,30 @@ impl Picker {
                 .filter(|offer| offer.name.to_lowercase().contains(&typed))
                 .collect(),
             For::Link { all, .. } => {
-                let named = all
-                    .iter()
-                    .flat_map(|note| [(note, note.name.as_str()), (note, note.about.as_str())]);
-                let mut offers: Vec<Offer> = Vec::new();
-                for (note, _) in rank::rank(&typed, named, 3 * NOTES) {
-                    let is_there = |offer: &Offer| matches!(&offer.choice, Some(Choice::Link(rel)) if *rel == note.rel);
-                    if offers.len() < NOTES && !offers.iter().any(is_there) {
-                        let choice = Choice::Link(note.rel.clone());
-                        offers.push(Offer::new(note.name.clone(), &note.about, choice));
+                let mut named: Vec<((&Named, Option<&String>), &str)> = Vec::new();
+                for note in all {
+                    named.push(((note, None), &note.name));
+                    named.push(((note, None), &note.about));
+                    if !typed.is_empty() {
+                        let aliases = note.aliases.iter();
+                        named.extend(aliases.map(|alias| ((note, Some(alias)), alias.as_str())));
                     }
+                }
+                let most = named.len();
+                let mut offers: Vec<Offer> = Vec::new();
+                for ((note, alias), _) in rank::rank(&typed, named, most) {
+                    let is_there = |offer: &Offer| matches!(&offer.choice, Some(Choice::Link(rel, _)) if *rel == note.rel);
+                    if offers.len() == NOTES {
+                        break;
+                    }
+                    if offers.iter().any(is_there) {
+                        continue;
+                    }
+                    let choice = Choice::Link(note.rel.clone(), alias.cloned());
+                    offers.push(match alias {
+                        Some(alias) => Offer::new(alias.clone(), &note.name, choice),
+                        None => Offer::new(note.name.clone(), &note.about, choice),
+                    });
                 }
                 offers
             }
@@ -586,11 +604,11 @@ impl App {
                 self.begin_line_in(to, Some(folder));
                 None
             }
-            (For::Link { from, .. }, Choice::Link(rel)) => {
+            (For::Link { from, .. }, Choice::Link(rel, shown)) => {
                 let found = self.found.as_ref()?;
                 let target = found.index.names().target_for(&from, &rel, false, false);
                 if let Some(editor) = &mut self.editor {
-                    editor.put_link(&target, Instant::now());
+                    editor.put_link(&target, shown.as_deref(), Instant::now());
                 }
                 None
             }
@@ -632,7 +650,11 @@ impl App {
         let (Some(found), Some(editor)) = (&self.found, &self.editor) else {
             return;
         };
-        let named = |(rel, title): (&Path, &str)| {
+        let named = |Called {
+                         rel,
+                         title,
+                         aliases,
+                     }: Called<'_>| {
             let name = rel.file_stem().unwrap_or_default().to_string_lossy();
             let folder = rel.parent().unwrap_or(Path::new("")).to_string_lossy();
             Named {
@@ -643,11 +665,12 @@ impl App {
                     title.to_owned()
                 },
                 name: name.into_owned(),
+                aliases: aliases.to_vec(),
             }
         };
         let what = For::Link {
             from: editor.rel.clone(),
-            all: found.index.titles().map(named).collect(),
+            all: found.index.called().map(named).collect(),
         };
         self.picker = Some(Picker::new(
             lang::terminal::link_to_note().to_owned(),

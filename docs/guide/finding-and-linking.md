@@ -366,7 +366,23 @@ A link names a note's file name, without `.md`. Case does not matter, and neithe
 - Daily notes are named by date. `[[2026-12-19]]` is `Daily/2026-12-19.md`. A daily note's heading, such as "Saturday 19 December 2026", is not its name.
 - A title with `#`, `|`, `[` or `]` in it cannot be written in a link, because those are the link's own marks. Link to the note by its file name, which leaves them out: the note titled `Q# Plan` is `[[Q Plan]]`.
 
-Something in double brackets inside a code block, inline code, an HTML block or the front matter is not a link. And `[[Title|shown text]]` inside a table cell is not a link, because the bar ends the cell first.
+### Other names for a note
+
+A note can go by more than one name. List them in its front matter, as you would in Obsidian:
+
+```yaml
+---
+aliases: [Kick, The big start]
+---
+```
+
+`[[Kick]]` now leads to that note, and so does typing "kick" after `[[`, in `⌘K` or in a search. When you accept another name from the list, the link names the file and shows the name, as in `[[Project kickoff|Kick]]`, so that it works in other apps too.
+
+If a note's file has the name, a link finds that note first. Russ.MD reads these names and never writes them.
+
+### What is not a link
+
+Something in double brackets inside a code block, inline code, an HTML block or the front matter is not a link. And `[[Title|shown text]]` inside a table cell is not a link, because the bar ends the cell first: write the bar as `\|` there.
 
 ### Following a link
 

@@ -253,7 +253,11 @@ fn find(named: &str, notes: &Notes) -> Result<PathBuf, String> {
         .library
         .notes
         .iter()
-        .filter_map(|note| Some((matcher.score(&note.title)?.score, shown(&note.rel))))
+        .filter_map(|note| {
+            let names = std::iter::once(&note.title).chain(&note.aliases);
+            let best = names.filter_map(|name| Some(matcher.score(name)?.score));
+            Some((best.max()?, shown(&note.rel)))
+        })
         .collect();
     close.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     let mut problem = lang::command_line::there_is_no_note_called(clean(named));

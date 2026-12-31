@@ -9,6 +9,7 @@
 
 use russmd_core::lang;
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -237,6 +238,15 @@ impl Workspace {
                 note: note.rel.clone(),
             }),
         };
+        // Found by another name it has, a note is listed by that, with its title beside it.
+        let named_row = |note: &russmd_core::library::Note, alias: Option<&str>| match alias {
+            Some(alias) => Row {
+                label: emoji::shown(alias).into_owned().into(),
+                hint: emoji::shown(&note.title).into_owned().into(),
+                ..note_row(note)
+            },
+            None => note_row(note),
+        };
         let command_row =
             |(label, keys, action): &(SharedString, SharedString, Box<dyn Action>)| Row {
                 label: label.clone(),
@@ -253,11 +263,15 @@ impl Workspace {
                 true,
             )
         } else {
-            let notes = rank::rank(
-                typed,
-                library.notes.iter().map(|note| (note, note.title.as_str())),
-                NOTES,
-            );
+            let names = library.notes.iter().flat_map(|note| {
+                let aliases = note.aliases.iter().map(String::as_str);
+                std::iter::once(((note, None), note.title.as_str()))
+                    .chain(aliases.map(move |alias| ((note, Some(alias)), alias)))
+            });
+            // A note that two of its names bring up is listed once, by the better one.
+            let mut seen = HashSet::new();
+            let mut notes = rank::rank(typed, names, usize::MAX);
+            notes.retain(|((note, _), _)| seen.len() < NOTES && seen.insert(note.rel.as_path()));
             let commands = rank::rank(
                 typed,
                 palette
@@ -271,7 +285,10 @@ impl Workspace {
             let notes_first = best(notes.first().map(|(_, found)| found.score))
                 >= best(commands.first().map(|(_, found)| found.score));
             (
-                notes.into_iter().map(|(note, _)| note_row(note)).collect(),
+                notes
+                    .into_iter()
+                    .map(|((note, alias), _)| named_row(note, alias))
+                    .collect(),
                 commands
                     .into_iter()
                     .map(|(command, _)| command_row(command))

@@ -954,6 +954,7 @@ mod tests {
 
     fn listed(rel: &str, title: &str, daily: Option<Date>) -> Note {
         Note {
+            aliases: Vec::new(),
             path: PathBuf::from("/notes").join(rel),
             rel: PathBuf::from(rel),
             title: title.to_owned(),
