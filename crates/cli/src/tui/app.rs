@@ -18,6 +18,7 @@ mod form;
 mod going;
 mod importing;
 mod info;
+mod lanes;
 mod listing;
 mod marking;
 mod mentioning;
@@ -65,13 +66,13 @@ use russmd_core::pins::Pins;
 use russmd_core::reach::{Checks, Tally};
 use russmd_core::retag::Retag;
 use russmd_core::retagging::{Has, Ready, Tagged};
-use russmd_core::settings::Settings;
+use russmd_core::settings::{Settings, TodoView};
 use russmd_core::spelling::Checked;
 use russmd_core::theme::Accent;
 use russmd_core::timeline;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::vault::Brought;
-use russmd_core::{address, daily, dates, due, lang, library, link, tags, template, todo};
+use russmd_core::{address, daily, dates, lang, library, link, tags, template, todo};
 
 use self::calendar::Calendars;
 pub use self::calendar::{At, Entry as OnDay, Page, Under, Which};
@@ -86,6 +87,8 @@ pub use self::form::{Field, Form, Holds, Tint};
 use self::going::Before;
 pub use self::importing::{Import, Stage};
 pub use self::info::{Info, MapPlace, no_links};
+use self::lanes::Lanes;
+pub use self::lanes::{Card as TodoCard, Lane};
 pub use self::listing::Selected;
 use self::marking::{Marking, PageText};
 pub use self::mentioning::Mentions;
@@ -257,6 +260,12 @@ pub enum Ask {
         rel: PathBuf,
         item: Item,
         plan: Plan,
+    },
+    /// Put a todo in another column of the board.
+    Move {
+        rel: PathBuf,
+        item: Item,
+        to: russmd_core::board::Column,
     },
     /// Make the note a link names, and go to it.
     Make(NewNote),
@@ -929,6 +938,7 @@ pub struct App {
     /// What is where the note would be then.
     pub backdrop: Backdrop,
     pub calendars: Calendars,
+    pub lanes: Lanes,
 
     pub rows: Vec<Row>,
     pub row: usize,
@@ -1100,6 +1110,7 @@ impl App {
             empty_day: None,
             backdrop: Backdrop::new(),
             calendars: Calendars::default(),
+            lanes: Lanes::default(),
             rows: Vec::new(),
             row: 0,
             rows_top: 0,
@@ -1564,7 +1575,15 @@ impl App {
     }
 
     pub fn open_todos(&self) -> (usize, usize) {
-        let groups = self.groups();
+        App::to_do_in(&self.groups())
+    }
+
+    /// The same of those that the Todo page shows.
+    pub fn open_in_scope(&self) -> (usize, usize) {
+        App::to_do_in(&self.todos_in_scope())
+    }
+
+    fn to_do_in(groups: &[Group]) -> (usize, usize) {
         let open = groups.iter().map(Group::open).sum();
         (open, groups.iter().filter(|group| group.open() > 0).count())
     }
@@ -1780,6 +1799,12 @@ impl App {
             }
             Told::Opened { rel, contents } => self.opened(rel, contents),
             Told::Added { said, rel, links } => {
+                let said = if std::mem::take(&mut self.lanes.unlisted) {
+                    let note = crate::notes::shown(&rel);
+                    lang::terminal::added_but_not_listed(note, self.todo_scope_name())
+                } else {
+                    said
+                };
                 self.say(said, false);
                 self.preview(rel, links);
             }
@@ -1878,7 +1903,7 @@ impl App {
     fn list_todos(&mut self) {
         let before = self.rows.get(self.row).cloned();
         let mut rows = Vec::new();
-        let groups = self.groups();
+        let groups = self.todos_in_scope();
         // One that has just been ticked stays where it is until the page is left.
         let to_do = |group: &Group, item: &Item| {
             !item.done
@@ -2455,6 +2480,9 @@ impl App {
             }
             return None;
         }
+        if let Some(done) = self.lanes_key(key) {
+            return done;
+        }
         if let Some(done) = self.calendar_key(key) {
             return done;
         }
@@ -2655,7 +2683,8 @@ impl App {
                 }
                 // A todo that was begun on a day of the calendar has its day already.
                 let is_todo = to == To::Todo;
-                if text.trim().is_empty() || is_todo && due::without(&text).trim().is_empty() {
+                self.lanes.unlisted = is_todo && self.hides_a_new_todo(&text);
+                if text.trim().is_empty() || is_todo && todo::bare(&text).trim().is_empty() {
                     return None;
                 }
                 return Some(match to {
@@ -2780,8 +2809,10 @@ impl App {
     }
 
     fn tick_chosen(&mut self) -> Option<Ask> {
-        if self.is_todo_calendar() {
-            return self.tick_on_calendar();
+        match self.todo_view() {
+            Some(TodoView::Calendar) => return self.tick_on_calendar(),
+            Some(TodoView::Board) => return self.tick_on_board(),
+            _ => {}
         }
         let Some(Row::Item { rel, item }) = self.rows.get_mut(self.row) else {
             return None;

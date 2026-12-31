@@ -16,7 +16,7 @@ use std::ops::Range;
 
 use crate::callout::Callout;
 use crate::marker;
-use crate::{due, maths, repeat};
+use crate::{board, due, maths, repeat};
 
 /// How a stretch of the source is drawn. A stretch may be several at once: a done task
 /// inside a heading is bold, muted and struck through.
@@ -367,12 +367,14 @@ fn scan_line(line: &str, base: usize, flags: &mut [u16]) {
     if done {
         mark(flags, base + at..base + line.len(), MUTED | STRIKE);
     }
-    // When a todo is due, and how often it comes round, are for the app to read.
+    // When a todo is due, how often it comes round and where it is on the board are for the
+    // app to read.
     if task {
         let text = &line[at..];
         let due = due::find(text).map(|found| found.range);
         let every = repeat::find(text).map(|(range, _)| range);
-        for range in due.into_iter().chain(every) {
+        let status = board::find(text).map(|(range, _)| range);
+        for range in due.into_iter().chain(every).chain(status) {
             mark(flags, base + at + range.start..base + at + range.end, SKIP);
         }
     }
@@ -1029,10 +1031,11 @@ mod tests {
 
     #[test]
     fn when_a_todo_is_due_is_not_prose() {
-        let text = "- [ ] Bins due:2026-12-25 every:friday";
+        let text = "- [ ] Bins due:2026-12-25 every:friday status:doing";
         assert_eq!(prose(text).trim(), "Bins");
         // Only a todo is due.
         assert_eq!(prose("Bins every:friday"), "Bins every:friday");
+        assert_eq!(prose("Bins status:doing"), "Bins status:doing");
     }
 
     #[test]

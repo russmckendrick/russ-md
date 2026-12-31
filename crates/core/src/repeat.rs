@@ -19,7 +19,7 @@ use jiff::civil::{Date, Weekday};
 
 use crate::formatting::{self, Change};
 use crate::passage::{self, Task};
-use crate::{dates, due, lang};
+use crate::{board, dates, due, lang};
 
 /// What stands before how often.
 const MARK: &str = "every:";
@@ -296,6 +296,8 @@ pub fn follow(before: &str, after: &str, today: Date) -> Option<(String, Vec<Fol
             };
             let said = whole[task.marker.end..end].trim();
             let said = due::with_day(said, next).unwrap_or_else(|| said.to_owned());
+            // Nothing has been done about the next one yet.
+            let said = board::without(&said);
             let line = format!("{}[ ] {said}\n", &whole[start..task.marker.start]);
             whole.insert_str(start, &line);
             done.push(Followed::Added {
@@ -374,7 +376,7 @@ fn is_next(whole: &str, above: &Task, task: &Task) -> bool {
         && !above.done
         && lead(above) == lead(task)
         && due::date(&above.text) > due::date(&task.text)
-        && due::without_day(&above.text) == due::without_day(&task.text)
+        && due::without_day(&above.text) == board::without(&due::without_day(&task.text))
 }
 
 fn line_start(text: &str, at: usize) -> usize {

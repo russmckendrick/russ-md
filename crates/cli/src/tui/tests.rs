@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod board;
 mod calendar;
 mod cards;
 mod comforts;

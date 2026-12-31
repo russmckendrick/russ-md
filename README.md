@@ -46,7 +46,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌃⌥Space` in any app opens a small capture panel. What you type is added to today's note under the time, or saved as a new note in `Inbox`.
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
-- Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. Week gives each day room for its todos. Month shows a calendar with the full agenda below.
+- Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. Week gives each day room for its todos. Month shows a calendar with the full agenda below. A board has them in columns of your own, and dragging one writes `status:doing` in its line.
 
 <p align="center">
   <picture>

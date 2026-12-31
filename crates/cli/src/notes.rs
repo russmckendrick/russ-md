@@ -17,6 +17,7 @@ mod setting;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
+use russmd_core::board::Column;
 use russmd_core::clients;
 use russmd_core::clip::{self, Clip, Link};
 use russmd_core::dates::Clock;
@@ -266,6 +267,13 @@ impl Notes {
     pub fn plan(&self, rel: &Path, item: &Item, plan: Plan) -> Result<(), String> {
         self.change_todo(rel, |path| {
             todo::set_plan(path, &item.text, item.line, plan, self.clock.today())
+        })
+    }
+
+    /// Puts an item in another column of the board, in the same way.
+    pub fn put_in_column(&self, rel: &Path, item: &Item, to: &Column) -> Result<(), String> {
+        self.change_todo(rel, |path| {
+            todo::set_column(path, &item.text, item.line, to, self.clock.today())
         })
     }
 

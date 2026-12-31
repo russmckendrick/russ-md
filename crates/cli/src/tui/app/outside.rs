@@ -184,6 +184,7 @@ impl App {
         if let Some(kept) = opened.kept {
             let mut editor = Editor::new(rel.clone(), opened.contents, None);
             editor.clock = self.clock;
+            editor.columns = self.settings.board_columns();
             editor.hold(&kept);
             self.editor = Some(editor);
         }

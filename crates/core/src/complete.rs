@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::path::Path;
 
+use crate::board::{self, Columns};
 use crate::callout::{self, Callout};
 use crate::dates::{self, Date};
 use crate::index::{Called, Index};
@@ -55,7 +56,14 @@ pub struct Typed<'a> {
 }
 
 /// What is offered for what is typed in the note at `from`. `None` if nothing is.
-pub fn offer(index: &Index, from: &Path, typed: Typed<'_>, today: Date) -> Option<Offered> {
+/// `columns` are the user's own on the board.
+pub fn offer(
+    index: &Index,
+    from: &Path,
+    typed: Typed<'_>,
+    today: Date,
+    columns: &Columns,
+) -> Option<Offered> {
     let before = typed.before;
     let (at, all) = if let Some(at) = links::typing(before) {
         (at, notes(index, from, typed, at))
@@ -66,7 +74,9 @@ pub fn offer(index: &Index, from: &Path, typed: Typed<'_>, today: Date) -> Optio
     } else if let Some(at) = due::typing(before) {
         (at, days(&before[at..], today))
     } else if let Some(at) = repeat::typing(before) {
-        (at, times(&before[at..]))
+        (at, named(repeat::offer(&before[at..])))
+    } else if let Some(at) = board::typing(before) {
+        (at, named(columns.offer(&before[at..])))
     } else if let Some(at) = tags::typing(before) {
         (at, tagged(index, &before[at..]))
     } else {
@@ -277,8 +287,9 @@ fn days(typed: &str, today: Date) -> Vec<Offer> {
         .collect()
 }
 
-fn times(typed: &str) -> Vec<Offer> {
-    repeat::offer(typed)
+/// What can follow a mark, from how each is written and how it is said.
+fn named(offered: Vec<(String, String)>) -> Vec<Offer> {
+    offered
         .into_iter()
         .map(|(written, label)| plain(label, Some(written.clone()), written))
         .collect()
@@ -339,6 +350,10 @@ mod tests {
     /// What is typed in is not the text the index has.
     const HERE: &str = "# Here\n\n## First\n\n## Second\n";
 
+    fn columns() -> Columns {
+        Columns::typed("Doing, On hold").unwrap()
+    }
+
     fn on(before: &str, after: &str) -> Vec<(String, Option<String>, String)> {
         let typed = Typed {
             before,
@@ -347,7 +362,7 @@ mod tests {
             ending: "\n",
         };
         let today = jiff::civil::date(2026, 12, 27);
-        let offered = offer(&index(), Path::new("Here.md"), typed, today);
+        let offered = offer(&index(), Path::new("Here.md"), typed, today, &columns());
         let offered = offered.map(|offered| offered.all).unwrap_or_default();
         let said = |offer: Offer| (offer.label, offer.detail, offer.with);
         offered.into_iter().map(said).collect()
@@ -465,7 +480,7 @@ mod tests {
             ending: "\n",
         };
         let today = jiff::civil::date(2026, 12, 27);
-        let offered = offer(&index(), Path::new("Here.md"), typed, today).unwrap();
+        let offered = offer(&index(), Path::new("Here.md"), typed, today, &columns()).unwrap();
         // The name is written whole, so it goes where the name began.
         assert_eq!(offered.at, "See [[".len());
         assert_eq!(offered.all[0].with, "Plan#Goals]]");
@@ -481,6 +496,11 @@ mod tests {
         assert!(on("> [!t", "rest").is_empty());
         assert_eq!(on("- [ ] Call due:tod", "")[0].2, "2026-12-27");
         assert!(!on("- [ ] Water every:", "").is_empty());
+        assert_eq!(
+            on("- [ ] Write status:o", ""),
+            [("On hold".into(), some("on-hold"), "on-hold".into())]
+        );
+        assert!(on("Write status:o", "").is_empty());
     }
 
     #[test]

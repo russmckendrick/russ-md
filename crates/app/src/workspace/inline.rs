@@ -2750,7 +2750,10 @@ impl Render for InlineEditor {
             self.offer = None;
             if loaded && focused && moved && selection.is_empty() && composing.is_none() {
                 let today = Session::global(cx).clock.today();
-                let items = self.linked.offer(self.editor.read(cx).text(), head, today);
+                let columns = Session::global(cx).settings.board_columns();
+                let items = self
+                    .linked
+                    .offer(self.editor.read(cx).text(), head, today, &columns);
                 if !items.is_empty() {
                     self.offer = Some(Offer {
                         at: head,

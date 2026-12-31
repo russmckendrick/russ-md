@@ -568,7 +568,10 @@ fn the_menu_is_that_of_what_is_under_the_pointer_and_chooses_nothing() {
 fn a_todo_has_a_menu_of_its_own() {
     let mut run = notes();
     run.keys("2.");
-    assert_eq!(run.offered(), ["Mark as Done", "Open Note", "-", "Due"]);
+    assert_eq!(
+        run.offered(),
+        ["Mark as Done", "Open Note", "-", "Status", "-", "Due"]
+    );
     run.pick_named("Due");
     assert!(run.screen().contains("Tomorrow"));
     run.press(KeyCode::Esc);

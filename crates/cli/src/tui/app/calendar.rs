@@ -12,7 +12,9 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, Mous
 use ratatui::layout::Position;
 use russmd_core::calendar::{self, Span, UNDATED, fitting, name_of};
 use russmd_core::dates::{self, Date};
+use russmd_core::settings::TodoView;
 use russmd_core::todo::{self, Group, Item, Plan};
+use russmd_core::todo_scope::TodoScope;
 use russmd_core::{daily, due, emoji, lang};
 
 use super::commands::{Command, Thing};
@@ -168,7 +170,7 @@ impl Page {
 }
 
 /// What a page is made from. It is made again when any of it has changed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Key {
     kind: Which,
     span: Span,
@@ -176,6 +178,8 @@ struct Key {
     scan: u64,
     with_done: bool,
     whole: bool,
+    /// Which todos those are, on the Todo page.
+    scope: TodoScope,
 }
 
 /// The two of them, and what is on the one that is on show.
@@ -205,11 +209,6 @@ impl Calendars {
 impl App {
     // ----- Which is on show ------------------------------------------------------------------
 
-    /// Whether Todo is a calendar, which has the page to itself: its list has no column.
-    pub fn is_todo_calendar(&self) -> bool {
-        self.place == Place::Todo && self.settings.todos_as_calendar
-    }
-
     /// The calendar that is on the page.
     pub fn calendar_kind(&self) -> Option<Which> {
         if self.found.is_none() || self.shown.is_some() || self.has_selected() {
@@ -217,7 +216,7 @@ impl App {
         }
         match self.place {
             Place::Today if self.unchosen && self.query.is_empty() => Some(Which::Days),
-            Place::Todo if self.settings.todos_as_calendar => Some(Which::Todos),
+            Place::Todo if self.settings.todo_view() == TodoView::Calendar => Some(Which::Todos),
             _ => None,
         }
     }
@@ -243,6 +242,10 @@ impl App {
             scan: self.scan,
             with_done: self.show_done,
             whole: self.calendars.whole,
+            scope: match kind {
+                Which::Days => TodoScope::All,
+                Which::Todos => self.todo_scope(),
+            },
         };
         if let Some((_, page)) = self.calendars.made.as_ref().filter(|(of, _)| *of == key) {
             return Some(page.clone());
@@ -289,7 +292,7 @@ impl App {
     }
 
     fn todos_due(&self, span: Span) -> Page {
-        let groups = self.groups();
+        let groups = self.todos_in_scope();
         let entry = |group: &Group, item: &Item, again| Entry {
             rel: group.rel.clone(),
             line: item.line,
@@ -387,7 +390,7 @@ impl App {
         Some(self.at_on(page))
     }
 
-    /// The todo that the keys are at on the Todo page, in its list or on its calendar.
+    /// The todo that the keys are at on the Todo page, however it is shown.
     pub(super) fn chosen_todo(&self) -> Option<(PathBuf, Item)> {
         if self.place != Place::Todo {
             return None;
@@ -397,8 +400,13 @@ impl App {
             let entry = page.entry(self.calendar_at()?)?;
             return Some((entry.rel.clone(), entry.item.clone()?));
         }
+        if self.is_on_board() {
+            return self.card_at_keys().map(|card| (card.rel, card.item));
+        }
         match self.rows.get(self.row) {
-            Some(super::Row::Item { rel, item }) if !self.unchosen && !self.is_todo_calendar() => {
+            Some(super::Row::Item { rel, item })
+                if !self.unchosen && self.todo_view() == Some(TodoView::List) =>
+            {
                 Some((rel.clone(), item.clone()))
             }
             _ => None,
@@ -707,9 +715,9 @@ impl App {
         }
     }
 
-    /// Shows Todo as a calendar, or as a list.
-    pub(super) fn show_todos_as(&mut self, calendar: bool) -> Option<Ask> {
-        let ask = self.set(Setting::TodosAsCalendar(calendar));
+    /// Shows Todo as a list, a calendar or a board.
+    pub(super) fn show_todos_as(&mut self, view: TodoView) -> Option<Ask> {
+        let ask = self.set(Setting::TodosAs(view));
         self.go(Place::Todo, Column::List);
         self.home();
         self.column = Column::List;
@@ -885,7 +893,7 @@ impl App {
                 let days = page.days.keys().filter(|day| page.span.is_of(**day));
                 calendar::written_in(days.count())
             }
-            Which::Todos => match self.open_todos() {
+            Which::Todos => match self.open_in_scope() {
                 (0, _) => lang::todos::everything_is_done().to_owned(),
                 (open, notes) => lang::terminal::to_do_in(lang::common::notes(notes), open),
             },

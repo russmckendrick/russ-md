@@ -6,11 +6,13 @@ use std::path::{Path, PathBuf};
 
 use russmd_core::access::Kind;
 use russmd_core::activity::Change;
+use russmd_core::board::Column;
 use russmd_core::history::{self, By};
 use russmd_core::links::{self, Names, Renames};
 use russmd_core::repeat::{self, Followed};
+use russmd_core::todo::{self, Moved};
 use russmd_core::vault::{self as notes, Saved};
-use russmd_core::{library, note, passage, text};
+use russmd_core::{APP_NAME, library, note, passage, text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -141,7 +143,8 @@ pub fn replace_text(vault: &mut Vault, given: Value, who: &str) -> Outcome {
 struct SetTask {
     path: String,
     task: String,
-    done: bool,
+    done: Option<bool>,
+    column: Option<String>,
     line: Option<usize>,
 }
 
@@ -149,7 +152,7 @@ pub fn task_schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["path", "task", "done"],
+        "required": ["path", "task"],
         "properties": {
             "path": {
                 "type": "string",
@@ -161,7 +164,11 @@ pub fn task_schema() -> Value {
             },
             "done": {
                 "type": "boolean",
-                "description": "True to tick it, false to untick it.",
+                "description": "True to tick it, false to untick it. Not with column.",
+            },
+            "column": {
+                "type": "string",
+                "description": "The column of the board to put it in, by its name, as list_tasks lists them. \"Done\" ticks it, and any other unticks it if it was done. The column is written in the task's text, so its text changes: the answer has the new one. Not with done.",
             },
             "line": {
                 "type": "integer",
@@ -170,6 +177,12 @@ pub fn task_schema() -> Value {
             },
         },
     })
+}
+
+/// What is asked of a task.
+enum To {
+    Done(bool),
+    Column(Column),
 }
 
 pub fn set_task(vault: &mut Vault, given: Value, who: &str) -> Outcome {
@@ -182,10 +195,46 @@ pub fn set_task(vault: &mut Vault, given: Value, who: &str) -> Outcome {
         .map_err(|why| refused(&asked.path, why))?;
     not_instructions(open, &reached.rel)?;
     let name = shown(&reached.rel);
-    let mut next = None;
+    let to = match (asked.done, asked.column.as_deref()) {
+        (Some(done), None) => To::Done(done),
+        (None, Some(column)) => To::Column(open.columns.called(column).ok_or_else(|| {
+            let names = open.columns.all();
+            let names = names.iter().map(|one| open.columns.name(one));
+            format!(
+                "The board has no column \"{}\". It has {}. The user can name others in \
+                 {APP_NAME}, in Settings → Todos. Nothing was changed.",
+                column.trim(),
+                names.collect::<Vec<_>>().join(", ")
+            )
+        })?),
+        _ => {
+            return Err("Give done or column, one of the two. Nothing was changed.".to_owned());
+        }
+    };
+    let columns = open.columns.clone();
+    let (mut next, mut now) = (None, asked.task.trim().to_owned());
     let version = change_note(&reached.path, |whole| {
-        let ticked = passage::set_task(whole, &asked.task, asked.line, asked.done);
-        let ticked = ticked.map_err(|why| match why {
+        let changed = match &to {
+            To::Done(done) => {
+                let ticked = passage::set_task(whole, &asked.task, asked.line, *done);
+                // One that comes round again is followed by its next, as it is in the app.
+                ticked.map(|ticked| match repeat::follow(whole, &ticked, today) {
+                    Some((whole, followed)) => Moved { whole, followed },
+                    None => Moved {
+                        whole: ticked,
+                        followed: Vec::new(),
+                    },
+                })
+            }
+            To::Column(column) => {
+                passage::find_task(whole, &asked.task, asked.line).and_then(|task| {
+                    let moved = todo::moved(whole, &task.text, task.line, column, today)?;
+                    now = todo::in_column(&task.text, column).unwrap_or(task.text);
+                    moved.ok_or(passage::NoTask::Already)
+                })
+            }
+        };
+        let changed = changed.map_err(|why| match why {
             passage::NoTask::NotFound => format!(
                 "\"{name}\" has no task \"{}\"{}. Nothing was changed; list_tasks shows what \
                  is there.",
@@ -205,32 +254,40 @@ pub fn set_task(vault: &mut Vault, given: Value, who: &str) -> Outcome {
             ),
             passage::NoTask::Already => format!(
                 "That task is already {}. Nothing was changed.",
-                if asked.done { "ticked" } else { "unticked" }
+                match &to {
+                    To::Done(true) => "ticked".to_owned(),
+                    To::Done(false) => "unticked".to_owned(),
+                    To::Column(column) => format!("in {}", columns.name(column)),
+                }
             ),
         })?;
-        // One that comes round again is followed by its next, as it is in the app.
-        Ok(match repeat::follow(whole, &ticked, today) {
-            Some((followed, done)) => {
-                next = done.into_iter().find_map(|followed| match followed {
-                    Followed::Added { text, .. } => Some(text),
-                    Followed::Removed { .. } => None,
-                });
-                followed
-            }
-            None => ticked,
-        })
+        next = changed
+            .followed
+            .into_iter()
+            .find_map(|followed| match followed {
+                Followed::Added { text, .. } => Some(text),
+                Followed::Removed { .. } => None,
+            });
+        Ok(changed.whole)
     })?;
     vault.changed();
     let mut reply = json!({
         "path": name,
-        "task": asked.task.trim(),
-        "done": asked.done,
+        "task": now,
+        "done": matches!(to, To::Done(true) | To::Column(Column::Done)),
         "version": version,
     });
+    if let To::Column(column) = &to {
+        reply["column"] = json!(columns.name(column));
+    }
     if let Some(next) = next {
         reply["next"] = json!(next);
     }
-    if let Some(warning) = record(vault, who, Change::TaskSet, &reached.rel, None) {
+    let change = match to {
+        To::Done(_) => Change::TaskSet,
+        To::Column(_) => Change::TaskMoved,
+    };
+    if let Some(warning) = record(vault, who, change, &reached.rel, None) {
         reply["warning"] = json!(warning);
     }
     Ok(Reply::json(reply))
@@ -560,6 +617,45 @@ mod tests {
         )?;
         assert!(cleared["next"].is_null());
         assert_eq!(sample.read("Home.md")?, note);
+        Ok(())
+    }
+
+    #[test]
+    fn a_task_is_put_in_a_column_the_user_has() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        let path = "Work/Project kickoff.md";
+        let put = |column: &str, task: &str| json!({"path": path, "task": task, "column": column});
+        let moved = sample.ask("set_task", put("doing", "Book the room"))?;
+        assert_eq!(moved["task"], "Book the room status:doing");
+        assert_eq!(moved["column"], "Doing");
+        assert_eq!(moved["done"], false);
+        assert_eq!(
+            sample.read(path)?,
+            KICKOFF.replace("- [ ] Book the room", "- [ ] Book the room status:doing")
+        );
+        let listed = sample.ask("list_tasks", json!({"path": path}))?;
+        assert_eq!(listed["tasks"][0]["column"], "Doing");
+        assert_eq!(listed["columns"], json!(["To do", "Doing", "Done"]));
+
+        let task = "Book the room status:doing";
+        let again = sample.call("set_task", put("Doing", task));
+        assert!(again.is_err_and(|why| why.contains("already in Doing")));
+        // Only the columns there are, and one thing at a time.
+        let odd = sample.call("set_task", put("Later", task));
+        assert!(odd.is_err_and(|why| why.contains("It has To do, Doing, Done.")));
+        for given in [
+            json!({"path": path, "task": task}),
+            json!({"path": path, "task": task, "column": "Done", "done": false}),
+        ] {
+            let refused = sample.call("set_task", given);
+            assert!(refused.is_err_and(|why| why.contains("one of the two")));
+        }
+        assert_eq!(sample.ask("set_task", put("Done", task))?["done"], true);
+        sample.ask("set_task", put("To do", task))?;
+        assert_eq!(sample.read(path)?, KICKOFF);
+        let listed = activity::recent(&sample.data, 10)?;
+        assert_eq!(listed.len(), 3);
+        assert_eq!(listed[0].change, Change::TaskMoved);
         Ok(())
     }
 

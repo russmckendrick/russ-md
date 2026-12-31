@@ -151,6 +151,40 @@ In **Month**, today's date is highlighted and weekends are shaded. If a title is
 
 Todos with no day are under **Unscheduled** below the calendar. When there are more than seven, expand the list to see every todo and the name of its note. Drag one to a day to give it that day, or drag a todo to the row to take its day off.
 
+### The board
+
+The third button at the top right of **Todo** shows your todos as a board, with a column for each status. **To do** and **Done** are always there, and **Doing** is between them until you choose columns of your own.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/board-dark.png">
+    <img src="../images/board-light.png" alt="The Todo page as a board, with the columns To do, Doing, Waiting and Done">
+  </picture>
+</p>
+
+- Drag a todo to another column, or right-click it and choose from **Status**. Dropping it on **Done** ticks it. **Status** is in a todo's menu in the list and on the calendar too.
+- Click a todo to go to it in its note, and click its box to tick it.
+- **Done** shows its todos while **Show completed** is on.
+- In a column, todos with a day come first, soonest at the top.
+
+The column is written in the todo itself, so it stays with your note and any app can read it:
+
+```markdown
+- [ ] Write the copy due:2027-01-04 status:doing
+```
+
+You can type it too, and the columns are offered after `status:`. A todo with no status is in **To do**.
+
+**Settings → Todos → Columns** names the columns between **To do** and **Done**, with commas between them: `Doing, Waiting, On hold`. The last is written `status:on-hold`. If you rename a column, the todos in it are not changed. They have a column of their own at the end until you move them.
+
+### Showing some of your todos
+
+The menu at the top left of **Todo** says **All todos**. Choose a folder or a tag in it to see only the todos there. The list, the calendar and the board all show the same ones, and Russ.MD remembers your choice.
+
+A tag in a todo is for that todo. A tag elsewhere in the note is for all of its todos.
+
+The number in the sidebar and your reminders still count every todo. If you add a todo that is not among those shown, Russ.MD says so, and **Show All Todos** brings them all back.
+
 ### Repeating todos
 
 Add `every:` and how often:

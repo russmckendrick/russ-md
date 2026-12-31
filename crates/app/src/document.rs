@@ -218,6 +218,8 @@ pub enum TodoChange {
     Done(bool),
     /// Change the day it is due, or how often it comes round.
     Plan(russmd_core::todo::Plan),
+    /// Put it in another column of the board.
+    Move(russmd_core::board::Column),
 }
 
 /// Changes an item in a note that is not open, off the main thread. The item is found by
@@ -247,6 +249,7 @@ pub fn change_todo_in_file(
         let done = history::writing(&history, By::You, || match change {
             TodoChange::Done(done) => todo::set(&path, &text, line, done, today).map(|_| ()),
             TodoChange::Plan(plan) => todo::set_plan(&path, &text, line, plan, today).map(|_| ()),
+            TodoChange::Move(to) => todo::set_column(&path, &text, line, &to, today).map(|_| ()),
         })
         .map_err(|error| {
             eprintln!("russmd: {error}");

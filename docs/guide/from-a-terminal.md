@@ -39,7 +39,7 @@ For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd 
 
 ## Todos
 
-`russmd todos` lists what is still to do, by note, with today's first. `--today` keeps to today's note and `--all` lists the completed ones too. The day a todo is due comes after it, with its time and how often it repeats. Completing a [repeating todo](daily-notes-and-capture.md#repeating-todos) writes the next one, as it does in the app.
+`russmd todos` lists what is still to do, by note, with today's first. `--today` keeps to today's note and `--all` lists the completed ones too. The day a todo is due comes after it, with its time and how often it repeats, and then its column on [the board](daily-notes-and-capture.md#the-board) if it has a status. Completing a [repeating todo](daily-notes-and-capture.md#repeating-todos) writes the next one, as it does in the app.
 
 `russmd done plumber` ticks the todo with that word in it. Give more words if several have it. If more than one todo matches, it shows them and asks which. In a script, where there is nobody to ask, it changes nothing. `russmd done --undo plumber` clears it again.
 
@@ -106,7 +106,8 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `L` | List the notes that link to this one. `esc` goes back |
 | `i` | Show or hide [note info](#note-info): the headings, the note's figures, its links and its earlier versions |
 | `[` and `]` | The day before and after, whether or not it has a note. On a [calendar](#the-calendars), the week or month before and after |
-| `D` | Show the [calendar of the daily notes](#the-calendars). On Todo, change between the list and the calendar |
+| `D` | Show the [calendar of the daily notes](#the-calendars). On Todo, change from the list to the calendar, then to [the board](#the-board), then back |
+| `f` | On Todo, show only the todos in [a folder or with a tag](daily-notes-and-capture.md#showing-some-of-your-todos) |
 | `.` | Open the menu of what you are on: a note, a todo, a saved link, or a folder, tag or other row of the sidebar. A right click opens the menu of what is under the pointer |
 | `:` | List every command. Type a few letters of its name and press `↩` |
 | `r` | [Rename the note](#renaming-moving-and-deleting). On a folder, collection, tag or search in the sidebar, rename that |
@@ -138,7 +139,7 @@ The [daily calendar](daily-notes-and-capture.md#the-daily-calendar) and the [cal
 
 Press `D` for the daily calendar, or `esc` in a daily note. `↩` on a day shows its note, and `↩` on something written that day goes to it in the note. `esc` comes back to the calendar. If the day has no note yet, `↩` starts one.
 
-Press `D` on Todo to see your todos as a calendar, and `D` again for the list.
+Press `D` on Todo to see your todos as a calendar, `D` again for [the board](#the-board), and once more for the list.
 
 | Keys | What it does |
 |------|--------------|
@@ -153,6 +154,21 @@ Press `D` on Todo to see your todos as a calendar, and `D` again for the list.
 The todo you add goes in today's note. A day of a month that has more than fits says how many more there are: go to that line and press `↩` for all of them. Todos with no day are under **Unscheduled**, below the days.
 
 With the mouse, drag a todo to another day to change when it is due, or onto **Unscheduled** to take its day off. **Month**, **Week**, the arrows and **Today** at the top can be clicked.
+
+### The board
+
+The [board of your todos](daily-notes-and-capture.md#the-board) has as many columns as fit your window. `‹` and `›` beside their names mean there are more, and the arrows bring them into view.
+
+| Keys | What it does |
+|------|--------------|
+| `←` `→` `↑` `↓` | Go from column to column and from todo to todo |
+| `<` and `>` | Put the todo in the column before or after. `⇧←` and `⇧→` do the same in terminals that pass them on |
+| `↩` | Go to the todo in its note. `esc` comes back |
+| `space`, `d`, `c` | Tick the todo, change its day, or show the completed ones |
+| `f` | Show only the todos in a folder or with a tag |
+| `t` | Add a todo to today's note |
+
+**Status** in a todo's menu, `.`, has every column. With the mouse, drag a todo to another column, or click its box to tick it.
 
 ### Explore
 
@@ -374,7 +390,7 @@ To choose the colour of [highlighted words](themes-and-settings.md#highlight), p
 | `[[` | Your notes, to link to |
 | `#` after a name in `[[` | The headings of that note. `[[#` has those of the note you are in |
 | `#` and a letter | Your tags |
-| `due:` and `every:` in a todo | Days, and how often it repeats |
+| `due:`, `every:` and `status:` in a todo | Days, how often it repeats, and the columns of the board |
 | `> [!` | Callouts |
 | `:` and two letters | Emoji |
 

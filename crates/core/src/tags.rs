@@ -301,6 +301,35 @@ pub fn of_note(text: &str) -> Vec<String> {
     names
 }
 
+/// The keys of these tags, each once, with every tag above a nested one.
+pub fn keys(names: &[String]) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for name in names {
+        let key = key(name);
+        for above in with_parents(&key) {
+            if !keys.iter().any(|known| known == above) {
+                keys.push(above.to_owned());
+            }
+        }
+    }
+    keys
+}
+
+/// The tags of a note but for those that are in the lines of its todos, as written.
+pub fn beside_todos(text: &str, todos: &[passage::Task]) -> Vec<String> {
+    let mut names = front_matter(text);
+    let in_a_todo = |at: usize| {
+        // The last box before it, if the line has not ended since.
+        let last = todos.partition_point(|todo| todo.marker.start < at);
+        let todo = last.checked_sub(1).and_then(|last| todos.get(last));
+        todo.is_some_and(|todo| !text[todo.marker.end..at].contains('\n'))
+    };
+    let body = find(text).into_iter();
+    let body = body.filter(|found| !in_a_todo(found.range.start));
+    names.extend(body.map(|found| found.name));
+    names
+}
+
 /// The tag `key` and each tag above it, the highest first: `work`, then `work/clients`.
 pub fn with_parents(key: &str) -> impl Iterator<Item = &str> {
     key.match_indices('/')

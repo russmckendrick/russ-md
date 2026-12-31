@@ -244,8 +244,11 @@ fn todo_is_a_calendar_with_the_page_to_itself() {
     assert_eq!(run.app.column, Column::Note);
     run.press(KeyCode::BackTab);
     run.press(KeyCode::BackTab);
+    // The board is after the calendar, and the list after that.
     run.does(KeyCode::Char('D'));
     assert_eq!(run.app.calendar_kind(), None);
+    assert!(run.app.is_on_board());
+    run.does(KeyCode::Char('D'));
     assert!(run.screen().contains("Overdue"));
 }
 

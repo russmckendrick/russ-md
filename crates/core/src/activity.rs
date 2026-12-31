@@ -37,6 +37,8 @@ pub enum Change {
     Replaced,
     /// Ticked or unticked a task.
     TaskSet,
+    /// Put a task in another column of the board.
+    TaskMoved,
     /// Moved or renamed a note.
     Moved,
 }
@@ -50,6 +52,7 @@ impl Change {
             Change::Appended => lang::assistants::added_to(),
             Change::Replaced => lang::assistants::changed_text_in(),
             Change::TaskSet => lang::assistants::ticked_or_unticked_a_todo_in(),
+            Change::TaskMoved => lang::assistants::moved_a_todo_on_the_board_in(),
             Change::Moved => lang::assistants::moved(),
         }
     }
@@ -62,6 +65,7 @@ impl Change {
             Change::Appended => lang::assistants::added_to_this_note(),
             Change::Replaced => lang::assistants::changed_some_text(),
             Change::TaskSet => lang::assistants::ticked_or_unticked_a_todo(),
+            Change::TaskMoved => lang::assistants::moved_a_todo_on_the_board(),
             Change::Moved => lang::assistants::moved_this_note(),
         }
     }

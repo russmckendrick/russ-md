@@ -55,6 +55,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "links",
     "grid",
     "rows",
+    "board",
     "copy",
     "read",
     "highlight",
@@ -159,6 +160,8 @@ pub enum Icon {
     /// Four squares, and three lines: the links as cards and as a list.
     Grid,
     Rows,
+    /// Three columns: the todos as a board.
+    Board,
     /// One sheet over another: copy a link's address.
     Copy,
     /// An open book: read a saved page here.
@@ -218,6 +221,7 @@ impl Icon {
             Icon::Links => "icons/links.svg",
             Icon::Grid => "icons/grid.svg",
             Icon::Rows => "icons/rows.svg",
+            Icon::Board => "icons/board.svg",
             Icon::Copy => "icons/copy.svg",
             Icon::Read => "icons/read.svg",
             Icon::Highlight => "icons/highlight.svg",

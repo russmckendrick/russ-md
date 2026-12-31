@@ -102,6 +102,8 @@ pub enum Words {
     /// The name of the template whose row is chosen.
     Template,
     Shortcut(Hotkey),
+    /// The columns of the board, with commas between them.
+    Columns,
     /// The path of a notes folder.
     Folder,
 }
@@ -412,7 +414,7 @@ impl App {
             Pane::Editor => self.editor_pane(),
             Pane::Shortcuts => self.shortcuts(panes),
             Pane::QuickAdd => self.quick_add(),
-            Pane::Todos => self.todos_pane(),
+            Pane::Todos => self.todos_pane(panes),
             Pane::Links => self.links_pane(panes),
             Pane::Templates => self.templates_pane(panes),
             Pane::NotesFolder => self.folder_pane(panes),
@@ -433,16 +435,23 @@ impl App {
 
     /// The name of a folder, which is typed. Why it cannot be is said in place of what it is.
     fn folder_name(&self, panes: &Panes, words: Words, now: &str, about: String) -> Line {
+        self.typed_row(panes, words, lang::common::folder_name(), now, about)
+    }
+
+    /// A row whose words are typed, and what is said of it: why what was typed cannot be.
+    fn typed_row(
+        &self,
+        panes: &Panes,
+        words: Words,
+        name: &'static str,
+        now: &str,
+        about: String,
+    ) -> Line {
         let refused = panes.refused.as_ref();
         let refused = refused.filter(|_| panes.typing.as_ref().is_some_and(|on| on.0 == words));
         let has = Has::Words(now.to_owned());
         let about = refused.cloned().unwrap_or(about);
-        let mut row = row(
-            lang::common::folder_name(),
-            about,
-            has,
-            Does::Act(Act::Type(words)),
-        );
+        let mut row = row(name, about, has, Does::Act(Act::Type(words)));
         row.warns = refused.is_some();
         Line::Row(row)
     }
@@ -833,7 +842,7 @@ impl App {
         ]
     }
 
-    fn todos_pane(&self) -> Vec<Line> {
+    fn todos_pane(&self, panes: &Panes) -> Vec<Line> {
         let settings = &self.settings;
         let mut lines = vec![
             group(lang::settings::reminders()),
@@ -870,6 +879,14 @@ impl App {
             ]);
         }
         lines.extend([
+            group(lang::settings::the_board()),
+            self.typed_row(
+                panes,
+                Words::Columns,
+                lang::settings::columns(),
+                &settings.board_columns().written(),
+                lang::settings::the_columns_between_to_do_and().to_owned(),
+            ),
             group(lang::settings::what_to_write()),
             said(lang::settings::write_these_at_the_end_of()),
         ]);
@@ -1699,6 +1716,7 @@ impl App {
                         let keys = self.settings.hotkey(hotkey);
                         keys.map(|keys| keys.to_string()).unwrap_or_default()
                     }
+                    Words::Columns => self.settings.board_columns().written(),
                     Words::Folder => String::new(),
                 });
                 let panes = self.panes.as_mut()?;
@@ -1865,6 +1883,7 @@ impl App {
             Words::Assistant => vault::folder_name(typed)
                 .map(|name| now.ai_folder = name.to_owned())
                 .map_err(sentence),
+            Words::Columns => now.set_board_columns(typed).map(|_| ()),
             // It is the name of a file, and no setting.
             Words::Template => return None,
             Words::Shortcut(hotkey) if typed.is_empty() => {

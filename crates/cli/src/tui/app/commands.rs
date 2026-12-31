@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use ratatui::layout::Rect;
+use russmd_core::board::Column as Status;
 use russmd_core::callout::Callout;
 use russmd_core::exploring::View;
 use russmd_core::exporting::Kind;
@@ -11,9 +12,10 @@ use russmd_core::formatting::{Block, Emphasis};
 use russmd_core::importing::Kind as ImportKind;
 use russmd_core::layout::InfoTab;
 use russmd_core::library::{self, INBOX_FOLDER, SortBy};
-use russmd_core::settings::SidebarRow;
+use russmd_core::settings::{SidebarRow, TodoView};
 use russmd_core::sketch::Family;
 use russmd_core::table::{self, Align};
+use russmd_core::todo_scope::TodoScope;
 use russmd_core::{address, article, copied, lang, link, template, vault};
 
 use super::diagrams::Drawing;
@@ -36,11 +38,11 @@ pub enum Command {
     Go(Place),
     PreviousDay,
     NextDay,
-    /// See the daily notes as a calendar, or on the Todo page turn it into one and back.
+    /// See the daily notes as a calendar, or on the Todo page show the todos in the next way.
     Calendar,
     ShowDays,
     DaysByWeek(bool),
-    TodosAsCalendar(bool),
+    TodosAs(TodoView),
     TodosByWeek(bool),
     /// The week or the month before on a calendar, the one after, and the one with today.
     StepCalendar(i32),
@@ -64,6 +66,12 @@ pub enum Command {
     AddLink,
     Tick,
     Due,
+    /// Choose the column of the board that a todo is in, or put it in this one.
+    Status,
+    PutIn(Status),
+    /// Choose which todos the Todo page shows, or show those in here.
+    FilterTodos,
+    ShowTodosIn(TodoScope),
     /// Pin the note, or let it go.
     Pin(bool),
     Rename,
@@ -438,11 +446,15 @@ impl App {
             Command::PreviousDay => self.step_day(-1),
             Command::NextDay => self.step_day(1),
             Command::Calendar if self.place == Place::Todo => {
-                return self.show_todos_as(!self.settings.todos_as_calendar);
+                return self.show_todos_as(match self.settings.todo_view() {
+                    TodoView::List => TodoView::Calendar,
+                    TodoView::Calendar => TodoView::Board,
+                    TodoView::Board => TodoView::List,
+                });
             }
             Command::Calendar | Command::ShowDays => self.show_days(),
             Command::DaysByWeek(on) => return self.show_by_week(Which::Days, on),
-            Command::TodosAsCalendar(on) => return self.show_todos_as(on),
+            Command::TodosAs(view) => return self.show_todos_as(view),
             Command::TodosByWeek(on) => return self.show_by_week(Which::Todos, on),
             Command::StepCalendar(by) => self.step_span(by),
             Command::CalendarNow => self.show_now(),
@@ -524,6 +536,10 @@ impl App {
             Command::RenameSearch(words) => self.begin_keeping(words),
             Command::RemoveSearch(words) => return self.set(Setting::DropSearch(words)),
             Command::Tick => return self.tick_chosen(),
+            Command::Status => self.offer_columns(),
+            Command::PutIn(to) => return self.put_in_column(to),
+            Command::FilterTodos => self.offer_todo_scopes(),
+            Command::ShowTodosIn(scope) => return self.show_todos_in(scope),
             Command::Due => self.offer_days(),
             Command::Pin(pinned) => {
                 let notes = self.notes_at(on)?;
@@ -734,6 +750,9 @@ impl App {
         let folder = self.place.folder().map(Path::to_path_buf);
         let is_todo = self.place == Place::Todo;
         let on_todo = |key, other| if is_todo { key } else { other };
+        // `D` goes from each way of showing the todos to the next.
+        let view = self.todo_view();
+        let key_to = |from| if view == Some(from) { "D" } else { "" };
         let customise = if matches!(self.place, Place::Collection(_)) {
             lang::links::customise_collection()
         } else {
@@ -1054,10 +1073,10 @@ impl App {
             (true, lang::common::quick_capture(), "a", Do::QuickCapture),
             (true, lang::commands::show_todo(), "2", Do::Go(Place::Todo)),
             (
-                !self.settings.todos_as_calendar || !is_todo,
+                view != Some(TodoView::Calendar),
                 lang::commands::show_todos_as_a_calendar(),
-                on_todo("D", ""),
-                Do::TodosAsCalendar(true),
+                key_to(TodoView::List),
+                Do::TodosAs(TodoView::Calendar),
             ),
             (
                 true,
@@ -1072,10 +1091,28 @@ impl App {
                 Do::TodosByWeek(false),
             ),
             (
-                self.settings.todos_as_calendar || !is_todo,
+                view != Some(TodoView::Board),
+                lang::commands::show_todos_as_a_board(),
+                key_to(TodoView::Calendar),
+                Do::TodosAs(TodoView::Board),
+            ),
+            (
+                view != Some(TodoView::List),
                 lang::commands::show_todos_as_a_list(),
-                on_todo("D", ""),
-                Do::TodosAsCalendar(false),
+                key_to(TodoView::Board),
+                Do::TodosAs(TodoView::List),
+            ),
+            (
+                true,
+                lang::commands::filter_todos(),
+                on_todo("f", ""),
+                Do::FilterTodos,
+            ),
+            (
+                self.settings.todo_scope() != TodoScope::All,
+                lang::commands::show_all_todos(),
+                "",
+                Do::ShowTodosIn(TodoScope::All),
             ),
             (true, lang::common::show_links(), "4", Do::Go(Place::Links)),
             (true, lang::common::add_a_link(), "u", Do::AddLink),
@@ -1602,6 +1639,10 @@ impl App {
                 Some((thing, spot)) => (Some(thing), spot),
                 None => (None, Spot::Search),
             },
+            Column::Note if self.is_on_board() => match self.card_menu() {
+                Some((thing, spot)) => (Some(thing), spot),
+                None => (None, Spot::Search),
+            },
             Column::Note if self.is_exploring() => {
                 (self.explored().map(Thing::File), self.explored_spot())
             }
@@ -1884,7 +1925,7 @@ impl App {
         let Some((rel, todo)) = self.chosen_todo() else {
             return Vec::new();
         };
-        let open = if self.is_todo_calendar() {
+        let open = if self.todo_view() != Some(TodoView::List) {
             Command::ShowLine(rel, todo.line)
         } else {
             Command::Turn(Column::Note)
@@ -1898,6 +1939,8 @@ impl App {
         let mut menu = vec![
             item(tick, "space", Command::Tick),
             item(lang::common::open_note(), "↩", open),
+            Offer::rule(),
+            item(lang::todos::status(), "▸", Command::Status),
         ];
         if !todo.done {
             menu.push(Offer::rule());

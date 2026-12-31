@@ -12,6 +12,7 @@ use std::time::SystemTime;
 
 use russmd_core::access::{AccessLevel, Guard};
 use russmd_core::assistant;
+use russmd_core::board::Columns;
 use russmd_core::daily::Days;
 use russmd_core::dates::Clock;
 use russmd_core::history::History;
@@ -70,6 +71,8 @@ pub struct Open {
     pub daily_folder: String,
     pub links_folder: String,
     pub templates_folder: String,
+    /// The user's own columns on the board of todos.
+    pub columns: Columns,
     /// The template a new daily note begins from, as a path inside the notes folder, and what
     /// it holds while it is a ready-made one that has no file.
     pub daily_template: Option<PathBuf>,
@@ -219,6 +222,7 @@ impl Vault {
             daily_folder: settings.daily_folder().to_owned(),
             links_folder: settings.links_folder().to_owned(),
             templates_folder: settings.templates_folder().to_owned(),
+            columns: settings.board_columns(),
             daily_template: settings.daily_template(),
             daily_ready: settings.days(root).ready,
             library: Library::default(),

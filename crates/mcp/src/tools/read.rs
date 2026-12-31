@@ -2,11 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
+use russmd_core::board::Column;
 use russmd_core::dates::{self, Date};
 use russmd_core::folders::Folders;
 use russmd_core::index::{Limits, Results};
 use russmd_core::library::{self, Folder, Note, SavedLink};
 use russmd_core::reading::{self, LinkTarget};
+use russmd_core::todo::Item;
 use russmd_core::{daily, due, links, note, passage, repeat, text};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -865,14 +867,17 @@ pub fn list_tasks(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         }
     };
     let mut found = Vec::new();
+    let columns = &open.columns;
     let mut tasks_of = |rel: &Path, contents: &str| {
         let (whole, _) = text::decode(contents);
         for task in passage::tasks(&whole) {
             if wanted.is_none_or(|done| task.done == done) {
+                let column = Column::of(&Item::of(&task));
                 found.push(json!({
                     "path": shown(rel),
                     "line": task.line,
                     "done": task.done,
+                    "column": columns.name(&column),
                     "task": task.text,
                     "due": due::date(&task.text).map(|date| date.to_string()),
                     "at": due::time(&task.text).map(due::clock),
@@ -917,9 +922,11 @@ pub fn list_tasks(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         }
     }
     let page = page(found, asked.cursor.as_deref(), asked.limit, 50, 200)?;
+    let names: Vec<String> = columns.all().iter().map(|one| columns.name(one)).collect();
     let mut reply = json!({
         "total": page.total,
         "tasks": page.items,
+        "columns": names,
     });
     if let Some(next) = page.next {
         reply["next_cursor"] = json!(next);

@@ -19,10 +19,15 @@ What has changed on `main` since the last release. A change that a user of the a
 - **A note can go by other names.** List them under `aliases:` in its front matter, as in Obsidian, and links, `⌘K`, search and what is offered after `[[` all find the note by them. It works in the terminal version and for `russmd show` too.
 - **Make links of the places that name a note.** The Links tab of note info says how many times other notes name this one without a link, such as "3 mentions". Click it, or choose **Link Mentions…** in the note's menu, and tick the places to link. Your sentences read the same, and one `⌘Z` takes it all back. It works in the terminal version too.
 - **Merge two notes.** **Merge Into…** in a note's menu adds it to the end of another note, under its title, and puts it in the Trash. Links to it, and to its headings, still work. Its tags and other front matter are not added, and the sheet shows you what is left behind.
+- **Your todos as a board.** The third button at the top right of Todo shows them in columns: To do, Doing and Done. Drag a todo to another column, or choose from **Status** in its menu. The column is written in the todo as `status:doing`, so it stays in your note. Name your own columns in **Settings → Todos**. The terminal version has the board too, on `D`.
+- **See the todos of one folder or tag.** The menu at the top left of Todo chooses which are shown, in the list, the calendar and the board alike. In the terminal version it is `f`.
+- **AI assistants can see a todo's column,** and with **Full editing** they can move it to another. Each move is listed under Changes made by assistants.
 - **Move text to a new note.** Select some text and choose **Move to New Note…** from its menu or the **Edit** menu. The text goes to a note of its own and a link takes its place. If it begins with a heading, that is offered as the title. One `⌘Z` in the sidebar takes back either of these, and both work in the terminal version too.
 
 ## Changed
 
+- In a todo, `status:` and a word after it now say its column on the board, and are not shown among its words on the Todo page.
+- In the terminal version, `D` on Todo goes from the calendar to the board, and then to the list.
 - A search that has a `-` before a word now leaves that word out. Put it in quotes, as in `"-5"`, to look for it as it is. This applies to searches you have kept too.
 - When you search for a misspelt word in part of your notes, it is only put right if the word is in none of them. Before, `budget changed:today` could offer a different word when "budget" was only in older notes.
 - Link previews for russ.md now show a sample Markdown note with a Search API release checklist.

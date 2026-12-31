@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first six are built: 26, search filters, 27, front matter fields, 28, copy and paste with formatting, 29, Word export, 30, writing comforts, and 31, linking extras. The next is 32, calendar and Reminders, and waits for the user. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
+Status as of 31 December 2026. [Milestones 26 to 33](#61-milestones-26-to-33) come from a review against other notes apps. The first six are built: 26, search filters, 27, front matter fields, 28, copy and paste with formatting, 29, Word export, 30, writing comforts, and 31, linking extras. The user then moved the board up: 34a, [the todos as a board](#62-milestone-34-a-board), is built. 34b, the notes as one, comes after 34a has been lived with, and 32, calendar and Reminders, and 33 wait for the user. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
 
 The design record below preserves decisions in their original order. Decision 75 incorporates the follow-up changes to navigation, calendars, Links, Explore and themes.
 
@@ -133,6 +133,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 96 | A board for todos and then for notes, with nothing in a database | On 31 December 2026 the user asked: "Think we can also add a Kanban board view to the todos / notes? think will need to to track them using an internal database - maybe SQLite?" Told that a card's column can be written in the todo's own line, as its due day is, and in a note's front matter, and that a database would lose a card whose line is changed in another app and would not go with the notes to another Mac, they chose "Plan the board": "Write it into the plan as milestone 34, todos then notes; build nothing yet". So the goal of plain files in section 1 stands: nothing is stored in a database. The design is still to be agreed ([section 6.2](#62-milestone-34-a-board)) |
 | 97 | `⌘V` pastes the words, and another key their formatting | On 31 December 2026, before milestone 28 was built, the user was asked which way round the two should be. They chose "Words alone, as now": `⌘V` stays as it is and `⌥⇧⌘V` pastes with formatting, which is the opposite of what the review suggested and of what that key does in Apple's own apps. For the pictures in a paste they chose "Save them to assets": each is fetched once from its website and saved in `assets/`, as an image added by its address is (section 3.39) |
 | 98 | The text replacements of macOS, and no corrections | On 31 December 2026, before milestone 30 was built, the user was asked how much of it to build. They chose "Build both parts": "Steady line and dimming, then macOS text replacements; no automatic corrections". So a word is changed as it is typed only where the user has set a replacement for it, a misspelt word is underlined and left, and quotes and dashes stay as they are typed (section 3.41) |
+| 99 | The same todos in all three views, and assistants can move one | On 31 December 2026, before milestone 34a was built, the user was asked two things the proposal had left. How the board is kept manageable: they chose "Filter all three views", so that one menu, for a folder or a tag, says which todos the Todo page's list, calendar and board show, and all three always show the same ones. Whether an assistant may move a todo to another column: they chose "Yes, with Full editing", where the tool that ticks todos takes a column too, and each move is in the list of what assistants changed. They also moved 34 before 32 and 33 (section 3.14) |
 
 ## 3. How it behaves
 
@@ -554,14 +555,14 @@ Section 3.12 describes the pane as built.
 | `list_tags` | Read | [`limit`], [`cursor`] | Every tag the notes have (section 3.13), with how many notes have each; a nested tag counts for the tag above it too. |
 | `get_daily_note` | Read | [`date`], [`until`] | A day's note by date, today's when none is given, or the notes for a range of days. |
 | `get_backlinks` | Read | `path`, [`limit`], [`cursor`] | Notes that link to a given note, with the line each link is on, and the notes it links to. |
-| `list_tasks` | Read | [`path`], [`folder`], [`status`], [`limit`], [`cursor`] | Open or done checkbox items, or both, in one note, one folder or everywhere, each with the day it is `due` if it has one. Those of templates are given only when their folder or one of them is asked for. |
+| `list_tasks` | Read | [`path`], [`folder`], [`status`], [`limit`], [`cursor`] | Open or done checkbox items, or both, in one note, one folder or everywhere, each with the day it is `due` if it has one and the `column` of the board it is in, and with the `columns` there are. Those of templates are given only when their folder or one of them is asked for. |
 | `append_to_daily` | Add | `text` | Adds a timestamped entry to today's note, making the note if there is none, in the form of a quick capture entry with the assistant's name after the time ("Entries are signed", below). |
 | `add_todo` | Add | `text`, [`due`] | Adds one todo to the Todo section of today's note, making the note if there is none. The day is a date or a word (section 3.14), and a word that is no day is refused. |
 | `save_link` | Add | `address`, [`title`], [`note`], [`tags`], [`collection`] | Saves a web page to Links (section 3.31). A page saved already is named and left as it is. The server does not ask the page for anything, so the card has only what the assistant gave until the user presses Fetch Again. |
 | `create_note` | Add | `title`, [`text`], [`folder`] | A new note with a title and text, in a named folder or the assistant's own folder. Folders that are not there are made. A note is never replaced: if the name is taken, a number is added to it. |
 | `append_to_note` | Add | `path`, `text`, [`heading`] | Adds text to the end of a note or of one heading's section. |
 | `replace_text` | Full | `path`, `old_text`, `new_text`, `version`, [`preview`] | Replaces one exact passage with another. The passage must occur exactly once, and the note must not have changed since the assistant read it, which the version says. With `preview` it shows the change without making it. Front matter cannot be changed. |
-| `set_task` | Full | `path`, `task`, `done`, [`line`] | Ticks or unticks one checkbox item, named by its text as `list_tasks` gives it, and by its line when two items read the same. |
+| `set_task` | Full | `path`, `task`, `done` or `column`, [`line`] | Ticks or unticks one checkbox item, or puts it in another column of the board, named by its text as `list_tasks` gives it, and by its line when two items read the same. A column is one of those the user has; one that is not there is refused with their names. |
 | `move_note` | Full | `path`, [`to_folder`], [`new_title`] | Moves a note, gives it a new title, or both. A new title rewrites the title line and renames the file to match. Wiki links and image links are fixed, as they are in the app. A daily note cannot be given another title. |
 
 A path is always written from the top of the notes folder, with `/` between its parts, such as `Work/Projects/Project kickoff.md`. A date is written `2026-12-19`. A tool that lists returns a page and a `next_cursor` to ask for the next. One call adds at most 1 MiB of text. A tool above the level in force is not offered at all, and is refused if it is called anyway. A refusal is an ordinary tool result marked as an error, in words an assistant can pass on, such as "move_note is not allowed: it needs the access level "Full editing", and the user has set "Read and add"".
@@ -846,6 +847,28 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 - A click on a day puts its date in the field, with the caret before it. The todo goes in today's note, as any added there does.
 - Week lists all seven days, with Today and the arrows moving by weeks. Month repeats scheduled days from the current month below the grid. Both agendas let task names wrap and link to the source notes.
 - **Left out:** a single day as a view, and hours.
+
+**The board** (decisions 96 and 99, built 31 December 2026; `core::board`, `workspace/todos/board.rs`). The third way to see the page, beside the list and the calendar, with the field over it as they have. Each column has its name, how many todos are in it, and the todos as cards with the name of their note and the day they are due.
+
+```markdown
+- [ ] Write the copy due:2027-01-02 status:doing
+```
+
+- **The column is written in the todo's line,** after `status:`, and nowhere else. Section 6.2 has what else was thought of. A name with a space has a hyphen, `status:on-hold`, and capitals make no difference. The mark is taken out of a todo's words wherever its `due:` is, and the list and `russmd todos` say the column beside the day. It is offered while it is typed, as days are.
+- **The columns** are To do, the user's own and Done. To do is a todo with no mark, and Done is a ticked box, so that nothing already written had to change. The user's own are Doing until they are named in Settings → Todos, in one field with commas between them. `status:done` and `status:to-do` would say what the box says already, and are left as plain words.
+- **A tick wins.** A ticked todo is in Done whatever its mark says, and the mark stays, so that clearing the tick puts it back. The next of one that repeats has no mark, and begins in To do.
+- **A mark that is no column's** has a column of its own after Done, so that no todo is out of sight when a column is renamed, or the mark came from another Mac.
+- **Moving one** is a drag, or Status in its menu, which is there in the list and on the calendar too. It writes the box and the mark together, in that one line, by the path that ticking uses, and is one step of undo in an open note. One ticked by its box stays in its column until the tick has been seen, as in the list; one put in Done is seen there.
+- **The order in a column** is the calendar's: by day and time, then as the page has them. There is no order by hand, because plain text has nowhere good to keep one.
+- **Done** is always there to drop on, with its count. It lists its todos while Show completed is on, and says so while it is not.
+- **A column** shows its first hundred cards and says how many more there are. With 800 in one, a debug build drew the board in a fifth of the time that it took over the list.
+
+**Which todos are shown** (decision 99; `core::todo_scope`). A menu in the header, All todos until something is chosen, keeps the page to the todos in one folder, with the folders in it, or with one tag. It is a setting, and the list, the calendar and the board all have it, with the notes listed beside them.
+
+- **A tag** in a todo's own line is that todo's. One anywhere else in the note, or in its front matter, is for all of its todos.
+- It is for the page only. The count in the sidebar, reminders, the daily calendar, `russmd todos` and assistants have every todo.
+- **A todo that is added** goes in today's note as before, which may not be in the folder that is shown. A callout says so, with a button for all of them.
+- A folder or a tag that is renamed in the app is followed. With one that has gone, every todo is shown.
 
 **Times and repeats** (decision 61, built 25 December 2026; `core::due`, `core::repeat`).
 
@@ -2223,7 +2246,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 31 | **Linking extras** (built 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 31a: headings are offered after `[[Note#`. 31b: a note is found by the other names in its front matter. 31c: note info says how many places name this note without a link to it, and a sheet makes links of them. 31d: a note is merged into another, and selected text is moved to a note of its own, with every link still working. |
 | 32 | **Calendar and Reminders** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 32a: a day's events from macOS are shown with its daily note and in the calendars. 32b: todos with a day, and Reminders, are kept in step. |
 | 33 | **Shortcuts, Services and the Share menu** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 33a: selected text in any app is added to today's note from the Services menu. 33b: a spike on what 33c and 33d need. 33c: Shortcuts has actions of the app's own. 33d: a page or some text is sent to the app from the Share menu of another. |
-| 34 | **A board** (planned 31 December 2026; decision 96; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
+| 34 | **A board** (34a built 31 December 2026, 34b planned; decisions 96 and 99; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
 
 What is known of milestones 26 to 33, of which 26 to 31 are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
 
@@ -3585,19 +3608,19 @@ On 31 December 2026 the user asked for a review of the app against other Markdow
 
 ### 6.2 Milestone 34, a board
 
-Asked for on 31 December 2026 (decision 96). It comes after 33 unless the user moves it. As with the others, nothing here is designed or built: what is marked *for the user* is asked before it is started. The rest is a proposal.
+Asked for on 31 December 2026 (decision 96), and moved before 32 and 33 the same day. **34a is built** (decision 99): section 3.14 has it as it is, and what follows of it is the proposal it was built from. 34b is a proposal still, and what is marked *for the user* is asked before it is started.
 
 **Where a card's column is kept.** In the note, as everything about a todo is (section 3.14).
 
 | Kept | Why, or why not |
 |------|-----------------|
-| **`status:doing` in the todo's line** | What is proposed. It has the form of `due:` and `every:`, goes wherever the line goes, and any app can show or change it |
+| **`status:doing` in the todo's line** | What was chosen. It has the form of `due:` and `every:`, goes wherever the line goes, and any app can show or change it |
 | SQLite, or a file with the app's data | A todo has no name of its own, only its words and its line. When either is changed in another app the card would be lost, and another Mac would not have it |
 | `- [/]`, as the Tasks plugin for Obsidian has | Markdown has two kinds of box. The app, and others that read plain markdown, take this for a list item and not a todo |
 | `#doing` | It would be in the Tags list, and in every search for a tag |
 | A note for the board, its headings the columns | Obsidian's Kanban plugin does this. A todo would have to leave the note it was written in |
 
-**34a. Todos.**
+**34a. Todos** (built).
 
 ```mermaid
 flowchart LR
@@ -3621,7 +3644,12 @@ flowchart LR
 - *To do with it:* the mark is taken off wherever a todo is drawn without its `due:`; it is offered while it is typed, as days are; `list_tasks` gives it.
 - *In the way:* a folder with hundreds of open todos has them all in To do. The board needs an icon of its own, since each has one meaning ([the guide](ux.md#3-one-icon-one-meaning), section 3), and a place in the design document and the mockups.
 - *In a terminal:* columns side by side, as the week is drawn, and one at a time where there is no room for them. A key moves a todo to the next column or the one before, and a drag does too.
-- *For the user:* whether the board has every todo, or can be kept to a folder or a tag, which is what is proposed for the many in To do. Whether an assistant may move a card, with `set_task`.
+- *Asked and answered:* the list, the calendar and the board can all be kept to a folder or a tag, by one menu. An assistant with Full editing may move a todo, with `set_task`.
+
+**34a as built,** 31 December 2026. It departs from the proposal in two things: the filter is for all three views and not the board alone, and the list has the name of a todo's column beside its day, since the mark is no longer in its words.
+
+- **Checked** with tests in `core` for the mark, the columns, the order, moving with every line ending and with one that repeats, the filter by folder and by tag, and the settings; in `mcp` for `set_task` and `list_tasks`; and in the terminal version for the keys, the mouse, the filter and a narrow window. A driver build was looked at in Pro Light and Pro Dark at 860, 1,190, 1,300 and 1,700 points: a drag to Doing and to Done, a tick on a card that repeats, the filter, adding a todo that it leaves out, and the row in Settings. The files were compared with copies taken before, and only the lines that were moved had changed.
+- **Not checked:** the menus as macOS draws them, the board with VoiceOver, and the signed app.
 
 **34b. Notes.** Built after 34a has been lived with.
 

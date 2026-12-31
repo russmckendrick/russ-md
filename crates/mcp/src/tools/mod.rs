@@ -175,7 +175,8 @@ pub fn all() -> &'static [Spec] {
             level: AccessLevel::Read,
             description: "List checkbox items (\"- [ ]\" and \"- [x]\"): open ones, done ones or \
                           both, in one note, in one folder or everywhere. An item written \
-                          with a day it is due, such as due:2026-12-28, has it as \"due\".",
+                          with a day it is due, such as due:2026-12-28, has it as \"due\". \
+                          Each has the column it is in on the user's board as \"column\".",
             schema: read::tasks_schema,
             run: read::list_tasks,
             idempotent: true,
@@ -250,9 +251,10 @@ pub fn all() -> &'static [Spec] {
         },
         Spec {
             name: "set_task",
-            title: "Tick or untick a todo",
+            title: "Tick, untick or move a todo",
             level: AccessLevel::Full,
-            description: "Tick or untick one checkbox item in a note. Name the item by its text, \
+            description: "Tick or untick one checkbox item in a note, or put it in another column \
+                          of the user's board of todos, such as Doing. Name the item by its text, \
                           as list_tasks gives it.",
             schema: edit::task_schema,
             run: edit::set_task,
@@ -306,7 +308,7 @@ pub fn call(vault: &mut Vault, name: &str, arguments: Value, who: &str) -> Optio
             let history = open.history.clone();
             let by = By::Assistant {
                 name: who.to_owned(),
-                change: change_by(name),
+                change: change_by(name, &arguments),
             };
             let mut outcome = history::writing(&history, by, || (spec.run)(vault, arguments, who));
             if history.trouble().is_some()
@@ -325,9 +327,12 @@ pub fn call(vault: &mut Vault, name: &str, arguments: Value, who: &str) -> Optio
     Some(outcome)
 }
 
-/// What the tool called `name` does to a note.
-fn change_by(name: &str) -> Change {
+/// What the tool called `name` does to a note, asked for this.
+fn change_by(name: &str, asked: &Value) -> Change {
     match name {
+        "set_task" if asked.get("column").is_some_and(|column| !column.is_null()) => {
+            Change::TaskMoved
+        }
         "append_to_daily" => Change::DailyEntry,
         "append_to_note" | "add_todo" => Change::Appended,
         "create_note" | "save_link" => Change::Created,

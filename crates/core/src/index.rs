@@ -60,6 +60,9 @@ struct Entry {
     /// The same tags as keys, with every tag above a nested one: `work/clients` is
     /// here as `work` and `work/clients`.
     tag_keys: Vec<String>,
+    /// Those of a note with todos that are not only in the line of one, with every tag above
+    /// a nested one. They are for the note, and so for each of its todos.
+    whole_note_keys: Vec<String>,
     /// The note's checkbox items, for the Todo view (the plan, section 3.14).
     tasks: Vec<Task>,
     /// The files it shows whose text can be read (the plan, section 3.34), worked out when
@@ -620,6 +623,13 @@ impl Index {
         self.entry(rel).map_or(&[], |entry| entry.tags.as_slice())
     }
 
+    /// The keys of the tags that a note with todos has for all of them: every one but those
+    /// that are only in the line of a todo, which are that todo's.
+    pub fn tags_for_todos(&self, rel: &Path) -> &[String] {
+        self.entry(rel)
+            .map_or(&[], |entry| entry.whole_note_keys.as_slice())
+    }
+
     // ----- Todos ---------------------------------------------------------------------------
 
     /// Every note's checkbox items, a group to a note, in the order the Todo view shows
@@ -794,15 +804,13 @@ impl Entry {
         let names = std::iter::once(title).chain(aliases.iter().map(String::as_str));
         let folded_names = names.map(fold).collect::<Vec<_>>().join("\n");
         let tags = tags::of_note(&text);
-        let mut tag_keys: Vec<String> = Vec::new();
-        for name in &tags {
-            let key = tags::key(name);
-            for above in tags::with_parents(&key) {
-                if !tag_keys.iter().any(|known| known == above) {
-                    tag_keys.push(above.to_owned());
-                }
-            }
-        }
+        let tag_keys = tags::keys(&tags);
+        let tasks = passage::tasks(&text);
+        let whole_note_keys = if tasks.is_empty() || tags.is_empty() {
+            Vec::new()
+        } else {
+            tags::keys(&tags::beside_todos(&text, &tasks))
+        };
         Self {
             rel: rel.to_path_buf(),
             title: title.to_owned(),
@@ -814,7 +822,8 @@ impl Entry {
             has_links: text.contains("[[") || text.contains("]("),
             tags,
             tag_keys,
-            tasks: passage::tasks(&text),
+            whole_note_keys,
+            tasks,
             files: OnceLock::new(),
             text,
             link: false,

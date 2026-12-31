@@ -206,6 +206,14 @@ fn todos_are_listed_for_a_person_and_for_a_script() {
     assert_eq!(json[1]["note"], "Work/Plan.md");
     assert_eq!(json[1]["text"], "Ask **Sam**");
     assert_eq!(json[1]["line"], 3);
+    assert_eq!(json[1]["column"], "To do");
+
+    // The column that one is in on the board is beside it, and out of its words.
+    place.write("Work/Plan.md", "# Plan\n\n- [ ] Ask Sam status:doing\n");
+    assert!(out(&place.run(&["todos"])).contains("☐ Ask Sam  Doing\n"));
+    let json: serde_json::Value =
+        serde_json::from_slice(&place.run(&["todos", "--json"]).stdout).unwrap();
+    assert_eq!(json[1]["column"], "Doing");
 }
 
 #[test]

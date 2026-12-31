@@ -14,6 +14,7 @@ use ratatui::layout::{Position, Rect};
 use russmd_core::explore::Map;
 use russmd_core::exploring::{Exploring, Out, Page, View, ZOOM_STEP};
 use russmd_core::lang;
+use russmd_core::settings::TodoView;
 use russmd_core::terrain::{Inks, Terrain};
 
 use super::commands::{Command, Thing};
@@ -124,7 +125,7 @@ impl App {
 
     /// Whether the place has the page to itself, with no list beside it.
     pub fn is_whole_page(&self) -> bool {
-        self.place == Place::Explore || self.is_todo_calendar()
+        self.place == Place::Explore || self.todo_view().is_some_and(|view| view != TodoView::List)
     }
 
     fn explore_has_keys(&self) -> bool {

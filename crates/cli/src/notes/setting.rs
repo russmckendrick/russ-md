@@ -3,9 +3,10 @@
 //! has saved in it since.
 
 use russmd_core::library::SortBy;
-use russmd_core::settings::{ListKey, Settings, SidebarRow};
+use russmd_core::settings::{ListKey, Settings, SidebarRow, TodoView};
 use russmd_core::shared;
 use russmd_core::theme::{Accent, Highlight};
+use russmd_core::todo_scope::TodoScope;
 use russmd_core::{file_text, link};
 
 use super::Notes;
@@ -25,10 +26,12 @@ pub enum Setting {
     DaysInAllNotes(bool),
     /// Whether the list of the days has those with nothing written in them.
     ShowEmptyDays(bool),
-    /// Whether the calendars have a week or a month, and Todo is one.
+    /// Whether the calendars have a week or a month, how Todo is shown and which of them it
+    /// shows.
     DaysByWeek(bool),
     TodosByWeek(bool),
-    TodosAsCalendar(bool),
+    TodosAs(TodoView),
+    TodosShown(TodoScope),
     /// Keep a search, or give one that is kept another name.
     KeepSearch {
         name: String,
@@ -70,9 +73,11 @@ impl Setting {
             Setting::DaysByWeek(on) => settings.days_by_week = *on,
             // Either of them is asked for from a list too, and shows the calendar.
             Setting::TodosByWeek(on) => {
-                (settings.todos_by_week, settings.todos_as_calendar) = (*on, true);
+                settings.todos_by_week = *on;
+                settings.set_todo_view(TodoView::Calendar);
             }
-            Setting::TodosAsCalendar(on) => settings.todos_as_calendar = *on,
+            Setting::TodosAs(view) => settings.set_todo_view(*view),
+            Setting::TodosShown(scope) => settings.set_todo_scope(scope),
             Setting::KeepSearch { name, words } => settings.keep_search(name, words),
             Setting::DropSearch(words) => settings.drop_search(words),
             Setting::Changed { from, to } => *settings = shared::joined(from.as_ref(), to, &before),

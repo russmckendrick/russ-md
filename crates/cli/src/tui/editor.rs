@@ -23,6 +23,7 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
+use russmd_core::board::Columns;
 use russmd_core::clip::{self, Link};
 use russmd_core::dates::{Clock, LocalTime};
 use russmd_core::formatting::{self, Change};
@@ -109,6 +110,8 @@ pub struct Editor {
     /// For a day or a time that is put in, unless the note is a template.
     pub clock: Clock,
     pub template: bool,
+    /// The columns of the board of todos, for the status of one.
+    pub columns: Columns,
     /// The file names of the notes in its folder, for the address of a link.
     pub beside: Vec<String>,
     /// The notes and the tags there are, for what is offered while one is typed.
@@ -186,6 +189,7 @@ impl Editor {
             rel,
             clock: Clock::default(),
             template: false,
+            columns: Columns::default(),
             beside: Vec::new(),
             index: Arc::default(),
             over: Over::default(),

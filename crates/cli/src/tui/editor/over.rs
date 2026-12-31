@@ -508,7 +508,13 @@ impl Editor {
             note: &self.text,
             ending: "\n",
         };
-        let offered = complete::offer(&self.index, &self.rel, typed, self.clock.today())?;
+        let offered = complete::offer(
+            &self.index,
+            &self.rel,
+            typed,
+            self.clock.today(),
+            &self.columns,
+        )?;
         let start = self.byte_of((row, 0));
         let typing = Typing {
             range: start + offered.at..start + before.len(),

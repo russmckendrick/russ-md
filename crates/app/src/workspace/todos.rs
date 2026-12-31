@@ -9,37 +9,42 @@
 
 use russmd_core::lang;
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
 use gpui_kit::{
-    Action, AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, canvas,
+    Action, AnyElement, App, AppContext, Context, Div, Entity, FontWeight, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Role, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, Subscription, Window, canvas,
     component::checkbox::Checkbox,
     component::input::{Input, InputEvent, InputState},
     div,
     prelude::FluentBuilder,
     px, relative,
 };
+use russmd_core::board::{Column, Columns};
 use russmd_core::dates::Date;
 use russmd_core::due::{self, When};
 use russmd_core::emoji;
 use russmd_core::repeat::{self, Every, Followed};
-use russmd_core::settings::SidebarRow;
+use russmd_core::settings::{SidebarRow, TodoView};
 use russmd_core::theme::Status;
 use russmd_core::todo::{self, Group, Item, Plan};
+use russmd_core::todo_scope::{self, TodoScope};
+use russmd_core::{daily, tags};
 
 use super::{
     SWITCH_INSET, Selection, SheetState, Workspace, daily::Waiting, fixed_row, icon, view_choice,
 };
 use crate::actions::{
-    AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, SetTodoRepeat, SetTodosAsCalendar,
-    ShowDayEntry, ShowTodo,
+    AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoColumn, SetTodoDue, SetTodoRepeat,
+    SetTodoScope, SetTodoView, ShowDayEntry, ShowTodo, ShowTodoScopeMenu,
 };
 use crate::assets::Icon;
+use crate::callout::Offer;
 use crate::document::{self, TodoChange};
 use crate::menus::{self, Entry};
 use crate::motion;
@@ -47,6 +52,7 @@ use crate::session::Session;
 use crate::theme::{NoteType, Palette, SANS};
 use crate::tip;
 
+mod board;
 pub(super) mod month;
 
 const COMPLETE_MS: u64 = 360;
@@ -56,6 +62,8 @@ const TICK_END: f32 = super::reading::TICK as f32 / COMPLETE_MS as f32;
 /// number alone is unstable when several items are ticked in succession.
 struct Completion {
     task: SetTodo,
+    /// It was put in Done, and did not have its box ticked where it was.
+    put: bool,
     start: Option<Instant>,
     progress: f32,
     still: bool,
@@ -64,6 +72,20 @@ struct Completion {
 }
 
 impl Completion {
+    /// One that begins. `put` is for an item that was put in Done and is in that column
+    /// already.
+    fn of(task: SetTodo, put: bool) -> Self {
+        Completion {
+            task,
+            put,
+            start: None,
+            progress: 0.,
+            still: motion::still(),
+            row_height: Rc::default(),
+            heading_height: Rc::default(),
+        }
+    }
+
     fn matches(&self, note: &Path, line: usize, text: &str) -> bool {
         self.task.note == note && self.task.line == line && self.task.text.as_ref() == text
     }
@@ -129,10 +151,58 @@ impl Completion {
     }
 }
 
+/// A todo on its way to another day or another column.
+#[derive(Clone)]
+struct DraggedTodo {
+    note: PathBuf,
+    line: usize,
+    text: SharedString,
+    title: SharedString,
+}
+
+impl DraggedTodo {
+    fn of(group: &Group, item: &Item, title: SharedString) -> Self {
+        DraggedTodo {
+            note: group.rel.clone(),
+            line: item.line,
+            text: item.text.clone().into(),
+            title,
+        }
+    }
+
+    fn due(&self, due: Option<Date>) -> SetTodoDue {
+        SetTodoDue {
+            note: self.note.clone(),
+            line: self.line,
+            text: self.text.clone(),
+            due,
+        }
+    }
+
+    fn to(&self, to: Column) -> SetTodoColumn {
+        SetTodoColumn {
+            note: self.note.clone(),
+            line: self.line,
+            text: self.text.clone(),
+            to,
+        }
+    }
+}
+
 /// The window's part of the Todo view.
 pub(super) struct Todos {
-    /// Every note's items, as the last index read them, with any tick made here since.
-    pub(super) groups: Arc<Vec<Group>>,
+    /// Every note's items, as the last index read them, with any change made here since.
+    pub(super) all: Arc<Vec<Group>>,
+    /// Those that the page shows: all of them, or the ones in `scope`.
+    groups: Arc<Vec<Group>>,
+    /// Which those are, as Settings has it, and what of it is still in the notes.
+    asked: TodoScope,
+    scope: TodoScope,
+    /// Where the menu that chooses goes, under its button.
+    scope_at: Rc<Cell<Option<Point<Pixels>>>>,
+    /// The user's own columns on the board, and those that are listed to the end.
+    pub(super) columns: Columns,
+    whole: HashSet<Column>,
     /// The field at the top of the page that adds to today's todos.
     pub(super) field: Entity<InputState>,
     completing: Vec<Completion>,
@@ -155,8 +225,15 @@ impl Todos {
                     }
                 }),
             ];
+        let settings = &Session::global(cx).settings;
         Todos {
+            all: Arc::default(),
             groups: Arc::default(),
+            asked: settings.todo_scope(),
+            scope: TodoScope::All,
+            scope_at: Rc::default(),
+            columns: settings.board_columns(),
+            whole: HashSet::new(),
             field,
             completing: Vec::new(),
             shown: None,
@@ -190,7 +267,7 @@ impl Todos {
 
     /// How many items are not done, in every note.
     pub(super) fn open(&self) -> usize {
-        self.groups.iter().map(Group::open).sum()
+        self.all.iter().map(Group::open).sum()
     }
 
     /// The groups the page shows: those with an open item, or every one when the items
@@ -213,12 +290,47 @@ impl Workspace {
     /// The index has been read again: the items are taken from it, and the list is
     /// brought up to date if it is showing them.
     pub(super) fn todos_from_index(&mut self, cx: &mut Context<Self>) {
-        self.todos.groups = Arc::new(self.index.todos(&self.library, self.places()));
-        crate::reminders::read(self.root.clone(), self.todos.groups.clone(), cx);
+        self.todos.all = Arc::new(self.index.todos(&self.library, self.places()));
+        crate::reminders::read(self.root.clone(), self.todos.all.clone(), cx);
+        self.narrow_todos();
         if self.selection == Selection::Todo {
             let library = self.library.clone();
             self.refresh_list(Some(&library), cx);
         }
+    }
+
+    /// Works out which of the items the page shows, after any of them has changed.
+    fn narrow_todos(&mut self) {
+        let todos = &mut self.todos;
+        // What a tag is on is known once the notes have been read.
+        todos.scope = if self.indexed {
+            todos.asked.clone().in_use(&self.library, &self.index)
+        } else {
+            todos.asked.clone()
+        };
+        todos.groups = match &todos.scope {
+            TodoScope::All => todos.all.clone(),
+            scope => Arc::new(scope.of(&todos.all, &self.index)),
+        };
+    }
+
+    /// Settings has changed: other todos may have been chosen, or other columns named.
+    pub(super) fn todo_settings_changed(&mut self, cx: &mut Context<Self>) {
+        let settings = &Session::global(cx).settings;
+        let (asked, columns) = (settings.todo_scope(), settings.board_columns());
+        self.todos.columns = columns;
+        if asked == self.todos.asked {
+            return;
+        }
+        self.todos.asked = asked;
+        self.narrow_todos();
+        // What it said is so no longer.
+        self.callouts
+            .retain(|callout| callout.title != lang::todos::the_todo_is_out_of_sight());
+        if self.selection == Selection::Todo {
+            self.refresh_list(None, cx);
+        }
+        cx.notify();
     }
 
     /// Whether the Todo view shows the items that are done.
@@ -266,12 +378,22 @@ impl Workspace {
             .field
             .update(cx, |field, cx| field.set_value("", window, cx));
         let when = Session::global(cx).clock.now();
+        let day = daily::rel(&self.daily_folder, when.date);
+        let hidden = todo::items(&typed)
+            .iter()
+            .any(|item| !self.todos.scope.has(&day, item, &self.index));
         let saved = self.add_todos(when, typed.clone(), window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Err(problem)) = saved.recv().await else {
+            let Ok(done) = saved.recv().await else {
                 return;
             };
             let _ = this.update_in(cx, |this, window, cx| {
+                let Err(problem) = done else {
+                    if hidden {
+                        this.say_where_it_is(cx);
+                    }
+                    return;
+                };
                 if this.todos.field.read(cx).value().is_empty() {
                     this.todos
                         .field
@@ -287,6 +409,23 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// A todo that was added goes in today's note, which may not be among those shown.
+    fn say_where_it_is(&mut self, cx: &mut Context<Self>) {
+        let place = self.todos.scope.name(&self.index);
+        self.call_out(
+            Status::Info,
+            lang::todos::the_todo_is_out_of_sight(),
+            lang::todos::only_the_todos_of_are_shown(place),
+            [Offer::act(
+                lang::commands::show_all_todos(),
+                SetTodoScope {
+                    scope: TodoScope::All,
+                },
+            )],
+            cx,
+        );
     }
 
     /// Adds what was typed, an item a line, to the Todo section of the daily note for the
@@ -305,47 +444,65 @@ impl Workspace {
         outcome
     }
 
+    /// Changes an item in the list as it will be in its note, which is shown at once: the next
+    /// reading of the folder says what the note holds. `change` is given its group and its
+    /// place there. When its box turns, `turning` is what the item will be.
+    fn change_listed(
+        &mut self,
+        (note, line, text): (&Path, usize, &str),
+        turning: Option<Completion>,
+        change: impl FnOnce(&mut Group, usize) -> Option<Followed>,
+    ) {
+        self.todos
+            .completing
+            .retain(|c| !c.matches(note, line, text));
+        let groups = Arc::make_mut(&mut self.todos.all);
+        let found = groups
+            .iter_mut()
+            .filter(|group| group.rel == note)
+            .find_map(|group| {
+                let mut items = group.items.iter();
+                let place = items.position(|item| item.line == line && item.text == text)?;
+                Some((group, place))
+            });
+        let Some((group, place)) = found else {
+            return;
+        };
+        self.todos.completing.extend(turning);
+        // The next of one that comes round is written above it, and moves the rest.
+        let followed = change(group, place);
+        for c in &mut self.todos.completing {
+            if c.task.note != note {
+                continue;
+            }
+            match followed {
+                Some(Followed::Added { line, .. }) if c.task.line >= line => c.task.line += 1,
+                Some(Followed::Removed { line }) if c.task.line > line => c.task.line -= 1,
+                _ => {}
+            }
+        }
+        self.narrow_todos();
+    }
+
+    /// An item as it is in the list, if it is there.
+    fn listed_todo(&self, (note, line, text): (&Path, usize, &str)) -> Option<&Item> {
+        let mut groups = self.todos.all.iter().filter(|group| group.rel == note);
+        groups.find_map(|group| {
+            let mut items = group.items.iter();
+            items.find(|item| item.line == line && item.text == text)
+        })
+    }
+
     /// Ticks an item, or clears it: in the editor when its note is the one open here,
     /// and in its file otherwise.
     pub fn set_todo(&mut self, action: &SetTodo, window: &mut Window, cx: &mut Context<Self>) {
-        // Shown as asked at once. The next reading of the folder says what the note holds.
-        self.todos
-            .completing
-            .retain(|c| !c.matches(&action.note, action.line, &action.text));
-        let today = self.today;
-        let groups = Arc::make_mut(&mut self.todos.groups);
-        let found = groups
-            .iter_mut()
-            .filter(|group| group.rel == action.note)
-            .find_map(|group| {
-                let place = group.items.iter().position(|item| {
-                    item.line == action.line && item.text == action.text.as_ref()
-                })?;
-                Some((group, place))
+        let (today, done) = (self.today, action.done);
+        let item = (action.note.as_path(), action.line, action.text.as_ref());
+        if self.listed_todo(item).is_some_and(|item| item.done != done) {
+            let turning = Completion::of(action.clone(), false);
+            self.change_listed(item, Some(turning), |group, place| {
+                group.tick(place, done, today)
             });
-        if let Some((group, place)) = found
-            && group.items[place].done != action.done
-        {
-            self.todos.completing.push(Completion {
-                task: action.clone(),
-                start: None,
-                progress: 0.,
-                still: motion::still(),
-                row_height: Rc::default(),
-                heading_height: Rc::default(),
-            });
-            // The next of one that comes round is written above it, and moves the rest.
-            let followed = group.tick(place, action.done, today);
-            for c in &mut self.todos.completing {
-                if c.task.note != action.note {
-                    continue;
-                }
-                match followed {
-                    Some(Followed::Added { line, .. }) if c.task.line >= line => c.task.line += 1,
-                    Some(Followed::Removed { line }) if c.task.line > line => c.task.line -= 1,
-                    _ => {}
-                }
-            }
         }
         cx.notify();
         if self
@@ -401,16 +558,13 @@ impl Workspace {
     ) {
         let today = self.today;
         // Shown as asked at once, as a tick is.
-        let groups = Arc::make_mut(&mut self.todos.groups);
-        if let Some(item) = groups
-            .iter_mut()
-            .filter(|group| group.rel == note)
-            .flat_map(|group| group.items.iter_mut())
-            .find(|item| item.line == line && item.text == text)
-            && let Some(new) = plan.applied(&item.text, today)
-        {
-            *item = Item::saying(line, item.done, new);
-        }
+        self.change_listed((note, line, text), None, |group, place| {
+            let item = &mut group.items[place];
+            if let Some(new) = plan.applied(&item.text, today) {
+                *item = Item::saying(item.line, item.done, new);
+            }
+            None
+        });
         cx.notify();
         if self.doc.as_ref().is_some_and(|doc| doc.place.key() == note)
             && self.open.as_deref() == Some(note)
@@ -431,6 +585,116 @@ impl Workspace {
             cx,
         );
         self.say_if_not_changed(written, window, cx);
+    }
+
+    /// Puts an item in another column of the board, from there or from its menu: in the editor
+    /// when its note is the one open here, and in its file otherwise. It is one change, with
+    /// its box and its status together.
+    pub(super) fn set_todo_column(
+        &mut self,
+        action: &SetTodoColumn,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (today, to) = (self.today, &action.to);
+        let (note, line, text) = (action.note.as_path(), action.line, action.text.as_ref());
+        let listed = self.listed_todo((note, line, text));
+        if listed.is_some_and(|item| Column::of(item) == *to) {
+            return;
+        }
+        let done = *to == Column::Done;
+        let turns = listed.is_some_and(|item| item.done != done);
+        let turning = turns.then(|| {
+            let now = todo::in_column(text, to).map_or(action.text.clone(), Into::into);
+            let task = SetTodo {
+                note: action.note.clone(),
+                line,
+                text: now,
+                done,
+            };
+            Completion::of(task, true)
+        });
+        self.change_listed((note, line, text), turning, |group, place| {
+            group.move_to(place, to, today)
+        });
+        cx.notify();
+        if self.doc.as_ref().is_some_and(|doc| doc.place.key() == note)
+            && self.open.as_deref() == Some(note)
+        {
+            let before = self.editor.read(cx).value().to_string();
+            if let Ok(Some(after)) = todo::moved(&before, text, line, to, today) {
+                self.edit_to(&before, &after.whole, window, cx);
+                self.save(window, cx);
+            }
+            return;
+        }
+        let written = document::change_todo_in_file(
+            self.root.clone(),
+            action.note.clone(),
+            line,
+            text.to_owned(),
+            TodoChange::Move(to.clone()),
+            cx,
+        );
+        self.say_if_not_changed(written, window, cx);
+    }
+
+    /// Opens the menu that says which todos are shown, under its button.
+    pub(super) fn show_todo_scope_menu(
+        &mut self,
+        _: &ShowTodoScopeMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(self.sheet, SheetState::Todo) {
+            // The button is there once the page has been drawn.
+            self.todos.scope_at.set(None);
+            self.show_todo_page(window, cx);
+            cx.on_next_frame(window, |_, window, cx| {
+                cx.on_next_frame(window, |this, window, cx| this.open_scope_menu(window, cx));
+            });
+            return;
+        }
+        self.open_scope_menu(window, cx);
+    }
+
+    fn open_scope_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = &self.todos.scope;
+        let choices = todo_scope::choices(&self.todos.all, &self.library, &self.index, now);
+        let one = |label: String, scope: TodoScope| {
+            Entry::ticked(label, *now == scope, SetTodoScope { scope })
+        };
+        let mut entries = vec![one(
+            lang::todos::all_todos_item().to_owned(),
+            TodoScope::All,
+        )];
+        let folders: Vec<Entry> = choices
+            .folders
+            .into_iter()
+            .map(|folder| {
+                let scope = TodoScope::Folder(folder);
+                one(scope.name(&self.index), scope)
+            })
+            .collect();
+        let tags: Vec<Entry> = choices
+            .tags
+            .into_iter()
+            .map(|tag| one(format!("#{tag}"), TodoScope::Tag(tags::key(&tag))))
+            .collect();
+        if !(folders.is_empty() && tags.is_empty()) {
+            entries.push(Entry::Separator);
+        }
+        for (label, choices) in [
+            (lang::notes::folders(), folders),
+            (lang::common::tags(), tags),
+        ] {
+            if !choices.is_empty() {
+                entries.push(Entry::submenu(label, choices));
+            }
+        }
+        if let Some(at) = self.todos.scope_at.get() {
+            menus::show(entries, at, window, cx);
+        }
     }
 
     /// Waits for a change to an item's note, and says why if it could not be made.
@@ -506,15 +770,11 @@ impl Workspace {
         )
     }
 
-    /// How much there is to do, for the header.
+    /// How much there is to do in what is shown, for the header.
     pub(super) fn todo_summary(&self) -> String {
-        let notes = self
-            .todos
-            .groups
-            .iter()
-            .filter(|group| group.open() > 0)
-            .count();
-        match (self.todos.open(), notes) {
+        let open = self.todos.groups.iter().map(Group::open);
+        let notes = open.clone().filter(|open| *open > 0).count();
+        match (open.sum(), notes) {
             (0, _) => lang::todos::nothing_to_do().to_owned(),
             (1, _) => lang::todos::one_to_do().to_owned(),
             (open, 1) => lang::todos::to_do_in_1_note(open),
@@ -529,9 +789,11 @@ impl Workspace {
         cx: &App,
     ) -> impl IntoElement + use<> {
         // The header of the calendar has the most in it: the words go before a control does.
-        let label = if available >= 620. {
+        let calendar = Session::global(cx).settings.todo_view() == TodoView::Calendar;
+        let more = if calendar { 150. } else { 0. };
+        let label = if available >= 620. + more {
             Some(lang::todos::show_completed())
-        } else if available >= 500. {
+        } else if available >= 500. + more {
             Some(lang::todos::completed())
         } else {
             None
@@ -559,21 +821,72 @@ impl Workspace {
             .child(checkbox)
     }
 
-    /// The choice between the list and the calendar.
+    /// How wide the sheet is.
+    fn sheet_width(&self, window: &Window, cx: &Context<Self>) -> f32 {
+        let frame = self.frame(window, cx);
+        f32::from(window.viewport_size().width) - frame.sidebar_width() - frame.list_width()
+    }
+
+    /// Whether the header has room for the choice of which todos are shown. The calendar's has
+    /// its arrows and its span too, and in a narrow window the choice is over the field.
+    pub(super) fn scope_in_header(available: f32, cx: &App) -> bool {
+        let view = Session::global(cx).settings.todo_view();
+        view != TodoView::Calendar || available >= 720.
+    }
+
+    /// Which todos are shown, by the folder or the tag they are in, and the menu that chooses.
+    pub(super) fn render_todo_scope(
+        &self,
+        compact: bool,
+        palette: &Palette,
+    ) -> impl IntoElement + use<> {
+        let hover = palette.hover;
+        let name = self.todos.scope.name(&self.index);
+        let at = self.todos.scope_at.clone();
+        div()
+            .id("todo-scope")
+            .role(Role::Button)
+            .aria_label(SharedString::from(lang::todos::said_filter(&name)))
+            .relative()
+            .flex_none()
+            .max_w(px(if compact { 130. } else { 200. }))
+            .h(px(28.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .rounded(px(7.))
+            .text_size(px(13.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(palette.fg)
+            .hover(move |style| style.bg(hover))
+            .child(div().min_w_0().truncate().child(name))
+            .child(icon(Icon::ChevronDown, 10., palette.muted))
+            .tooltip(tip::plain(lang::todos::filter_todos()))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowTodoScopeMenu), cx))
+            // Where the menu goes, which a command opens too.
+            .child(
+                canvas(
+                    move |bounds, _, _| at.set(Some(bounds.bottom_left())),
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+    }
+
+    /// The choice between the list, the calendar and the board.
     pub(super) fn render_todo_views(palette: &Palette, cx: &App) -> impl IntoElement + use<> {
-        let calendar = Session::global(cx).settings.todos_as_calendar;
-        let views = [
-            ("todos-as-list", lang::common::list(), Icon::Rows, false),
-            (
-                "todos-as-calendar",
-                lang::todos::calendar(),
-                Icon::Calendar,
-                true,
-            ),
-        ]
-        .map(|(id, label, glyph, on)| {
-            let action = SetTodosAsCalendar { on };
-            view_choice(id, label, glyph, on == calendar, action, palette)
+        let now = Session::global(cx).settings.todo_view();
+        let views = TodoView::ALL.map(|view| {
+            let (id, glyph) = match view {
+                TodoView::List => ("todos-as-list", Icon::Rows),
+                TodoView::Calendar => ("todos-as-calendar", Icon::Calendar),
+                TodoView::Board => ("todos-as-board", Icon::Board),
+            };
+            let action = SetTodoView { view };
+            view_choice(id, view.label(), glyph, view == now, action, palette)
         });
         div()
             .flex()
@@ -593,9 +906,31 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if Session::global(cx).settings.todos_as_calendar {
-            let field = self.render_todo_field(12., palette);
-            return self.render_todo_calendar(field, palette, window, cx);
+        match Session::global(cx).settings.todo_view() {
+            TodoView::List => {}
+            TodoView::Calendar => {
+                let field = self.render_todo_field(12., palette);
+                let field = if Self::scope_in_header(self.sheet_width(window, cx), cx) {
+                    field
+                } else {
+                    div()
+                        .flex_none()
+                        .child(
+                            div()
+                                .flex()
+                                .mt(px(4.))
+                                .mx(px(-8.))
+                                .child(self.render_todo_scope(false, palette)),
+                        )
+                        .child(field)
+                        .into_any_element()
+                };
+                return self.render_todo_calendar(field, palette, window, cx);
+            }
+            TodoView::Board => {
+                let field = self.render_todo_field(12., palette);
+                return self.render_todo_board(field, palette, cx);
+            }
         }
         let with_done = Self::with_done(cx);
         let width = NoteType::global(cx).width;
@@ -628,19 +963,7 @@ impl Workspace {
 
         let first = dated.len();
         let body = if groups.is_empty() && dated.is_empty() {
-            div()
-                .mt(px(28.))
-                .flex()
-                .justify_center()
-                .text_size(px(13.))
-                .text_color(palette.muted)
-                .text_center()
-                .child(if self.todos.groups.is_empty() {
-                    lang::todos::no_todos_yet_add_one_above()
-                } else {
-                    lang::todos::everything_is_done()
-                })
-                .into_any_element()
+            self.render_no_todos(palette)
         } else {
             div()
                 .flex()
@@ -896,73 +1219,30 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let completion = self.todos.completion(group, item);
-        let set = SetTodo {
-            note: group.rel.clone(),
-            line: item.line,
-            text: item.text.clone().into(),
-            done: !item.done,
-        };
-        let shown = if item.shown.is_empty() {
-            item.text.clone()
+        let shown: SharedString = if item.shown.is_empty() {
+            item.text.clone().into()
         } else {
-            item.shown.clone()
+            item.shown.clone().into()
         };
-        let at = ShowDayEntry {
-            note: group.rel.clone(),
-            line: item.line,
-        };
-        // As on the calendar: its words go to it in its note.
-        let text = div()
-            .id(("todo-words", id))
-            .role(Role::Link)
-            .aria_label(SharedString::from(lang::todos::go_to(&shown)))
-            .cursor_pointer()
-            .on_click(move |_, window, cx| window.dispatch_action(at.boxed_clone(), cx))
-            .min_w_0()
+        let text = self
+            .render_todo_words(id, group, item, &shown, palette)
             .text_size(px(15.))
-            .line_height(relative(1.5))
-            .text_color(if item.done { palette.muted } else { palette.fg });
-        let text = if item.done { text.line_through() } else { text };
-        let mut check = div().relative().flex_none().child(
-            Checkbox::new(("todo", id))
-                .accessibility_label(SharedString::from(shown.clone()))
-                .checked(item.done)
-                .on_click(move |_, window, cx| window.dispatch_action(set.boxed_clone(), cx)),
-        );
-        if let Some(c) = completion {
-            let (fill, stroke) = (palette.accent, palette.bg);
-            let still = c.still;
-            let tick = c.drawn();
-            check = check.child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, (), window, _| {
-                        super::reading::paint_tick(bounds, tick, still, fill, stroke, window);
-                    },
-                )
-                .absolute()
-                .inset_0()
-                .size_full(),
-            );
-        }
+            .line_height(relative(1.5));
+        let check = self.render_todo_box(id, group, item, &shown, palette);
         let named: SharedString = format!("todo-row-{id}").into();
-        let note = with_note.then(|| {
-            let open = OpenNote {
-                note: group.rel.clone(),
-            };
-            let fg = palette.fg;
+        let note = with_note.then(|| self.render_todo_source(id, group, palette));
+        // Where it is on the board, which its words do not say.
+        let status = self.todos.columns.status(item).map(|status| {
             div()
-                .id(("todo-from", id))
-                .role(Role::Link)
-                .aria_label(SharedString::from(lang::todos::open_the_note(&group.title)))
-                .cursor_pointer()
+                .flex_none()
+                .h(px(22.))
+                .flex()
+                .items_center()
                 .text_size(px(12.))
                 .text_color(palette.muted)
-                .hover(move |style| style.text_color(fg).underline())
-                .child(emoji::shown(&group.title).into_owned())
-                .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
+                .child(status)
         });
-        let entries = todo_menu(&group.rel, item, self.today);
+        let entries = todo_menu(&group.rel, item, self.today, &self.todos.columns);
         let row = div()
             .id(("todo-item", id))
             .group(named.clone())
@@ -977,9 +1257,10 @@ impl Workspace {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(text.child(shown))
+                    .child(text)
                     .children(note),
             )
+            .children(status)
             .children((!item.done).then(|| self.render_due(id, group, item, named, palette)))
             .on_mouse_down(
                 MouseButton::Right,
@@ -992,6 +1273,106 @@ impl Workspace {
             Some(c) if goes && item.done => c.dismiss(row, &c.row_height),
             _ => row,
         }
+    }
+
+    /// The box of an item, which ticks it. It is drawn as it turns.
+    fn render_todo_box(
+        &self,
+        id: usize,
+        group: &Group,
+        item: &Item,
+        name: &SharedString,
+        palette: &Palette,
+    ) -> Div {
+        let set = SetTodo {
+            note: group.rel.clone(),
+            line: item.line,
+            text: item.text.clone().into(),
+            done: !item.done,
+        };
+        let check = div().relative().flex_none().child(
+            Checkbox::new(("todo", id))
+                .accessibility_label(name.clone())
+                .checked(item.done)
+                .on_click(move |_, window, cx| window.dispatch_action(set.boxed_clone(), cx)),
+        );
+        let Some(c) = self.todos.completion(group, item) else {
+            return check;
+        };
+        let (fill, stroke) = (palette.accent, palette.bg);
+        let still = c.still;
+        let tick = c.drawn();
+        check.child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, (), window, _| {
+                    super::reading::paint_tick(bounds, tick, still, fill, stroke, window);
+                },
+            )
+            .absolute()
+            .inset_0()
+            .size_full(),
+        )
+    }
+
+    /// The words of an item. As on the calendar, a click goes to it in its note.
+    fn render_todo_words(
+        &self,
+        id: usize,
+        group: &Group,
+        item: &Item,
+        name: &SharedString,
+        palette: &Palette,
+    ) -> Stateful<Div> {
+        let at = ShowDayEntry {
+            note: group.rel.clone(),
+            line: item.line,
+        };
+        div()
+            .id(("todo-words", id))
+            .role(Role::Link)
+            .aria_label(SharedString::from(lang::todos::go_to(name)))
+            .cursor_pointer()
+            .on_click(move |_, window, cx| window.dispatch_action(at.boxed_clone(), cx))
+            .min_w_0()
+            .text_color(if item.done { palette.muted } else { palette.fg })
+            .when(item.done, |text| text.line_through())
+            .child(name.clone())
+    }
+
+    /// The name of the note that an item is in, which opens it.
+    fn render_todo_source(&self, id: usize, group: &Group, palette: &Palette) -> Stateful<Div> {
+        let open = OpenNote {
+            note: group.rel.clone(),
+        };
+        let fg = palette.fg;
+        div()
+            .id(("todo-from", id))
+            .role(Role::Link)
+            .aria_label(SharedString::from(lang::todos::open_the_note(&group.title)))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .text_color(palette.muted)
+            .hover(move |style| style.text_color(fg).underline())
+            .child(emoji::shown(&group.title).into_owned())
+            .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
+    }
+
+    /// What the page says when there is nothing to list.
+    fn render_no_todos(&self, palette: &Palette) -> AnyElement {
+        div()
+            .mt(px(28.))
+            .flex()
+            .justify_center()
+            .text_size(px(13.))
+            .text_color(palette.muted)
+            .text_center()
+            .child(match &self.todos.scope {
+                _ if !self.todos.groups.is_empty() => lang::todos::everything_is_done().to_owned(),
+                TodoScope::All => lang::todos::no_todos_yet_add_one_above().to_owned(),
+                scope => lang::todos::no_todos_in(scope.name(&self.index)),
+            })
+            .into_any_element()
     }
 
     /// The day an item is due, at the end of its row, which opens the menu that changes it.
@@ -1059,9 +1440,14 @@ impl Workspace {
 }
 
 /// The menu that says when an item is due, and how often it comes round.
-/// The menu of a todo, in the list and on the calendar: ticking it, going to it, and when it
-/// is due unless it is done.
-fn todo_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + use<> {
+/// The menu of a todo, in the list, on the calendar and on the board: ticking it, going to it,
+/// the column it is in, and when it is due unless it is done.
+fn todo_menu(
+    note: &Path,
+    item: &Item,
+    today: Date,
+    columns: &Columns,
+) -> impl Fn() -> Vec<Entry> + use<> {
     let tick = SetTodo {
         note: note.to_path_buf(),
         line: item.line,
@@ -1073,6 +1459,20 @@ fn todo_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> +
         line: item.line,
     };
     let when = (!item.done).then(|| due_menu(note, item, today));
+    let now = Column::of(item);
+    let statuses: Vec<(String, bool, SetTodoColumn)> = columns
+        .for_item(item)
+        .into_iter()
+        .map(|to| {
+            let action = SetTodoColumn {
+                note: note.to_path_buf(),
+                line: item.line,
+                text: item.text.clone().into(),
+                to: to.clone(),
+            };
+            (columns.name(&to), to == now, action)
+        })
+        .collect();
     move || {
         let label = if tick.done {
             lang::common::mark_as_done()
@@ -1082,6 +1482,14 @@ fn todo_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> +
         let mut entries = vec![
             Entry::item(label, tick.clone()),
             Entry::item(lang::common::open_note(), at.clone()),
+            Entry::Separator,
+            Entry::submenu(
+                lang::todos::status(),
+                statuses
+                    .iter()
+                    .map(|(name, now, action)| Entry::ticked(name.clone(), *now, action.clone()))
+                    .collect(),
+            ),
         ];
         if let Some(when) = &when {
             entries.push(Entry::Separator);
@@ -1177,6 +1585,7 @@ mod tests {
                 text: "Water plants".into(),
                 done,
             },
+            put: false,
             start: None,
             progress: 0.,
             still,

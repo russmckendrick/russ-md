@@ -18,6 +18,7 @@ use gpui_kit::{
 use russmd_core::calendar::{self, Line, Span, Written, fitting, lines_each, opens_at};
 use russmd_core::dates::{self, Date};
 use russmd_core::lang;
+use russmd_core::settings::TodoView;
 
 use super::finding::Jump;
 use super::todos::month::{SpanSteps, day_letters, day_number, span_title};
@@ -213,7 +214,7 @@ impl Workspace {
     }
 
     fn read_day(&self, date: Date) -> Option<Written> {
-        calendar::written_on(date, &self.library, &self.index, &self.todos.groups)
+        calendar::written_on(date, &self.library, &self.index, &self.todos.all)
     }
 
     /// The month or the week on show.
@@ -246,7 +247,7 @@ impl Workspace {
                 back: Box::new(PreviousDays),
                 on: Box::new(NextDays),
             }),
-            SheetState::Todo if settings.todos_as_calendar => Some(SpanSteps {
+            SheetState::Todo if settings.todo_view() == TodoView::Calendar => Some(SpanSteps {
                 by_week: settings.todos_by_week,
                 by: |on| Box::new(SetTodosByWeek { on }),
                 now: Box::new(ShowThisTodoMonth),

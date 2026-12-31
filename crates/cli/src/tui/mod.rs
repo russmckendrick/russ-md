@@ -1076,6 +1076,7 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         }
         Ask::Tick { rel, item, done } => notes.tick(&rel, &item, done).map(|()| None),
         Ask::Plan { rel, item, plan } => notes.plan(&rel, &item, plan).map(|()| None),
+        Ask::Move { rel, item, to } => notes.put_in_column(&rel, &item, &to).map(|()| None),
         Ask::Make(new) => return made(notes.make(&new)),
         Ask::FromTemplate { template, folder } => {
             return made(notes.note_from(&template, &folder));

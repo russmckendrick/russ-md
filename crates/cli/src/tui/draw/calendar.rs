@@ -11,9 +11,11 @@ use ratatui::text::{Line, Span as Text};
 use russmd_core::calendar::lines_each;
 use russmd_core::dates::{self, Date};
 use russmd_core::lang;
+use russmd_core::settings::TodoView;
+use russmd_core::todo_scope::TodoScope;
 use unicode_width::UnicodeWidthStr;
 
-use super::{AIRY, cut_spans, cut_to, inside, put, row, thumb, wrapped};
+use super::{AIRY, cut_spans, cut_to, inside, lanes, put, row, thumb, wrapped};
 use crate::look::Look;
 use crate::notes::clean;
 use crate::tui::app::{App, At, Do, OnDay, Page, Spot, Under, Which};
@@ -104,11 +106,13 @@ pub(super) fn calendar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look:
     under(&mut sheet, app, &page, width, look);
     // Said once it is known how much there is room for.
     if airy {
-        let said = cut_to(
-            &clean(&app.said_of_calendar(&page)),
-            usize::from(line.width),
-        );
-        put(frame, line, Line::styled(said, look.muted));
+        let said = clean(&app.said_of_calendar(&page));
+        if page.kind == Which::Todos {
+            lanes::said_and_scope(app, frame, row(column, 2), &said, look);
+        } else {
+            let said = cut_to(&said, usize::from(line.width));
+            put(frame, line, Line::styled(said, look.muted));
+        }
     }
 
     let at = app.at_on(&page);
@@ -181,7 +185,11 @@ pub(super) fn calendar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look:
 /// two it is, if there is room.
 fn head(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: &Page, look: &Look) {
     let line = inside(row(column, 0));
-    let name = page.span.name();
+    let mut name = page.span.name();
+    // With no line for it, what is shown is said here if it is not everything.
+    if page.kind == Which::Todos && column.height < AIRY && app.todo_scope() != TodoScope::All {
+        name = format!("{name} · {}", clean(&app.todo_scope_name()));
+    }
     let (used, width) = (name.width(), usize::from(line.width));
     put(frame, line, Line::styled(cut_to(&name, width), look.strong));
     let by = |week| match page.kind {
@@ -204,28 +212,19 @@ fn head(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: &Page, look: &
         ("  ", look.muted, None),
         (lang::calendar::week(), one(true), Some(by(true))),
     ];
+    let wide = |buttons: &[(&str, Style, Option<Do>)]| -> usize {
+        buttons.iter().map(|(text, ..)| text.width()).sum()
+    };
     if page.kind == Which::Todos {
-        buttons.push(("    ", look.muted, None));
-        buttons.push((
-            lang::common::list(),
-            look.muted,
-            Some(Do::TodosAsCalendar(false)),
-        ));
+        let mut views = vec![("    ", look.muted, None)];
+        views.extend(lanes::views(TodoView::Calendar, look));
+        // Without the room for these, `D` still goes from one to the next.
+        if used + wide(&buttons) + wide(&views) + 2 <= width {
+            buttons.extend(views);
+        }
     }
-    let wide: usize = buttons.iter().map(|(text, ..)| text.width()).sum();
-    if used + wide + 2 > width {
-        return;
-    }
-    let mut from = line.right() - u16::try_from(wide).unwrap_or(0);
-    for (text, style, does) in buttons {
-        let place = Rect {
-            x: from,
-            width: u16::try_from(text.width()).unwrap_or(0),
-            ..line
-        };
-        put(frame, place, Line::styled(text, style));
-        app.spots.extend(does.map(|does| (place, Spot::Do(does))));
-        from += place.width;
+    if used + wide(&buttons) + 2 <= width {
+        lanes::buttons_at_end(app, frame, line, buttons);
     }
 }
 

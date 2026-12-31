@@ -52,12 +52,13 @@ fn with<T: Ord>(now: T, mut offered: Vec<T>) -> Vec<T> {
 }
 
 /// What can be written in a todo to say when it is due, and what each does.
-pub fn todo_words() -> [(&'static str, &'static str); 4] {
+pub fn todo_words() -> [(&'static str, &'static str); 5] {
     [
         ("due:friday", lang::settings::the_day_it_is_due()),
         ("at:15:30", lang::settings::a_time_with_a_reminder_then()),
         ("every:week", lang::settings::again_each_time_it_is_done()),
         ("every:2-months", lang::settings::and_so_on_for_days_to()),
+        ("status:doing", lang::settings::the_column_of_the_board_it()),
     ]
 }
 

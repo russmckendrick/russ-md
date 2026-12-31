@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
 
+use crate::board::{self, Column};
 use crate::due::When;
 use crate::library::{self, Library, Places};
 use crate::passage::{self, Task};
@@ -392,28 +393,98 @@ pub fn planned(
     plan: Plan,
     today: Date,
 ) -> std::result::Result<Option<String>, passage::NoTask> {
-    let task = passage::tasks(whole)
-        .into_iter()
-        .find(|task| task.line == line && task.text == wanted.trim())
-        .ok_or(passage::NoTask::NotFound)?;
+    let task = passage::find_task(whole, wanted, Some(line))?;
+    let new = plan.applied(&task.text, today);
+    Ok(new.map(|new| saying(whole, &task, &new)))
+}
+
+/// A note's text with an item of it in another column of the board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moved {
+    pub whole: String,
+    /// What else was done, for one that comes round again.
+    pub followed: Vec<Followed>,
+}
+
+/// `whole` with the item on `line` that says `wanted` in another column of the board, as
+/// [`planned`] changes when one is due. Its status is written or taken off, its box is ticked
+/// for Done and cleared for the others, and one that comes round again is followed by its next
+/// ([`repeat::follow`]). In Done it keeps the status it had.
+pub fn moved(
+    whole: &str,
+    wanted: &str,
+    line: usize,
+    to: &Column,
+    today: Date,
+) -> std::result::Result<Option<Moved>, passage::NoTask> {
+    let task = passage::find_task(whole, wanted, Some(line))?;
+    // The status first: the box is then the only thing that `follow` sees change.
+    let marked = in_column(&task.text, to).map(|new| saying(whole, &task, &new));
+    let done = *to == Column::Done;
+    let before = marked.as_deref().unwrap_or(whole);
+    if task.done == done {
+        let followed = Vec::new();
+        return Ok(marked.map(|whole| Moved { whole, followed }));
+    }
+    let mark = task.marker.start + 1;
+    let ticked = format!(
+        "{}{}{}",
+        &before[..mark],
+        if done { "x" } else { " " },
+        &before[mark + 1..]
+    );
+    let (whole, followed) = repeat::follow(before, &ticked, today).unwrap_or((ticked, Vec::new()));
+    Ok(Some(Moved { whole, followed }))
+}
+
+/// An item's text with the status of a column. `None` when nothing in it changes, as for Done.
+pub fn in_column(text: &str, to: &Column) -> Option<String> {
+    match to {
+        Column::ToDo => board::with(text, None),
+        Column::Status(status) => board::with(text, Some(status)),
+        Column::Done => None,
+    }
+}
+
+/// `whole` with what an item says changed to `new`.
+fn saying(whole: &str, task: &Task, new: &str) -> String {
     // The text is the rest of the box's line without the white space round it.
     let after = task.marker.end;
     let start = after + whole[after..].find(task.text.as_str()).unwrap_or_default();
-    Ok(plan.applied(&task.text, today).map(|new| {
-        // A box with nothing after it needs the space that makes it one.
-        let space = if start == after { " " } else { "" };
-        let end = start + task.text.len();
-        format!("{}{space}{new}{}", &whole[..start], &whole[end..])
-    }))
+    // A box with nothing after it needs the space that makes it one.
+    let space = if start == after { " " } else { "" };
+    let end = start + task.text.len();
+    format!("{}{space}{new}{}", &whole[..start], &whole[end..])
 }
 
 /// Changes when the item on `line` of the note at `path` is due, as [`set`] ticks one. Says
 /// whether the note was changed.
 pub fn set_plan(path: &Path, wanted: &str, line: usize, plan: Plan, today: Date) -> Result<bool> {
+    change_item(path, |whole| planned(whole, wanted, line, plan, today))
+}
+
+/// Puts the item on `line` of the note at `path` in another column of the board, as
+/// [`moved`] does. Says whether the note was changed.
+pub fn set_column(
+    path: &Path,
+    wanted: &str,
+    line: usize,
+    to: &Column,
+    today: Date,
+) -> Result<bool> {
+    change_item(path, |whole| {
+        moved(whole, wanted, line, to, today).map(|moved| moved.map(|moved| moved.whole))
+    })
+}
+
+fn change_item(
+    path: &Path,
+    change: impl Fn(&str) -> std::result::Result<Option<String>, passage::NoTask>,
+) -> Result<bool> {
     for _ in 0..TRIES {
         let contents = library::read_note(path)?;
         let (whole, format) = text::decode(&contents);
-        let changed = match planned(&whole, wanted, line, plan, today) {
+        let changed = match change(&whole) {
             Ok(Some(changed)) => changed,
             Ok(None) => return Ok(false),
             Err(_) => {
@@ -436,6 +507,12 @@ pub fn set_plan(path: &Path, wanted: &str, line: usize, plan: Plan, today: Date)
     ))
 }
 
+/// A todo's text without what the app shows beside it: when it is due, how often it comes
+/// round, and where it is on the board.
+pub fn bare(text: &str) -> String {
+    board::without(&due::without(text))
+}
+
 /// One item in the list of todos.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
@@ -444,8 +521,8 @@ pub struct Item {
     pub done: bool,
     /// The rest of the box's line, as written: what [`set`] is given to find it again.
     pub text: String,
-    /// The same as plain words, without the day it is due and the marks of links and
-    /// emphasis, for showing.
+    /// The same as plain words, without what is shown beside it ([`bare`]) and the marks of
+    /// links and emphasis.
     pub shown: String,
     /// The day it is due, if it says one ([`crate::due`]).
     pub due: Option<Date>,
@@ -453,6 +530,9 @@ pub struct Item {
     pub time: Option<due::Time>,
     /// How often it comes round, if it does ([`crate::repeat`]).
     pub every: Option<Every>,
+    /// Where it is on the board while it is not done, as it is written ([`crate::board`]).
+    /// `None` is in To do.
+    pub status: Option<String>,
 }
 
 impl Item {
@@ -465,10 +545,11 @@ impl Item {
         Item {
             line,
             done,
-            shown: note::plain_line(&due::without(&text)),
+            shown: note::plain_line(&bare(&text)),
             due: due::date(&text),
             time: due::time(&text),
             every: repeat::every(&text),
+            status: board::find(&text).map(|(_, status)| status),
             text,
         }
     }
@@ -535,6 +616,20 @@ impl Group {
             }
             None => None,
         }
+    }
+}
+
+impl Group {
+    /// Puts the item at `place` in another column, as [`moved`] will in the note.
+    pub fn move_to(&mut self, place: usize, to: &Column, today: Date) -> Option<Followed> {
+        let item = self.items.get_mut(place)?;
+        if let Some(new) = in_column(&item.text, to) {
+            *item = Item::saying(item.line, item.done, new);
+        }
+        let done = *to == Column::Done;
+        (item.done != done)
+            .then(|| self.tick(place, done, today))
+            .flatten()
     }
 }
 
@@ -717,6 +812,115 @@ mod tests {
         assert_eq!(on(date(2027, 1, 31)), [(6, true)]);
         assert_eq!(days.len(), 8);
         assert!(by_day(&groups, range, |_, item| item.done).is_empty());
+    }
+
+    #[test]
+    fn an_item_is_moved_from_column_to_column_as_one_change() {
+        let today = date(2026, 12, 31);
+        let doing = Column::Status("doing".to_owned());
+        let go = |note: &str, line: usize, to: &Column| {
+            let wanted = passage::tasks(note)
+                .into_iter()
+                .find(|task| task.line == line)
+                .unwrap()
+                .text;
+            // What the list shows until the note is read again is what the note will hold.
+            let mut group = Group {
+                rel: "Plan.md".into(),
+                title: "Plan".into(),
+                daily: None,
+                items: passage::tasks(note).iter().map(Item::of).collect(),
+            };
+            let place = group.items.iter().position(|item| item.line == line);
+            group.move_to(place.unwrap(), to, today);
+            let changed = moved(note, &wanted, line, to, today).unwrap();
+            let changed = changed.map(|moved| moved.whole);
+            let now = changed.clone().unwrap_or_else(|| note.to_owned());
+            let read: Vec<Item> = passage::tasks(&now).iter().map(Item::of).collect();
+            assert_eq!(group.items, read, "{now}");
+            changed
+        };
+        let note = "# Plan\n\n- [ ] Write due:2027-01-04\n- [ ] Send\n";
+        let begun = go(note, 3, &doing).unwrap();
+        assert_eq!(
+            begun,
+            "# Plan\n\n- [ ] Write due:2027-01-04 status:doing\n- [ ] Send\n"
+        );
+        assert_eq!(go(&begun, 3, &doing), None);
+        // The status stays with one that is done, and it goes back there or where it is put.
+        let done = go(&begun, 3, &Column::Done).unwrap();
+        assert!(done.contains("- [x] Write due:2027-01-04 status:doing\n"));
+        assert_eq!(go(&done, 3, &doing).as_deref(), Some(begun.as_str()));
+        assert_eq!(go(&done, 3, &Column::ToDo).as_deref(), Some(note));
+        assert_eq!(
+            go(&done, 3, &Column::Status("late".to_owned())).unwrap(),
+            note.replace("04\n", "04 status:late\n")
+        );
+        assert_eq!(
+            moved(note, "Gone", 3, &doing, today),
+            Err(passage::NoTask::NotFound)
+        );
+    }
+
+    #[test]
+    fn the_next_of_one_that_repeats_begins_in_to_do() {
+        let today = date(2026, 12, 31);
+        let note = "- [ ] Bins due:2026-12-31 every:week status:doing\n- [ ] Else\n";
+        let text = "Bins due:2026-12-31 every:week status:doing";
+        let moved = |note: &str, line: usize, to: &Column| {
+            let moved = moved(note, text, line, to, today).unwrap();
+            moved.unwrap().whole
+        };
+        let done = moved(note, 1, &Column::Done);
+        assert_eq!(
+            done,
+            "- [ ] Bins due:2027-01-07 every:week\n- [x] Bins due:2026-12-31 every:week status:doing\n- [ ] Else\n"
+        );
+        // Taken out of Done, the next goes again, unless it has been begun.
+        assert_eq!(
+            moved(&done, 2, &Column::ToDo),
+            "- [ ] Bins due:2026-12-31 every:week\n- [ ] Else\n"
+        );
+        let begun = done.replace("07 every:week", "07 every:week status:doing");
+        let back = moved(&begun, 2, &Column::ToDo);
+        assert!(back.starts_with("- [ ] Bins due:2027-01-07 every:week status:doing\n"));
+        assert_eq!(passage::tasks(&back).len(), 3);
+    }
+
+    #[test]
+    fn what_is_shown_beside_an_item_is_not_in_its_words() {
+        let item = Item::saying(
+            1,
+            false,
+            "Write the [[Site]] copy status:on-hold due:2027-01-04 at:09:00".to_owned(),
+        );
+        assert_eq!(item.shown, "Write the Site copy");
+        assert_eq!(item.status.as_deref(), Some("on-hold"));
+        // The day can go without the status.
+        assert_eq!(
+            due::with(&item.text, None).as_deref(),
+            Some("Write the [[Site]] copy status:on-hold")
+        );
+    }
+
+    #[test]
+    fn a_column_is_written_to_the_file_as_it_is() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("Plan.md");
+        let today = date(2026, 12, 31);
+        fs::write(
+            &path,
+            "\u{feff}---\r\na: 1\r\n---\r\n- [ ] One\r\n- [ ] Two",
+        )
+        .unwrap();
+        let doing = Column::Status("doing".to_owned());
+        assert!(set_column(&path, "Two", 5, &doing, today).unwrap());
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "\u{feff}---\r\na: 1\r\n---\r\n- [ ] One\r\n- [ ] Two status:doing"
+        );
+        assert!(!set_column(&path, "Two status:doing", 5, &doing, today).unwrap());
+        assert!(set_column(&path, "Two", 5, &doing, today).is_err());
     }
 
     fn added(note: &str, typed: &str) -> String {

@@ -219,7 +219,9 @@ impl Workspace {
         self.editor.update(cx, |editor, cx| {
             let caret = editor.cursor();
             if !self.linked.is_inline() {
-                let items = self.linked.offer(editor.text(), caret, today);
+                let items = self
+                    .linked
+                    .offer(editor.text(), caret, today, &self.todos.columns);
                 editor.present_completion_items(caret, "", items, cx);
             }
         });

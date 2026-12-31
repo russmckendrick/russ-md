@@ -18,11 +18,12 @@ use russmd_core::library::SortBy;
 use russmd_core::link::{self, Place};
 use russmd_core::settings::{
     Collections, EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, SidebarRow,
-    TEXT_SIZE_DEFAULT, ThemeSlot,
+    TEXT_SIZE_DEFAULT, ThemeSlot, TodoView,
 };
 use russmd_core::shortcut::Shortcut;
 use russmd_core::sketch::Family;
 use russmd_core::theme::{Accent, Highlight};
+use russmd_core::todo_scope::TodoScope;
 
 use crate::ai_access::{self, Client};
 use crate::reminders;
@@ -374,6 +375,8 @@ actions!(
         /// Show every checkbox item in the notes on one page, the Todo view (the plan,
         /// section 3.14).
         ShowTodo,
+        /// Open the menu that says which todos the Todo view shows.
+        ShowTodoScopeMenu,
         /// Go to the month or the week before in the Todo view's calendar, the one after, or the one
         /// that has today in it.
         PreviousTodoMonth,
@@ -1216,11 +1219,42 @@ pub struct SetReminderAhead {
     pub minutes: u16,
 }
 
-/// Show the Todo view as a calendar, or as a list.
+/// Show the Todo view as a list, a calendar or a board.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
-pub struct SetTodosAsCalendar {
-    pub on: bool,
+pub struct SetTodoView {
+    pub view: russmd_core::settings::TodoView,
+}
+
+/// Show the todos of a folder or of a tag in the Todo view, or all of them.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodoScope {
+    pub scope: russmd_core::todo_scope::TodoScope,
+}
+
+/// Put a todo in another column of the board. The item is named as [`SetTodo`] names one.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodoColumn {
+    pub note: PathBuf,
+    pub line: usize,
+    pub text: SharedString,
+    pub to: russmd_core::board::Column,
+}
+
+/// List all the todos in a column of the board, or only the first of them.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ToggleWholeColumn {
+    pub column: russmd_core::board::Column,
+}
+
+/// Name the columns of the board between To do and Done, with commas between them.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetBoardColumns {
+    pub names: SharedString,
 }
 
 /// Show a week in the Todo view's calendar, or a month.
@@ -2131,17 +2165,29 @@ pub fn register(cx: &mut App) {
         let minutes = action.minutes;
         Session::change(cx, |session| session.settings.todo_reminder_ahead = minutes);
     });
-    cx.on_action(|action: &SetTodosAsCalendar, cx| {
-        let on = action.on;
-        Session::change(cx, |session| session.settings.todos_as_calendar = on);
+    cx.on_action(|action: &SetTodoView, cx| {
+        let view = action.view;
+        Session::change(cx, |session| session.settings.set_todo_view(view));
         // Chosen in the palette, it may be from another page.
         cx.dispatch_action(&ShowTodo);
+    });
+    cx.on_action(|action: &SetTodoScope, cx| {
+        let scope = action.scope.clone();
+        Session::change(cx, |session| session.settings.set_todo_scope(&scope));
+        cx.dispatch_action(&ShowTodo);
+    });
+    cx.on_action(|action: &SetBoardColumns, cx| {
+        let names = action.names.clone();
+        Session::change(cx, |session| {
+            // Settings has said why if they cannot be used.
+            let _ = session.settings.set_board_columns(&names);
+        });
     });
     cx.on_action(|action: &SetTodosByWeek, cx| {
         let on = action.on;
         Session::change(cx, |session| {
             session.settings.todos_by_week = on;
-            session.settings.todos_as_calendar = true;
+            session.settings.set_todo_view(TodoView::Calendar);
         });
         cx.dispatch_action(&ShowTodo);
     });
@@ -3102,7 +3148,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (lang::commands::show_todo(), Box::new(ShowTodo)),
         (
             lang::commands::show_todos_as_a_calendar(),
-            Box::new(SetTodosAsCalendar { on: true }),
+            Box::new(SetTodoView {
+                view: TodoView::Calendar,
+            }),
         ),
         (
             lang::commands::show_todos_by_week(),
@@ -3113,8 +3161,23 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(SetTodosByWeek { on: false }),
         ),
         (
+            lang::commands::show_todos_as_a_board(),
+            Box::new(SetTodoView {
+                view: TodoView::Board,
+            }),
+        ),
+        (
             lang::commands::show_todos_as_a_list(),
-            Box::new(SetTodosAsCalendar { on: false }),
+            Box::new(SetTodoView {
+                view: TodoView::List,
+            }),
+        ),
+        (lang::commands::filter_todos(), Box::new(ShowTodoScopeMenu)),
+        (
+            lang::commands::show_all_todos(),
+            Box::new(SetTodoScope {
+                scope: TodoScope::All,
+            }),
         ),
         (lang::common::show_links(), Box::new(ShowLinks)),
         (lang::common::add_a_link(), Box::new(AddLink)),

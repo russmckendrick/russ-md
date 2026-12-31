@@ -91,6 +91,9 @@ const sets = [
   { notes: plans, last: 'Daily/' + day + '.md', settings: {todos_by_week: true}, shots: {
     week: ['wait 1200', ...open('Show Todo'), ...open('Show Todos as a Calendar'), 'wait 600'],
   } },
+  { notes: plans, last: 'Daily/' + day + '.md', settings: {todos_as_board: true, show_done_todos: true, board_columns: ['Doing', 'Waiting']}, shots: {
+    board: ['wait 1200', ...open('Show Todo'), 'wait 600', ...open('Show or Hide Note List'), 'wait 600'],
+  } },
   { notes: diary, last: 'Daily/' + day + '.md', settings: {days_by_week: false}, shots: {
     days: ['wait 1200', ...open('Show Daily Notes as a Calendar'), 'wait 600'],
     'days-week': [...open('Show Daily Notes by Week'), 'wait 600'],

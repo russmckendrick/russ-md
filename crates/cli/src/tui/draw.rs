@@ -8,6 +8,7 @@ mod exploring;
 mod form;
 mod importing;
 mod info;
+mod lanes;
 mod mentioning;
 mod over;
 mod past;
@@ -100,8 +101,7 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
         &[
             ("esc", lang::terminal::save_and_go_back_to_reading()),
             ("⌃S", lang::terminal::save_now_it_is_also_done()),
-            ("⌃Z ⌃Y", lang::terminal::undo_redo()),
-            ("⌃C ⌃X ⌃V", lang::terminal::copy_cut_paste()),
+            ("⌃Z ⌃Y ⌃C ⌃X ⌃V", lang::terminal::undo_redo_copy_cut_paste()),
             ("tab, ⇧ tab", lang::terminal::move_an_item_of_a_list()),
             ("/", lang::terminal::on_an_empty_line_what_can()),
             ("* _ ~ = `", lang::terminal::format_what_is_selected()),
@@ -119,7 +119,8 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
         &[
             ("space", lang::terminal::tick_or_clear()),
             ("d", lang::terminal::change_the_day_it_is_due()),
-            ("c", lang::terminal::show_the_completed_ones()),
+            ("c, f", lang::terminal::the_completed_ones_a_folders()),
+            ("< >, ⇧ ← →", lang::terminal::put_it_in_the_column_before()),
         ],
     ),
     (
@@ -197,7 +198,7 @@ impl Columns {
         let sidebar = has_sidebar.then(|| part(0, SIDEBAR));
         let from = if has_sidebar { SIDEBAR + 1 } else { 0 };
         let rest = area.width - from;
-        // Todo as a calendar has the page to itself, as it does in the app, and so does Explore.
+        // Todo as a calendar or a board has the page to itself, as in the app, and so does Explore.
         if app.is_whole_page() {
             return Columns {
                 sidebar,
@@ -627,8 +628,9 @@ fn keys_of_calendar(app: &App, kind: Which) -> Keys {
                     ("[ ]", lang::terminal::earlier_later()),
                     ("g", lang::terminal::today_word()),
                     ("w", lang::terminal::by_month()),
+                    ("f", lang::terminal::filter_them()),
                     ("c", lang::terminal::completed()),
-                    ("D", lang::terminal::as_a_list()),
+                    ("D", lang::terminal::as_a_board()),
                 ]
             }
         }
@@ -640,8 +642,9 @@ fn keys_of_calendar(app: &App, kind: Which) -> Keys {
                     ("[ ]", lang::terminal::earlier_later()),
                     ("g", lang::terminal::today_word()),
                     ("w", lang::terminal::by_week()),
+                    ("f", lang::terminal::filter_them()),
                     ("c", lang::terminal::completed()),
-                    ("D", lang::terminal::as_a_list()),
+                    ("D", lang::terminal::as_a_board()),
                 ]
             }
         }
@@ -982,6 +985,20 @@ fn keys_of(app: &App) -> (Keys, Keys) {
     };
     let keys: Keys = match (app.column, &app.place) {
         _ if app.explore_keys().is_some() => keys_of_map(app),
+        _ if app.lanes_have_keys() => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("space", lang::terminal::tick()),
+                    ("< >", lang::terminal::move_it()),
+                    ("t", lang::terminal::add()),
+                    ("f", lang::terminal::filter_them()),
+                    ("c", lang::terminal::completed()),
+                    ("D", lang::terminal::as_a_list()),
+                    (".", lang::terminal::menu()),
+                ]
+            }
+        }
         _ if app.calendar_has_keys().is_some() => {
             let kind = app.calendar_has_keys();
             kind.map_or(&[], |kind| keys_of_calendar(app, kind))
@@ -1135,6 +1152,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     ("t", lang::terminal::add()),
                     ("↩", lang::terminal::read()),
                     ("c", lang::terminal::completed()),
+                    ("f", lang::terminal::filter_them()),
                     ("D", lang::terminal::calendar()),
                     (".", lang::terminal::menu()),
                 ]
@@ -1662,7 +1680,7 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let count = if let Some(said) = checked {
         said
     } else if app.place == Place::Todo {
-        match app.open_todos() {
+        match app.open_in_scope() {
             (0, _) => String::new(),
             (open, in_notes) => lang::terminal::to_do_in(lang::common::notes(in_notes), open),
         }
@@ -1694,6 +1712,19 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
             ..line
         };
         app.drew(area, Spot::ListName);
+    }
+    // Which todos are listed is chosen in the same place.
+    if app.place == Place::Todo {
+        let line = inside(row(column, 0));
+        let room = usize::from(line.width).saturating_sub(name.width() + 4);
+        let scope = cut_to(&clean(&app.todo_scope_name()), room);
+        name.push_span(Span::styled(format!("  {scope} ▾"), look.muted));
+        let wide = u16::try_from(name.width()).unwrap_or(line.width);
+        let area = Rect {
+            width: wide.min(line.width),
+            ..line
+        };
+        app.drew(area, Spot::Do(Do::FilterTodos));
     }
     heading(frame, column, name, &count, look);
     // The Trash is not searched, as it is not in the app.
@@ -1873,6 +1904,9 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
     }
     if app.calendar_kind().is_some() {
         return calendar::calendar(app, frame, column, look);
+    }
+    if app.is_on_board() {
+        return lanes::board(app, frame, column, look);
     }
     if app.is_exploring() {
         return exploring::explore(app, frame, column, look);
@@ -2179,6 +2213,7 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
         kept_in_view(app.rows_top, app.row, height, app.rows.len())
     };
     let mut spots = Vec::new();
+    let columns = app.settings.board_columns();
     for (at, listed) in app.rows.iter().skip(app.rows_top).take(height).enumerate() {
         let place = row(list, at);
         let line = inside(place);
@@ -2197,7 +2232,10 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
             Row::From(title) => {
                 // The day goes here, so that a long todo has its whole line.
                 let end = match app.rows.get(nth - 1) {
-                    Some(Row::Item { item, .. }) => due_at(line, item, app.today, frame, look),
+                    Some(Row::Item { item, .. }) => {
+                        let status = columns.status(item);
+                        due_at(line, item, status, app.today, frame, look)
+                    }
                     _ => 0,
                 };
                 let room = usize::from(line.width).saturating_sub(end + 2);
@@ -2208,7 +2246,7 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
             Row::Item { item, .. } => {
                 let end = match app.rows.get(nth + 1) {
                     Some(Row::From(_)) => 0,
-                    _ => due_at(line, item, app.today, frame, look),
+                    _ => due_at(line, item, columns.status(item), app.today, frame, look),
                 };
                 let (mark, mark_style, style) = if item.done {
                     ("☑ ", look.ticked, look.done)
@@ -2236,29 +2274,39 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
     app.spots.extend(spots);
 }
 
-/// The day a todo is due, at the end of `line`, with `↻` before it if it comes round. Gives
-/// back the cells that takes, with the room before it.
+/// The day a todo is due, at the end of `line`, with `↻` before it if it comes round, and
+/// before that the column it is in on the board if that says something. Gives back the cells
+/// that takes, with the room before it.
 fn due_at(
     line: Rect,
     item: &Item,
+    status: Option<String>,
     today: dates::Date,
     frame: &mut Frame<'_>,
     look: &Look,
 ) -> usize {
-    let (Some(due), Some(mut label)) = (item.due, item.due_label(today)) else {
-        return 0;
-    };
-    if item.every.is_some() {
+    let mut label = item.due_label(today).unwrap_or_default();
+    if item.every.is_some() && !label.is_empty() {
         label.insert_str(0, "↻ ");
     }
-    let style = if !item.done && When::of(due, today) == When::Overdue {
+    let late = item
+        .due
+        .is_some_and(|due| When::of(due, today) == When::Overdue);
+    let style = if !item.done && late {
         look.overdue
     } else {
         look.muted
     };
-    let wide = label.width() + 2;
-    put(frame, line_end(line, &label), Line::styled(label, style));
-    wide
+    let gap = if label.is_empty() { "" } else { "  " };
+    let status = status.map(|status| cut_to(&clean(&status), 16) + gap);
+    let status = status.unwrap_or_default();
+    let whole = format!("{status}{label}");
+    if whole.is_empty() {
+        return 0;
+    }
+    let spans = vec![Span::styled(status, look.muted), Span::styled(label, style)];
+    put(frame, line_end(line, &whole), Line::from(spans));
+    whole.width() + 2
 }
 
 fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {

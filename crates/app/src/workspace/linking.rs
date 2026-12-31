@@ -20,6 +20,7 @@ use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit,
     LocationLink, ShowDocumentParams, TextEdit, Uri,
 };
+use russmd_core::board::Columns;
 use russmd_core::complete::{self, Typed};
 use russmd_core::dates::Date;
 use russmd_core::embed::{self, Embeds};
@@ -85,7 +86,13 @@ impl Linked {
     /// What to offer for what is being typed at `offset` of `text`: the notes there are in a
     /// wiki link, the headings of the one it names, and the rest that `core::complete` knows of. Each says what to write and
     /// where.
-    pub(super) fn offer(&self, text: &Rope, offset: usize, today: Date) -> Vec<CompletionItem> {
+    pub(super) fn offer(
+        &self,
+        text: &Rope,
+        offset: usize,
+        today: Date,
+        columns: &Columns,
+    ) -> Vec<CompletionItem> {
         let row = text.offset_to_point(offset).row;
         // In a fenced code block the brackets are code: a shell test is written `[[ ... ]]`.
         // The scan is the one made after the last change, which is recent enough to say
@@ -112,7 +119,7 @@ impl Linked {
         };
         let from = self.note.borrow().clone().unwrap_or_default();
         let index = self.index.borrow().clone();
-        let Some(offered) = complete::offer(&index, &from, typed, today) else {
+        let Some(offered) = complete::offer(&index, &from, typed, today, columns) else {
             return Vec::new();
         };
         let range = lsp_types::Range {
@@ -209,8 +216,9 @@ impl CompletionProvider for Completions {
         let items = if self.0.inline.get() {
             Vec::new()
         } else {
-            self.0
-                .offer(text, offset, Session::global(cx).clock.today())
+            let session = Session::global(cx);
+            let columns = session.settings.board_columns();
+            self.0.offer(text, offset, session.clock.today(), &columns)
         };
         Task::ready(Ok(CompletionResponse::Array(items)))
     }

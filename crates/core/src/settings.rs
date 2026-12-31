@@ -11,11 +11,13 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::access::AccessLevel;
+use crate::board::Columns;
 use crate::due;
 use crate::library::{Library, Order, Scope, SortBy};
 use crate::shortcut::Shortcut;
 use crate::template::{self, Template};
 use crate::theme::{self, Accent, Appearance, Highlight, ThemeInfo, Themes};
+use crate::todo_scope::TodoScope;
 use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "settings.json";
@@ -91,6 +93,31 @@ impl NoteFont {
         NoteFont::ALL
             .into_iter()
             .find(|font| font.id() == id.trim())
+    }
+}
+
+/// How the Todo page shows the todos (the plan, section 3.14).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TodoView {
+    /// By how soon they are due, and then by the note they are in.
+    #[default]
+    List,
+    /// On the days they are due.
+    Calendar,
+    /// In columns, from To do to Done.
+    Board,
+}
+
+impl TodoView {
+    /// In the order the switch has them.
+    pub const ALL: [TodoView; 3] = [TodoView::List, TodoView::Calendar, TodoView::Board];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TodoView::List => lang::common::list(),
+            TodoView::Calendar => lang::todos::calendar(),
+            TodoView::Board => lang::todos::board(),
+        }
     }
 }
 
@@ -360,6 +387,10 @@ pub struct ListOrder {
     reversed: bool,
 }
 
+/// The column between To do and Done unless Settings says otherwise. Its name is what is
+/// written in the notes, and so is not one of the interface's words.
+const COLUMN_DEFAULT: &str = "Doing";
+
 /// When the day's reminder of todos is given unless Settings says otherwise.
 const MORNING: due::Time = (9, 0);
 
@@ -537,8 +568,15 @@ pub struct Settings {
     /// How many minutes before its time a todo's own reminder is given. Read it with
     /// [`Settings::reminder_rules`].
     pub todo_reminder_ahead: u16,
-    /// The Todo view is a calendar and not a list.
+    /// The Todo view is a calendar and not a list, or a board whatever the first says. Read
+    /// them with [`Settings::todo_view`].
     pub todos_as_calendar: bool,
+    pub todos_as_board: bool,
+    /// The columns of the board between To do and Done, by name. Read them with
+    /// [`Settings::board_columns`].
+    pub board_columns: Vec<String>,
+    /// Which todos the Todo view shows. Read it with [`Settings::todo_scope`].
+    pub todos_shown: String,
     /// That calendar has a week and not a month.
     pub todos_by_week: bool,
     /// The calendar of the daily notes has a week and not a month (the plan, section 3.2).
@@ -685,6 +723,9 @@ impl Default for Settings {
             todo_reminder_time: due::clock(MORNING),
             todo_reminder_ahead: 0,
             todos_as_calendar: false,
+            todos_as_board: false,
+            board_columns: vec![COLUMN_DEFAULT.to_owned()],
+            todos_shown: String::new(),
             todos_by_week: true,
             days_by_week: true,
             days_in_all_notes: false,
@@ -919,6 +960,48 @@ impl Settings {
             morning: self.reminder_time(),
             ahead: self.todo_reminder_ahead.min(24 * 60),
         }
+    }
+
+    /// How the Todo view shows the todos.
+    pub fn todo_view(&self) -> TodoView {
+        match (self.todos_as_board, self.todos_as_calendar) {
+            (true, _) => TodoView::Board,
+            (false, true) => TodoView::Calendar,
+            (false, false) => TodoView::List,
+        }
+    }
+
+    pub fn set_todo_view(&mut self, view: TodoView) {
+        self.todos_as_calendar = view == TodoView::Calendar;
+        self.todos_as_board = view == TodoView::Board;
+    }
+
+    /// The user's own columns of the board.
+    pub fn board_columns(&self) -> Columns {
+        Columns::named(&self.board_columns)
+    }
+
+    /// Names the columns of the board from what was typed, with commas between them, and says
+    /// whether that changed anything. Names that cannot be used are refused with the reason.
+    /// No todo is changed: one with the status of a column that has gone has a column of its
+    /// own.
+    pub fn set_board_columns(&mut self, typed: &str) -> std::result::Result<bool, String> {
+        let names = Columns::typed(typed)
+            .map_err(|refused| refused.said())?
+            .names();
+        let changed = self.board_columns != names;
+        self.board_columns = names;
+        Ok(changed)
+    }
+
+    /// Which todos the Todo view shows. It is all of them when what is named here has gone from
+    /// the notes ([`TodoScope::in_use`]).
+    pub fn todo_scope(&self) -> TodoScope {
+        TodoScope::read(&self.todos_shown)
+    }
+
+    pub fn set_todo_scope(&mut self, scope: &TodoScope) {
+        self.todos_shown = scope.written();
     }
 
     /// The kept search that looks for these words.
@@ -1327,7 +1410,8 @@ impl Settings {
 
     /// A folder was renamed or moved, from one path relative to the notes folder to
     /// another: a private folder that is it, or inside it, stays private at its new
-    /// path. Returns whether anything changed.
+    /// path, and what was chosen for its notes and its todos goes with it. Returns whether
+    /// anything changed.
     ///
     /// A folder moved into a private folder needs nothing here: it is private by being
     /// inside one.
@@ -1347,7 +1431,16 @@ impl Settings {
             orders.insert(moved.unwrap_or(list), order);
         }
         self.list_orders = orders;
+        // And so does the choice of its todos.
         let mut changed = false;
+        if let TodoScope::Folder(shown) = self.todo_scope()
+            && let Ok(inside) = shown.strip_prefix(from)
+        {
+            // Joined from its parts, so that nothing inside adds no slash.
+            let now = to.join(inside).components().collect();
+            self.set_todo_scope(&TodoScope::Folder(now));
+            reordered = true;
+        }
         for listed in &mut self.ai_private_folders {
             if let Ok(inside) = listed.strip_prefix(from) {
                 *listed = to.join(inside);
@@ -1367,7 +1460,8 @@ impl Settings {
         changed || reordered
     }
 
-    /// Keeps the order chosen for a tag's list when the tag is given another name.
+    /// Keeps the order chosen for a tag's list, and the choice of its todos, when the tag is
+    /// given another name.
     /// `now` gives the tag that one has become, by key, and nothing for one that is still
     /// what it was. A list that has an order of its own keeps that. Returns whether
     /// anything changed.
@@ -1385,7 +1479,14 @@ impl Settings {
                 self.list_orders.entry(to.clone()).or_insert(order);
             }
         }
-        !moved.is_empty()
+        let mut changed = !moved.is_empty();
+        if let TodoScope::Tag(shown) = self.todo_scope()
+            && let Some(to) = now(&shown)
+        {
+            self.set_todo_scope(&TodoScope::Tag(to));
+            changed = true;
+        }
+        changed
     }
 
     /// Reads the settings from `dir`. A missing file is not an error: it means a first
@@ -1613,6 +1714,55 @@ mod tests {
         assert_eq!(by(&settings, "work"), plain);
         let folder = ListKey::folder(Path::new("work"));
         assert_eq!(settings.note_order(&folder, false), work);
+        assert!(!settings.tags_renamed(now));
+    }
+
+    #[test]
+    fn the_todo_page_is_shown_one_way_and_keeps_its_columns() -> Result<()> {
+        let mut settings = Settings::default();
+        assert_eq!(settings.todo_view(), TodoView::List);
+        assert_eq!(settings.board_columns().written(), "Doing");
+        for view in TodoView::ALL {
+            settings.set_todo_view(view);
+            assert_eq!(settings.todo_view(), view);
+        }
+        assert_eq!(settings.set_board_columns("Doing, On  hold"), Ok(true));
+        assert_eq!(settings.set_board_columns(" Doing,On hold,"), Ok(false));
+        // What cannot be used changes nothing.
+        assert!(settings.set_board_columns("Doing, Done").is_err());
+        let dir = temporary()?;
+        settings.save(dir.path())?;
+        let mut loaded = Settings::load(dir.path())?;
+        assert_eq!(loaded.todo_view(), TodoView::Board);
+        assert_eq!(loaded.board_columns().names(), ["Doing", "On hold"]);
+        // None between To do and Done is a choice too.
+        assert_eq!(loaded.set_board_columns(""), Ok(true));
+        loaded.save(dir.path())?;
+        assert!(
+            Settings::load(dir.path())?
+                .board_columns()
+                .names()
+                .is_empty()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_todos_that_are_shown_follow_the_name_of_their_folder_or_tag() {
+        let mut settings = Settings::default();
+        assert!(!settings.folder_moved(Path::new("Work"), Path::new("Job")));
+        settings.set_todo_scope(&TodoScope::Folder("Work/Clients".into()));
+        assert!(settings.folder_moved(Path::new("Work"), Path::new("Old/Work")));
+        assert_eq!(
+            settings.todo_scope(),
+            TodoScope::Folder("Old/Work/Clients".into())
+        );
+        assert!(settings.folder_moved(Path::new("Old/Work/Clients"), Path::new("Clients")));
+        assert_eq!(settings.todos_shown, "folder:Clients");
+        settings.set_todo_scope(&TodoScope::Tag("home/family".to_owned()));
+        let now = |key: &str| Some(format!("house{}", key.strip_prefix("home")?));
+        assert!(settings.tags_renamed(now));
+        assert_eq!(settings.todos_shown, "tag:house/family");
         assert!(!settings.tags_renamed(now));
     }
 

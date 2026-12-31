@@ -23,13 +23,14 @@ use russmd_core::emoji;
 use russmd_core::rank;
 use russmd_core::settings::Hotkey;
 use russmd_core::shortcut;
+use russmd_core::todo_scope::TodoScope;
 
 use super::{Workspace, icon};
 use crate::actions::{
     self, AddLink, ClosePalette, CustomiseShownFolder, KeepSearch, LinkMentions, MergeInto,
     MoveToNewNote, NewFromTemplate, OpenNote, OpenPalette, OpenSavedLink, RemoveShownTag,
-    RenameShownTag, SetNoteSort, SetShowEmptyDays, ShowSearch, ShowTag, ToggleCapture,
-    ToggleTodoCapture,
+    RenameShownTag, SetNoteSort, SetShowEmptyDays, SetTodoScope, ShowSearch, ShowTag,
+    ToggleCapture, ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -119,6 +120,7 @@ impl Workspace {
         let one_note = self.one_note().is_some();
         let can_merge = self.one_note().is_some_and(|note| !self.is_template(&note));
         let can_move = self.can_move_selected(cx);
+        let filtered = settings.todo_scope() != TodoScope::All;
         let empty_days = self.empty_days(cx);
         let templates = self.templates(cx).into_iter().map(|template| {
             let label = lang::commands::new_note_from_template(&template.name);
@@ -155,6 +157,7 @@ impl Workspace {
                     && (can_merge || !action.is::<MergeInto>())
             })
             .filter(|(_, action)| can_move || !action.as_any().is::<MoveToNewNote>())
+            .filter(|(_, action)| filtered || !action.as_any().is::<SetTodoScope>())
             // The one of the two that would change the list, where there are such days.
             .filter(|(_, action)| {
                 let set = action.as_any().downcast_ref::<SetShowEmptyDays>();

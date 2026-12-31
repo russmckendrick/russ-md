@@ -67,10 +67,11 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
                 }
             }
             groups.retain(|group| !group.items.is_empty());
+            let columns = notes.settings().board_columns();
             said(if json {
-                print::todos_json(&groups)
+                print::todos_json(&groups, &columns)
             } else {
-                print::todos(&groups, day, output)
+                print::todos(&groups, &columns, day, output)
             })
         }
         Command::Done { words, undo } => done(&words.join(" "), !undo, notes),

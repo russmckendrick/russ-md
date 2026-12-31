@@ -33,7 +33,7 @@ use jiff::civil::Date;
 
 use crate::dates::{self, LocalTime};
 use crate::library::{self, Library};
-use crate::{Error, Result, daily, due, lang, links, note, passage, text, todo, vault};
+use crate::{Error, Result, daily, lang, links, note, passage, text, todo, vault};
 
 /// The folder templates are in unless Settings names another.
 pub const TEMPLATES_FOLDER: &str = "Templates";
@@ -406,14 +406,14 @@ pub fn create_from_note(root: &Path, folder: &str, note: &Path) -> Result<PathBu
 }
 
 /// What a note's text is as a template: the title is the new note's own, and nothing in it
-/// is ticked or due yet. The rest is as it was written.
+/// is ticked, begun or due yet. The rest is as it was written.
 pub fn of_note(text: &str) -> String {
     let mut made = text.to_owned();
     // From the last, so that the places of those before it stay as they are.
     for task in passage::tasks(text).into_iter().rev() {
         let from = task.marker.end;
         let asked = text[from..].find(task.text.as_str()).unwrap_or_default() + from;
-        let undated = due::without(&task.text);
+        let undated = todo::bare(&task.text);
         if undated != task.text {
             made.replace_range(asked..asked + task.text.len(), &undated);
         }

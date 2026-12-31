@@ -727,6 +727,8 @@ impl Workspace {
             cx.observe_global::<Session>(Self::order_may_have_changed),
             // The daily folder was named otherwise in Settings.
             cx.observe_global::<Session>(Self::named_folders_changed),
+            // Other todos were chosen, or other columns named.
+            cx.observe_global::<Session>(Self::todo_settings_changed),
             // A system-wide shortcut was taken, or could not be.
             cx.observe_global::<crate::hotkeys::Hotkeys>(Self::tell_of_hotkeys),
             // Every version was cleared in Settings.
@@ -2589,6 +2591,10 @@ impl Workspace {
             // In the same place, so that they do not move between a day and the calendar.
             .children(calendar.map(|steps| todos::month::span_steps(steps, palette)))
             .children(span)
+            .children(
+                (matches!(self.sheet, SheetState::Todo) && Self::scope_in_header(available, cx))
+                    .then(|| self.render_todo_scope(compact, palette)),
+            )
             .child(
                 div()
                     .flex_1()
@@ -2603,7 +2609,7 @@ impl Workspace {
                             .as_ref()
                             .map(|outside| self.render_file_crumbs(outside, compact, palette, cx)),
                         // Cut to a digit or two, it would say nothing. The sidebar has the number.
-                        SheetState::Todo if compact && todo_calendar => None,
+                        SheetState::Todo if compact || (todo_calendar && available < 860.) => None,
                         SheetState::Todo => Some(
                             div()
                                 .px(px(5.))
@@ -3265,6 +3271,9 @@ impl Workspace {
             .on_action(cx.listener(Self::set_todo))
             .on_action(cx.listener(Self::set_todo_due))
             .on_action(cx.listener(Self::set_todo_repeat))
+            .on_action(cx.listener(Self::set_todo_column))
+            .on_action(cx.listener(Self::show_todo_scope_menu))
+            .on_action(cx.listener(Self::toggle_whole_column))
             .on_action(cx.listener(Self::previous_todo_month))
             .on_action(cx.listener(Self::next_todo_month))
             .on_action(cx.listener(Self::show_this_todo_month))

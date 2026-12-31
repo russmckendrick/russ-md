@@ -135,6 +135,7 @@ impl App {
         let template = self.file.is_none() && template::is_template(&self.templates, &rel);
         let mut editor = Editor::new(rel, contents, opening.line);
         (editor.clock, editor.template) = (self.clock, template);
+        editor.columns = self.settings.board_columns();
         if let Some(found) = &self.found {
             editor.index = found.index.clone();
             let notes = found.library.notes.iter();

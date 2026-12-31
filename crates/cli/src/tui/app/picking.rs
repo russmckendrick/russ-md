@@ -465,7 +465,7 @@ impl App {
     /// Offers the days for the todo that is chosen, in the list or in the note.
     pub(super) fn offer_days(&mut self) {
         let chosen = match self.column {
-            _ if self.calendar_kind().is_some() => self.chosen_todo(),
+            _ if self.calendar_kind().is_some() || self.is_on_board() => self.chosen_todo(),
             Column::Note => self.chosen_box(),
             Column::List => self.chosen_todo(),
             Column::Sidebar => None,

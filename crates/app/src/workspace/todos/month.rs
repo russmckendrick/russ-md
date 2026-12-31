@@ -4,7 +4,6 @@
 //! a day begins a new one that is due then.
 
 use russmd_core::lang;
-use std::path::PathBuf;
 
 use gpui_kit::{
     Action, AnyElement, AppContext, Context, FontWeight, InteractiveElement, IntoElement,
@@ -15,13 +14,14 @@ use russmd_core::calendar::{self, Span, UNDATED, fitting, name_of};
 use russmd_core::dates::{self, Date};
 use russmd_core::due;
 use russmd_core::emoji;
+use russmd_core::settings::TodoView;
 use russmd_core::theme::Status;
 use russmd_core::todo::{self, Group, Item, OnDay};
 
-use super::todo_menu;
+use super::{DraggedTodo, todo_menu};
 use crate::actions::{
-    AddTodoOn, NextTodoMonth, OpenNote, PreviousTodoMonth, SetTodoDue, SetTodosAsCalendar,
-    ShowDayEntry, ShowThisTodoMonth,
+    AddTodoOn, NextTodoMonth, OpenNote, PreviousTodoMonth, SetTodoView, ShowDayEntry,
+    ShowThisTodoMonth,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -64,26 +64,6 @@ struct Look {
     timed: bool,
     /// The days are of one week.
     week: bool,
-}
-
-/// A todo on its way to another day.
-#[derive(Clone)]
-struct DraggedTodo {
-    note: PathBuf,
-    line: usize,
-    text: SharedString,
-    title: SharedString,
-}
-
-impl DraggedTodo {
-    fn due(&self, due: Option<Date>) -> SetTodoDue {
-        SetTodoDue {
-            note: self.note.clone(),
-            line: self.line,
-            text: self.text.clone(),
-            due,
-        }
-    }
 }
 
 impl Workspace {
@@ -186,13 +166,17 @@ impl Workspace {
             1..=UNDATED_ACROSS => UNDATED_HEIGHT,
             _ => UNDATED_HEIGHT + UNDATED_LINE,
         };
-        let high = f32::from(window.viewport_size().height) - REST - under;
+        let wide = self.sheet_width(window, cx);
+        // In a narrow window the choice of which todos are shown has a line of the page.
+        let choice = if Self::scope_in_header(wide, cx) {
+            0.
+        } else {
+            32.
+        };
+        let high = f32::from(window.viewport_size().height) - REST - under - choice;
         let row = (high / weeks.len().max(1) as f32).clamp(LEAST, 108.);
         let room = (((row - AROUND) / ROW).floor() as usize).max(1);
 
-        let frame = self.frame(window, cx);
-        let wide =
-            f32::from(window.viewport_size().width) - frame.sidebar_width() - frame.list_width();
         let look = Look {
             room,
             timed: wide >= WITH_TIMES,
@@ -352,7 +336,12 @@ impl Workspace {
                 .hover(move |style| style.text_color(fg).underline())
                 .child(text)
                 .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(SetTodosAsCalendar { on: false }), cx);
+                    window.dispatch_action(
+                        Box::new(SetTodoView {
+                            view: TodoView::List,
+                        }),
+                        cx,
+                    );
                 })
         };
         let look = Look {
@@ -698,7 +687,7 @@ impl Workspace {
             note: group.rel.clone(),
             line: item.line,
         };
-        let menu = todo_menu(&group.rel, item, self.today);
+        let menu = todo_menu(&group.rel, item, self.today, &self.todos.columns);
         let hint = match time.as_ref().filter(|_| !look.timed) {
             Some(time) => format!("{time} {name} · {}", emoji::shown(&group.title)),
             None => format!("{name} · {}", emoji::shown(&group.title)),
@@ -753,12 +742,7 @@ impl Workspace {
             })
             .when(!again, |todo| {
                 todo.on_drag(
-                    DraggedTodo {
-                        note: group.rel.clone(),
-                        line: item.line,
-                        text: item.text.clone().into(),
-                        title: name.into(),
-                    },
+                    DraggedTodo::of(group, item, name.into()),
                     |dragged, picked_up, _, cx| {
                         cx.new(|_| DragPreview {
                             title: dragged.title.clone(),

@@ -53,7 +53,7 @@ Add it to each of these that applies, from the top.
 | Note | Sidebar, list | | Its path | | Source, Inline, Read | ⋯ |
 | Daily note | Sidebar, list | `‹` calendar `›` | | | Source, Inline, Read | ⋯ |
 | Daily calendar | Sidebar, list | `‹` Today `›`, Month or Week | Days written in | | | |
-| Todo | Sidebar, list | On its calendar, as above | How many | Show completed | List, calendar | |
+| Todo | Sidebar, list | On its calendar, as above | Which ones and their menu, how many | Show completed | List, calendar, board | |
 | Links | Sidebar | | Name and order menu, how many | Search | Size, then cards, list | `+` |
 | Saved page | Sidebar | `‹` | Site, minutes | | Details | Open in Browser |
 | Explore | Sidebar | The trail | How many | Clear the selection | `−` 100% `+` | |
@@ -62,7 +62,8 @@ Add it to each of these that applies, from the top.
 
 - A choice between views is one switch and not two buttons, with the view the app starts with first.
 - A button for selected text goes at the left of the right-hand group, so that nothing else moves when it appears.
-- Below 620 points (`compact`) words go before controls do.
+- Below 620 points (`compact`) words go before controls do. A control that still has no room goes on the page, between its title and what is under it, as the choice of todos does on a narrow calendar, and is never left out.
+- **What a page is kept to** is always in sight, by its name: a folder, a tag, what is searched for. What is added while it would be left out is added all the same, and the app says where it went.
 
 ### The menu of a thing
 
@@ -77,7 +78,9 @@ In this order, with a line between the groups and without what does not apply. `
 
 The menu of the text has what can be done to the word first, then Table, then Cut to Paste with Formatting, Select All, and last what takes the selected text elsewhere: Move to New Note…, which is not there while nothing is selected.
 
-What can be dragged into something has Move To in its menu. The empty space below a set of rows has the menu for making a new one.
+A todo's menu is its own: Mark as Done and Open Note, then Status ▸, then its day and Repeat ▸. It is the same in the list, on the calendar and on the board.
+
+What can be dragged into something has Move To in its menu, and a todo has Status. The empty space below a set of rows has the menu for making a new one.
 
 ### Settings
 
@@ -113,6 +116,7 @@ The icons are the `Icon` enum in `crates/app/src/assets.rs`. If the meaning is h
 | `Close` | Puts away what it is on, and loses nothing | Panels, bars, callouts, a tag on a link |
 | `Sidebar`, `NoteList` | Shows or hides that column | The page header only |
 | `Grid`, `Rows` | As cards, as a list | Links, Todo |
+| `Board` | As a board, with a column for each status | Todo |
 | `Info` | More about this | A link's details, a callout |
 | `Success`, `Warning`, `Error` | How something went | Callouts, a failed update, dead links |
 | `History`, `Compare`, `Spark` | An earlier version, two side by side, done by an AI assistant | Note info, a comparison |
@@ -157,7 +161,7 @@ Use the helper, which has the states of design [8](design.md#8-states), and do n
 | Double click on a note | Opens it in its own window |
 | `⌘` click, `⇧` click | Adds one to the selection, extends it |
 | Right click | The menu of what is under the pointer, or of the whole selection if it is in that. It opens and selects nothing |
-| A click on a todo's words | Goes to its line in its note, from the Todo page, its calendar and the daily calendar. Its box ticks it, its day opens the days, and its menu is the same in the list and the calendar |
+| A click on a todo's words | Goes to its line in its note, from the Todo page, its calendar, its board and the daily calendar. Its box ticks it, its day opens the days, and its menu is the same everywhere on that page |
 | Drag | Carries the thing, or the whole selection. What could take it is tinted and ringed. On Trash, it is deleted |
 
 A key or a button that shows something hides it when it is used again: `⌘K`, `⌘\`, `⇧⌘\`, `⇧⌘I`, `⌘E` and the system-wide shortcuts. One that goes to a place does nothing more when you are there.
@@ -227,7 +231,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **The formatting bar** is one bar, `workspace/format_bar`, in Source and in Inline. It comes when the selection is finished and not during the drag, sits above it, or under it at the top of a note so that it never covers what is selected, and goes on typing or with `esc`, which leaves the text selected. It is not there when nothing in the selection can be formatted.
 - In a saved page the one thing to do is Highlight, and its button is in the header.
 
-**Lists that are offered while typing** come after `/`, `[[`, `[[Note#`, `#`, `:`, `> [!` and `due:`. They are all under the caret, or over it when there is no room. `↑` `↓` choose, `↩` or `⇥` takes one, a click does, and `esc` puts the list away and leaves what was typed. A list never takes the keyboard. **The grid for the size of a table** takes the place of the list after `/`, and is the same but for `←` and `→`, which it needs too: what is chosen from a list and needs one more answer is asked for there, and not in a sheet. What is new to put in a note goes in the list after `/` (`core::slash`) as well as in its menu, with the menu's name without "Insert".
+**Lists that are offered while typing** come after `/`, `[[`, `[[Note#`, `#`, `:`, `> [!`, `due:` and `status:`. They are all under the caret, or over it when there is no room. `↑` `↓` choose, `↩` or `⇥` takes one, a click does, and `esc` puts the list away and leaves what was typed. A list never takes the keyboard. **The grid for the size of a table** takes the place of the list after `/`, and is the same but for `←` and `→`, which it needs too: what is chosen from a list and needs one more answer is asked for there, and not in a sheet. What is new to put in a note goes in the list after `/` (`core::slash`) as well as in its menu, with the menu's name without "Insert".
 
 **`↩` goes on with what is being written.** In a list it starts the next item, and in an empty one it ends the list. In a table it starts the next row, and in an empty last one it leaves the table. `⇧↩` is always a plain new line. A new kind of block that repeats itself does the same.
 
@@ -299,7 +303,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Button | A key, which the foot shows while it does something |
 | Sheet, chooser (`⌘K`, `⌥⌘N`) | A box in the middle over a dimmed page: a line to type in, and the choices under it. What can be done besides choosing is at its foot |
 | Bar over a selection, list at a `/` | The same two, by the text, with the page not dimmed |
-| What finishes a link, a tag, a day, a callout or an emoji while it is typed | The same list as at a `/`, by what is typed |
+| What finishes a link, a tag, a day, a status, a callout or an emoji while it is typed | The same list as at a `/`, by what is typed |
 | Context menu of the text | `⌃O` or a right click while writing, in the app's order. The Format and Edit commands for the text, which have no menu bar to be in, are under Commands… there, or `:` |
 | Find bar | At the top right of the note, from `⌃F`, with Replace with under it from `tab` |
 | View menu's Use Typewriter Scrolling and Dim Other Paragraphs | Toggle Typewriter Scrolling and Toggle Dimming of Other Paragraphs, as in the palette, from `:` or the text's Commands…, and both are in Settings |
@@ -328,7 +332,10 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | The save panel | A line at the foot with the place and the name it begins with, which can be changed. A box asks before a file is replaced |
 | An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
 | The calendar of the daily notes, on the sheet with no day chosen | The same place, the third column, with the list of the days beside it. `D` opens it from anywhere, and `esc` from a day's note goes to it |
-| Todo as a calendar, and the two buttons for it | The page, in the place of the list and the note, and `D` on Todo for the one or the other. The todo that is gone to has the page until `esc` |
+| Todo as a calendar or a board, and the three buttons for it | The page, in the place of the list and the note, and `D` on Todo for the next of the three. The same words are over both, for the mouse. The todo that is gone to has the page until `esc` |
+| The columns of the board, side by side and scrolled sideways | As many as fit, one if need be, and the arrows bring the others into view |
+| Dragging a card to another column | `<` and `>`, or `⇧←` and `⇧→`, a drag, and Status in its menu |
+| The menu of which todos are shown | `f` on Todo, the same key that keeps the map to a folder, and a click on its name |
 | Month and Week, the arrows and Today over a calendar | The same words over it, for the mouse, and `w`, `[` and `]`, and `g` |
 | "2 more" on a day, which goes to the week | The menu of everything on that day |
 | `+` on a day | `↩` on the day. A line at the foot, with the day after what is typed |
@@ -346,7 +353,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | The templates in Settings as small pages, each with its `⋯` | A row for each, with what the app has under the name. `↩` opens it and `.` has the same menu |
 | The calendar of what assistants changed | One day of it at a time, with the changes under it. `←` and `→` go to the day before and the one after that have any |
 | Double click | Nothing. A second click on the chosen row goes to the note |
-| Drag | A todo to another day of the calendar, or to those with no day. Words, while they are written or highlighted, the map of note info, and the map of Explore. Nothing else |
+| Drag | A todo to another day of the calendar, to those with no day, or to another column of the board. Words, while they are written or highlighted, the map of note info, and the map of Explore. Nothing else |
 
 - Letters are commands wherever nothing is being typed. A capital is the same idea done another way: `n` a note and `N` one from a template, `e` write here and `E` in your own editor. `s` goes through the kept searches and `S` sorts: it is the one pair that is not alike.
 - `esc` is as in section 5: a box or a line, then the search, then from the note to the list, and from a day's note to the calendar first. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
@@ -374,6 +381,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **In a table `tab`, `⇧tab` and `↩` are the table's,** as in the app: the next cell, the one before and a new row. Anywhere else `tab` moves an item of a list in.
 - **In the find bar `↩` and `↓` go on and `↑` goes back.** `tab` goes to Replace with, where `↩` replaces one and `⌃R` replaces all, as one thing to undo. A note that is read is opened to be written in for that. `esc` closes the bar and leaves what it was on selected. `⌃Z`, `⌃Y` and `⌃S` work from the bar, and a click in the text puts it away.
 - **On a calendar** the arrows go by the day in a month, and `↓` under the last week goes on to what is under the days. In a week they go through everything there is. `tab` goes to the next thing on a day in both, and after the last to the next column. `↩` goes to what it is on, `esc` from something on a day goes to the day, and a todo has the keys it has in the list. What is cut short on a day is whole in the line over the days while the keys are on it.
+- **On the board of todos** the arrows go from card to card and from column to column, and `tab` to the next card there is. `↩` goes to its line in its note, and `esc` from there back to the board. `<` and `>` put the todo in the column before or after, `⇧←` and `⇧→` do the same where the terminal passes them on, and the keys go with it. The rest are the keys that a todo has in the list.
 - **On the page of a diagram** `↑`, `↓` and `tab` go through its parts, with the diagram itself first, and `←` and `→` to the nearest that way in the drawing. `↩` writes on a part, `a` adds one, `⌫` removes it, `e` is its source, `z` the drawing alone and `s` saves it. `esc` goes from a part to the whole and then back. Letters are commands there, where in the app they begin to write on the part. A part that Mermaid could not draw is refused with the app's words, and its box stays to be put right. Removing the whole diagram leaves the note open to be written in, where `⌃Z` puts it back.
 - **On the map** the keys are the app's: the arrows go to the next note that way, `↩` chooses it and then opens it, `⌫` goes to the note before and `esc` steps out, from a note to every note and then to the whole map. `←` past the first note goes to the sidebar, and `→` past the last to what is beside the map, where `↑`, `↓` and `↩` follow a link. A note that is opened is over the map, and `esc` goes back to that.
 - **`[` and `]` are the one before and the one after** of what is on the page: a day while a day's note is there, whether or not it has one, and a week or a month on a calendar. A day with no note says so, and `↩` starts it. Looking at one makes nothing.

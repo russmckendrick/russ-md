@@ -16,7 +16,8 @@
 //! A word in a note that was written by hand is left alone, and is not a date.
 //!
 //! A time can stand beside it, `at:15:30`, which is when the reminder of it comes
-//! ([`crate::remind`]). [`crate::repeat`] has the third mark, for one that comes round.
+//! ([`crate::remind`]). [`crate::repeat`] has the third mark, for one that comes round, and
+//! [`crate::board`] the fourth, for the column it is in.
 //!
 //! Nothing here reads a clock: today is an argument.
 

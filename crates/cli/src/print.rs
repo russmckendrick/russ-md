@@ -1,5 +1,6 @@
 //! What the commands print, as text.
 
+use russmd_core::board::{Column, Columns};
 use russmd_core::lang;
 use std::fmt::Write;
 
@@ -131,7 +132,12 @@ pub fn item(item: &Item, today: russmd_core::dates::Date, look: &Look) -> Line<'
     }
 }
 
-pub fn todos(groups: &[Group], today: russmd_core::dates::Date, output: Output) -> String {
+pub fn todos(
+    groups: &[Group],
+    columns: &Columns,
+    today: russmd_core::dates::Date,
+    output: Output,
+) -> String {
     let look = output.look();
     let mut out = String::new();
     let open: usize = groups.iter().map(Group::open).sum();
@@ -145,6 +151,10 @@ pub fn todos(groups: &[Group], today: russmd_core::dates::Date, output: Output) 
         for listed in &group.items {
             let mut line = item(listed, today, &look);
             line.spans.insert(0, Span::raw("  "));
+            // The column it is in on the board, which its words do not say.
+            if let Some(status) = columns.status(listed) {
+                line.push_span(Span::styled(format!("  {}", clean(&status)), look.muted));
+            }
             output.line(&mut out, &line);
         }
         out.push('\n');
@@ -158,7 +168,7 @@ pub fn todos(groups: &[Group], today: russmd_core::dates::Date, output: Output) 
     out
 }
 
-pub fn todos_json(groups: &[Group]) -> String {
+pub fn todos_json(groups: &[Group], columns: &Columns) -> String {
     let items: Vec<Value> = groups
         .iter()
         .flat_map(|group| {
@@ -173,6 +183,7 @@ pub fn todos_json(groups: &[Group]) -> String {
                     "due": item.due.map(|date| date.to_string()),
                     "at": item.time.map(due::clock),
                     "every": item.every.map(Every::label),
+                    "column": columns.name(&Column::of(item)),
                 })
             })
         })

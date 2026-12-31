@@ -58,7 +58,7 @@ use crate::actions::{
     NewFromTemplate, NewTemplate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage,
     OpenThemesFolder, PutBackTemplates, RecordHotkey, RemoveCommand, RemoveTemplate,
     RenameTemplate, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
-    RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
+    RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder, SetBoardColumns,
     SetCheckForUpdates, SetCollections, SetDailyFolder, SetDailyTemplate,
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
     SetGlass, SetHighlight, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText,
@@ -268,6 +268,9 @@ pub struct SettingsView {
     line_width: Entity<SliderState>,
     /// The name of the daily folder, as it is typed, and why the last one was not taken.
     daily_folder: Entity<InputState>,
+    /// The names of the board's columns, as they are typed, and why they cannot be used.
+    board_columns: Entity<InputState>,
+    columns_refused: Option<SharedString>,
     daily_refused: Option<SharedString>,
     /// The name of the folder saved links are in, and why the last one typed was refused.
     links_folder: Entity<InputState>,
@@ -500,6 +503,18 @@ impl SettingsView {
             },
         );
 
+        let columns = Session::global(cx).settings.board_columns().written();
+        let board_columns = cx.new(|cx| InputState::new(window, cx).default_value(columns));
+        let columns_typed = cx.subscribe_in(
+            &board_columns,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.name_board_columns(window, cx);
+                }
+            },
+        );
+
         // The clients' configuration and the list of changes are read off the main
         // thread, now and whenever they change while the window is open.
         ai_access::look(false, cx);
@@ -531,6 +546,8 @@ impl SettingsView {
             line_width,
             daily_folder,
             daily_refused: None,
+            board_columns,
+            columns_refused: None,
             links_folder,
             links_refused: None,
             templates_folder,
@@ -548,6 +565,7 @@ impl SettingsView {
                 links_typed,
                 templates_typed,
                 daily_typed,
+                columns_typed,
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 cx.observe_global::<LoginState>(|_, cx| cx.notify()),
                 cx.observe_global::<Updates>(|_, cx| cx.notify()),
@@ -706,6 +724,22 @@ impl SettingsView {
                 None
             }
             Err(why) => Some(sentence(why).into()),
+        };
+        cx.notify();
+    }
+
+    /// The same for the columns of the board.
+    fn name_board_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let names = self.board_columns.read(cx).value();
+        let mut tried = Session::global(cx).settings.clone();
+        self.columns_refused = match tried.set_board_columns(&names) {
+            Ok(changed) => {
+                if changed {
+                    window.dispatch_action(Box::new(SetBoardColumns { names }), cx);
+                }
+                None
+            }
+            Err(why) => Some(why.into()),
         };
         cx.notify();
     }
@@ -923,6 +957,8 @@ impl SettingsView {
                 .to_string(),
             daily_input: self.daily_folder.clone(),
             daily_refused: self.daily_refused.clone(),
+            columns_input: self.board_columns.clone(),
+            columns_refused: self.columns_refused.clone(),
             links_input: self.links_folder.clone(),
             links_refused: self.links_refused.clone(),
             links_count: self.links_count(cx),
@@ -1063,6 +1099,8 @@ struct Model {
     daily_today: String,
     daily_input: Entity<InputState>,
     daily_refused: Option<SharedString>,
+    columns_input: Entity<InputState>,
+    columns_refused: Option<SharedString>,
     /// The Links pane: the name of its folder, how many links are in it, how they are
     /// shown, and where their collections are.
     links_input: Entity<InputState>,
@@ -1245,6 +1283,7 @@ impl Render for SettingsView {
             .icon(pane_icon(Icon::Todo))
             .resettable(false)
             .group(group(lang::settings::reminders().into(), todo_reminders))
+            .group(group(lang::settings::the_board().into(), board_columns))
             .group(group(lang::settings::what_to_write().into(), todo_words));
         let links = SettingPage::new(lang::common::links_label())
             .icon(pane_icon(Icon::Links))
@@ -2640,6 +2679,11 @@ fn templates_kept(model: &Model) -> AnyElement {
 
 /// The field a folder's name is typed in.
 fn name_field(input: &Entity<InputState>, palette: &Palette) -> Div {
+    named_field(input, lang::common::folder_name(), palette)
+}
+
+/// A field of a line, and what a screen reader calls it.
+fn named_field(input: &Entity<InputState>, name: &'static str, palette: &Palette) -> Div {
     div()
         .w(px(NAME_WIDTH))
         .h(px(26.))
@@ -2650,7 +2694,7 @@ fn name_field(input: &Entity<InputState>, palette: &Palette) -> Div {
         .bg(palette.field)
         .child(
             Input::new(input)
-                .aria_label(lang::common::folder_name())
+                .aria_label(name)
                 .appearance(false)
                 .bordered(false)
                 .px_0()
@@ -3067,6 +3111,24 @@ fn todo_reminders(model: &Model) -> AnyElement {
             )
         }))
         .into_any_element()
+}
+
+/// The columns of the board between To do and Done (the plan, section 3.14).
+fn board_columns(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let (about, colour): (SharedString, _) = match &model.columns_refused {
+        Some(refused) => (refused.clone(), palette.status(Status::Warning).mark),
+        None => (
+            lang::settings::the_columns_between_to_do_and().into(),
+            palette.secondary,
+        ),
+    };
+    labelled_row(
+        lang::settings::columns(),
+        caption(about, palette).text_color(colour),
+        named_field(&model.columns_input, lang::settings::columns(), palette),
+    )
+    .into_any_element()
 }
 
 /// What can be written in a todo to say when it is due. A click copies one.

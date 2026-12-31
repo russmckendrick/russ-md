@@ -407,29 +407,35 @@ pub enum NoTask {
     Already,
 }
 
-/// Ticks or unticks one checkbox item. The item is named by its text, as [`tasks`] gives
-/// it, so that a note which has changed since it was listed cannot have the wrong item
-/// ticked; `line` chooses between items with the same text.
+/// One checkbox item, named by its text, as [`tasks`] gives it, so that a note which has
+/// changed since it was listed cannot have the wrong item changed; `line` chooses between
+/// items with the same text.
+pub fn find_task(text: &str, wanted: &str, line: Option<usize>) -> Result<Task, NoTask> {
+    let wanted = wanted.trim();
+    let mut matching: Vec<Task> = tasks(text)
+        .into_iter()
+        .filter(|task| task.text == wanted && line.is_none_or(|line| task.line == line))
+        .collect();
+    match (matching.pop(), matching.is_empty()) {
+        (None, _) => Err(NoTask::NotFound),
+        (Some(task), true) => Ok(task),
+        (Some(last), false) => {
+            matching.push(last);
+            Err(NoTask::Several(
+                matching.iter().map(|task| task.line).collect(),
+            ))
+        }
+    }
+}
+
+/// Ticks or unticks one checkbox item, which [`find_task`] finds.
 pub fn set_task(
     text: &str,
     wanted: &str,
     line: Option<usize>,
     done: bool,
 ) -> Result<String, NoTask> {
-    let wanted = wanted.trim();
-    let matching: Vec<Task> = tasks(text)
-        .into_iter()
-        .filter(|task| task.text == wanted && line.is_none_or(|line| task.line == line))
-        .collect();
-    let task = match matching.as_slice() {
-        [] => return Err(NoTask::NotFound),
-        [task] => task,
-        several => {
-            return Err(NoTask::Several(
-                several.iter().map(|task| task.line).collect(),
-            ));
-        }
-    };
+    let task = find_task(text, wanted, line)?;
     if task.done == done {
         return Err(NoTask::Already);
     }
