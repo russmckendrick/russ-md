@@ -21,7 +21,6 @@ use gpui_kit::{
     component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
 };
 
-use crate::actions::SetNoteMode;
 use crate::actions::{
     AddImageFromUrl, AddImageOrFile, AddTagToOpenNote, AlignTableColumnCentre,
     AlignTableColumnLeft, AlignTableColumnRight, BringUpToday, CheckForUpdates, ChooseTemplate,
@@ -44,6 +43,7 @@ use crate::actions::{
     UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
+use crate::actions::{PasteWithFormatting, SetNoteMode};
 use crate::layout;
 use crate::main_window;
 use crate::pins;
@@ -391,6 +391,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::os_action(lang::common::cut(), Cut, OsAction::Cut),
                 MenuItem::os_action(lang::common::copy(), Copy, OsAction::Copy),
                 MenuItem::os_action(lang::common::paste(), Paste, OsAction::Paste),
+                MenuItem::action(lang::common::paste_with_formatting(), PasteWithFormatting),
                 MenuItem::os_action(lang::common::select_all(), SelectAll, OsAction::SelectAll),
                 MenuItem::action(lang::common::deselect_note(), DeselectNote),
                 MenuItem::separator(),

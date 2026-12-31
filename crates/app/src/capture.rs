@@ -39,7 +39,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::{
     Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, Context,
-    DisplayId, Entity, FontWeight, Global, InteractiveElement, IntoElement, KeyBinding,
+    DisplayId, Entity, Focusable, FontWeight, Global, InteractiveElement, IntoElement, KeyBinding,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
     Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
     base::Root,
@@ -51,12 +51,13 @@ use gpui_kit::{
     div, ease_out_quint, point, px, relative, size,
 };
 use russmd_core::link as saved_link;
+use russmd_core::pasted::{self, Keep, Pasted, Picture};
 use russmd_core::theme::Status;
 use russmd_core::{clip, daily, draft, images, lang, library, links, markdown, todo};
 
 use crate::actions::{
-    CaptureToInbox, CaptureToToday, CloseCapture, Destination, IgnoreSpelling, SaveQuickEntry,
-    SaveTodoCapture, SetOpenAfterSaving, SetQuickEntryDestination,
+    CaptureToInbox, CaptureToToday, CloseCapture, Destination, IgnoreSpelling, PasteWithFormatting,
+    SaveQuickEntry, SaveTodoCapture, SetOpenAfterSaving, SetQuickEntryDestination,
 };
 use crate::document::{self, NewNote, Outcome};
 use crate::keeping::{self, Then};
@@ -71,6 +72,7 @@ use crate::system;
 use crate::theme::{Palette, SANS};
 use crate::workspace;
 use crate::workspace::images::{self as pasting, Linked};
+use crate::workspace::rich;
 
 /// The key context of the panel, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "CapturePanel";
@@ -1031,6 +1033,96 @@ impl CaptureView {
         true
     }
 
+    /// Paste with Formatting, into the text. A todo and a link are one line, and take the
+    /// words alone. The pictures are fetched after that, and are linked to from the top of
+    /// the notes folder, as [`Self::link_images`] says. In text that has been sent by then
+    /// they stay on the web.
+    fn paste_with_formatting(
+        &mut self,
+        _: &PasteWithFormatting,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let takes_it = matches!(self.form, Form::Panel | Form::Box)
+            && self.input.read(cx).focus_handle(cx).is_focused(window);
+        let root = Session::global(cx).notes_folder().map(PathBuf::from);
+        let (Some(root), Some(html)) = (root, takes_it.then(rich::formatted).flatten()) else {
+            return rich::paste_words(window, cx);
+        };
+        let clock = &Session::global(cx).clock;
+        let keep = Keep {
+            root,
+            note: PathBuf::new(),
+            today: clock.today(),
+            stamp: clock.stamp(),
+        };
+        let read = {
+            let keep = keep.clone();
+            cx.background_spawn(async move { rich::read(&html, Some(&keep)) })
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let pasted = read.await;
+            let pictures = this.update_in(cx, |this, window, cx| {
+                this.put_formatted(pasted, window, cx)
+            });
+            let Ok(Some((near, pictures))) = pictures else {
+                return;
+            };
+            let fetched = cx.background_spawn(async move { rich::fetch(&pictures, &keep) });
+            let (saved, _) = fetched.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let text = this.input.read(cx).value();
+                let Some(swap) = pasted::swap(&text, Path::new(""), near, &saved) else {
+                    return;
+                };
+                let value = this.input.update(cx, |input, cx| {
+                    let selection = input.selected_range();
+                    input.set_selected_range(swap.range.clone(), cx);
+                    input.replace(swap.with.as_str(), window, cx);
+                    let selection = swap.moved(selection.start)..swap.moved(selection.end);
+                    input.set_selected_range(selection, cx);
+                    input.value().to_string()
+                });
+                Draft::keep(value, cx);
+                this.respell(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Puts what was pasted in the text, and gives the pictures that are to be fetched and
+    /// where they are.
+    fn put_formatted(
+        &mut self,
+        pasted: Option<Pasted>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(usize, Vec<Picture>)> {
+        let (text, selection) = {
+            let input = self.input.read(cx);
+            (input.value(), input.selected_range())
+        };
+        let near = selection.start;
+        let literal = markdown::scan(&text).literal_lines();
+        let change = pasted
+            .as_ref()
+            .filter(|pasted| !pasted.is_one_picture())
+            .and_then(|pasted| pasted::change(&text, selection, pasted, &literal));
+        let (Some(change), Some(pasted)) = (change, pasted) else {
+            rich::paste_words(window, cx);
+            return None;
+        };
+        let value = self.input.update(cx, |input, cx| {
+            input.set_selected_range(change.range, cx);
+            input.replace(change.with.as_str(), window, cx);
+            input.set_selected_range(change.select, cx);
+            input.value().to_string()
+        });
+        Draft::keep(value, cx);
+        self.respell(cx);
+        (!pasted.pictures.is_empty()).then_some((near, pasted.pictures))
+    }
+
     /// Writes links to the images now in `assets/` where the caret is, and says what
     /// could not be added. The links are from the top of the notes folder; [`Self::send`]
     /// makes them right for the note the text goes into.
@@ -1197,6 +1289,13 @@ impl CaptureView {
         entries.push(item(lang::common::cut(), selected, Box::new(Cut)));
         entries.push(item(lang::common::copy(), selected, Box::new(Copy)));
         entries.push(item(lang::common::paste(), true, Box::new(Paste)));
+        if matches!(self.form, Form::Panel | Form::Box) {
+            entries.push(item(
+                lang::common::paste_with_formatting(),
+                true,
+                Box::new(PasteWithFormatting),
+            ));
+        }
         entries.push(Entry::Separator);
         entries.push(item(lang::common::select_all(), true, Box::new(SelectAll)));
         entries
@@ -1567,6 +1666,7 @@ impl Render for CaptureView {
             .aria_label(form.title())
             .key_context(form.key_context())
             .on_action(cx.listener(Self::close_asked))
+            .on_action(cx.listener(Self::paste_with_formatting))
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::ignore_spelling));
         // Each form has its own ways to save.

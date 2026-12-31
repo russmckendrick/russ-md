@@ -6,6 +6,7 @@
 
 mod app;
 mod backdrop;
+mod clipboard;
 mod draw;
 mod editor;
 mod input;
@@ -181,6 +182,7 @@ impl Page {
             app.guesses = speller::guesses;
         }
         app.clock = notes.clock;
+        app.has_clipboard = clipboard::is_here();
         app.backdrop.still = backdrop::reduce_motion();
         let (jobs, todo) = mpsc::channel();
         let (tell, told) = mpsc::channel();
@@ -587,7 +589,10 @@ fn main_loop(page: &mut Page, terminal: &mut DefaultTerminal) -> io::Result<Ende
             };
             stale = true;
             if let Some(text) = app.copied.take() {
-                write_codes(&editor::clipboard(&text));
+                let html = app.copied_html.take();
+                if !html.is_some_and(|html| clipboard::copy(&text, &html)) {
+                    write_codes(&editor::clipboard(&text));
+                }
             }
             if app.mouse_on != mouse {
                 follow_mouse(app.mouse_on);
@@ -621,6 +626,9 @@ fn main_loop(page: &mut Page, terminal: &mut DefaultTerminal) -> io::Result<Ende
                     to,
                     replaces,
                 }) => save_outside(notes, tell, saving, to, replaces),
+                Some(Ask::PasteFormatted { rel, is_note }) => {
+                    clipboard::read(notes, tell, rel, is_note);
+                }
                 Some(Ask::ReadImport { kind, paths }) => read_import(notes, tell, kind, paths),
                 Some(Ask::Import) => {
                     if let Some((found, choices)) = app.import_to_write() {
@@ -672,6 +680,11 @@ fn main_loop(page: &mut Page, terminal: &mut DefaultTerminal) -> io::Result<Ende
         match app.due(Instant::now()) {
             Some(Ask::Preview { rel, links }) => pages.preview(rel, links),
             Some(Ask::Spell(lines)) => spell(lines, tell),
+            Some(Ask::FetchPictures {
+                rel,
+                near,
+                pictures,
+            }) => clipboard::fetch(notes, tell, rel, near, pictures),
             Some(Ask::LeaveFile(errand)) => return Ok(Ended::Back(errand)),
             Some(Ask::MakeMap(of)) => {
                 if let Some(found) = &app.found {
@@ -1284,6 +1297,9 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             let added = notes.add_image(&rel, &address, &fetched);
             return image(rel, added);
         }
+        Ask::PutPictures { rel, near, saved } => {
+            notes.put_pictures(&rel, near, &saved).map(|()| None)
+        }
         Ask::AddFile { rel, file } => {
             let added = notes.add_file(&rel, &file);
             return image(rel, added);
@@ -1307,6 +1323,8 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         | Ask::SaveOutside { .. }
         | Ask::MakeMap(_)
         | Ask::ReadImport { .. }
+        | Ask::PasteFormatted { .. }
+        | Ask::FetchPictures { .. }
         | Ask::Import
         | Ask::Spell(_)
         | Ask::Quit => Ok(None),

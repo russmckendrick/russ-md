@@ -57,6 +57,7 @@ use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
 use russmd_core::outside::Saved as OutsideSaved;
 use russmd_core::past::{Against, Shown as Version, Whose};
+use russmd_core::pasted::{Pasted, Picture, Saved};
 use russmd_core::pins::Pins;
 use russmd_core::reach::{Checks, Tally};
 use russmd_core::retag::Retag;
@@ -296,6 +297,23 @@ pub enum Ask {
         rel: PathBuf,
         file: PathBuf,
     },
+    /// Read what was copied, with its formatting, for the text that is written in.
+    PasteFormatted {
+        rel: PathBuf,
+        is_note: bool,
+    },
+    /// Fetch and save the pictures of what was pasted `near` a place in the note.
+    FetchPictures {
+        rel: PathBuf,
+        near: usize,
+        pictures: Vec<Picture>,
+    },
+    /// Put the addresses of those in the note, which has been closed since.
+    PutPictures {
+        rel: PathBuf,
+        near: usize,
+        saved: Saved,
+    },
     /// Ask which words in these lines are misspelt.
     Spell(Vec<String>),
     /// Teach the checker a word, for every app.
@@ -477,6 +495,19 @@ pub enum Told {
     Brought(Brought),
     /// The files that have been opened, the latest first.
     Recent(Vec<PathBuf>),
+    /// What was copied, as markdown if it had its formatting, and its words.
+    Formatted {
+        rel: PathBuf,
+        pasted: Option<Box<Pasted>>,
+        words: Option<String>,
+    },
+    /// The pictures of a paste that are saved now, and how many are not.
+    Pictures {
+        rel: PathBuf,
+        near: usize,
+        saved: Saved,
+        lost: usize,
+    },
     /// What there is to import, or why it cannot be, and the folder that it would go in.
     ImportRead {
         found: Result<Box<Importable>, String>,
@@ -992,6 +1023,10 @@ pub struct App {
     wished: Option<Ask>,
     /// Text for the clipboard, until it is put there.
     pub copied: Option<String>,
+    /// The same with its formatting, which goes beside it.
+    pub copied_html: Option<String>,
+    /// Whether the clipboard is this Mac's, and what is on it can be read.
+    pub has_clipboard: bool,
     pub help: bool,
     /// How far down the list of keys is, in a window too short for it.
     pub help_top: usize,
@@ -1111,6 +1146,8 @@ impl App {
             placing: false,
             wished: None,
             copied: None,
+            copied_html: None,
+            has_clipboard: false,
             help: false,
             help_top: 0,
             said: None,
@@ -1583,6 +1620,13 @@ impl App {
     pub fn told(&mut self, told: Told) {
         match told {
             Told::Mapped { of, map, first } => self.mapped(of, *map, first),
+            Told::Formatted { rel, pasted, words } => self.formatted(&rel, pasted, words),
+            Told::Pictures {
+                rel,
+                near,
+                saved,
+                lost,
+            } => self.pictures_saved(rel, near, saved, lost),
             Told::ImportRead { found, folder } => self.import_read(found, folder),
             Told::FileSaved(saved) => self.file_saved(saved),
             Told::Led(led) => self.led(led),

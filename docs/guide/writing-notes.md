@@ -250,6 +250,20 @@ The markers are `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and `[!CAUTION
 
 A callout inside a list or another quotation, or with words after its marker, is shown as a quotation.
 
+### Copying and pasting with formatting
+
+To keep the formatting of something you copied from a web page, an email or a word processor, choose **Edit → Paste with Formatting** or press `⌥⇧⌘V`. Its headings, lists, todos, tables, quotations, code, links, bold and italic become markdown. Fonts, sizes and colours are left behind. `⌘V` pastes the words alone.
+
+- `⌘Z` takes the whole paste back.
+- Pictures from the web arrive a moment after the text. Each is fetched once and saved in `assets/`, like [an image you add by its address](#images). If one cannot be fetched, the note keeps its web address and the app tells you.
+- In a table, in code and in front matter, only the words are pasted.
+- A character that markdown would act on, such as a `*`, or the `#` of a word that would become a tag, gets a `\` before it where it needs one, so that the text reads as it did on the page.
+- It works in the capture panel and the menu bar's quick entry box too.
+
+Text you copy from a note takes its formatting with it. Select it in the inline style, the read view or a saved page, press `⌘C`, and paste it into Mail, Pages or Word. An app that takes only plain text gets plain text. In the source style you copy the markdown itself.
+
+A link to another note is copied as its words, and an image from your notes folder as its description, because neither can be opened from another document.
+
 ### Emoji
 
 Write an emoji by its GitHub name between colons, such as `:tada:` or `:rocket:`. The read view, the inline style and the note list show the emoji; the note keeps the name. After `:` and two letters, the names that fit are offered. `↩` writes the one chosen.

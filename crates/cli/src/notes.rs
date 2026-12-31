@@ -27,10 +27,11 @@ use russmd_core::history::{self, By, History};
 use russmd_core::index::Index;
 use russmd_core::library::{self, Library};
 use russmd_core::links::{self, NewNote};
+use russmd_core::pasted::{self, Keep, Pasted, Picture};
 use russmd_core::settings::{self, Settings};
 use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
-use russmd_core::{APP_NAME, Error, daily, lang, link, shared, template, vault};
+use russmd_core::{APP_NAME, Error, daily, images, lang, link, shared, template, vault};
 
 pub use self::adding::{file_typed, files_typed};
 pub use self::filing::{Binned, Filed, Job};
@@ -439,6 +440,51 @@ impl Notes {
         let added = clip.save(&self.root, self.clock.today());
         let added = added.map_err(|problem| problem.to_string())?;
         Ok(clip.markdown(link, rel, added.as_ref().map(|added| added.rel.as_path())))
+    }
+
+    /// Reads HTML that was copied, as markdown. The pictures that came with it are saved for
+    /// the note at `rel`, and are left out where there is no such note.
+    pub fn read_pasted(&self, html: &str, rel: Option<&Path>) -> Option<Pasted> {
+        let keep = rel.map(|rel| self.keep_for(rel));
+        let mut pasted = pasted::read(html, keep.as_ref(), |_| {})?;
+        // One by itself has nowhere else to be pasted from in a terminal.
+        pasted.keep_held(|picture| {
+            let keep = keep.as_ref()?;
+            let added = picture.save(&keep.root, keep.today, &keep.stamp).ok()?;
+            Some(images::address(&keep.note, &added.rel))
+        });
+        Some(pasted)
+    }
+
+    fn keep_for(&self, rel: &Path) -> Keep {
+        Keep {
+            root: self.root.clone(),
+            note: rel.to_path_buf(),
+            today: self.clock.today(),
+            stamp: self.clock.stamp(),
+        }
+    }
+
+    /// Fetches the pictures of a paste and saves them. Gives those that are there now, and how
+    /// many are not.
+    pub fn save_pictures(&self, rel: &Path, pictures: &[Picture]) -> (pasted::Saved, usize) {
+        let (saved, failed) = pasted::save_all(pictures, &self.keep_for(rel));
+        (saved, failed.len())
+    }
+
+    /// Puts the pictures' new addresses in a note that was closed before they had arrived. One
+    /// that has gone since has no need of them.
+    pub fn put_pictures(
+        &self,
+        rel: &Path,
+        near: usize,
+        saved: &pasted::Saved,
+    ) -> Result<(), String> {
+        if !self.root.join(rel).is_file() {
+            return Ok(());
+        }
+        self.as_the_user(|| pasted::swap_in_file(&self.root, rel, near, saved))
+            .map(|_| ())
     }
 
     /// Puts a card where its address is in the note at `rel`, and gives back where the note

@@ -32,7 +32,8 @@ use russmd_core::theme::Status;
 use super::linking::Moved;
 use super::{Mode, SheetState, Workspace};
 use crate::actions::{
-    DescribeImage, DismissCallout, EditImageMarkdown, IgnoreSpelling, SetNoteMode, ToggleEditRead,
+    DescribeImage, DismissCallout, EditImageMarkdown, IgnoreSpelling, PasteWithFormatting,
+    SetNoteMode, ToggleEditRead,
 };
 use crate::callout::{self, Callout, Offer};
 use crate::code_tokens::KitHighlighter;
@@ -1608,6 +1609,11 @@ impl Workspace {
         ));
         entries.push(item(lang::common::copy(), selected, Box::new(Copy)));
         entries.push(item(lang::common::paste(), editable, Box::new(Paste)));
+        entries.push(item(
+            lang::common::paste_with_formatting(),
+            editable,
+            Box::new(PasteWithFormatting),
+        ));
         entries.push(Entry::Separator);
         entries.push(item(lang::common::select_all(), true, Box::new(SelectAll)));
         entries

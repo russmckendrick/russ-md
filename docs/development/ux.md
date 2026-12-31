@@ -187,6 +187,8 @@ After that it does nothing. The windows for one task (the capture panel, About, 
 
 A new key also has a menu item or a palette command, which shows it. Do not use a letter alone, except on a page with nothing to type in (Explore, Links), and do not take a key that macOS has a meaning for.
 
+**`⌘V` pastes the words and `⌥⇧⌘V` pastes them with their formatting.** The user chose this on 31 December 2026. In Apple's own apps that key does the opposite, so wherever the guide names it, it says what it does here. It is the one exception to the rule above.
+
 ## 6. Panels, sheets and menus
 
 | Kind | For | Closes with | Changes apply |
@@ -221,6 +223,8 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 **Lists that are offered while typing** come after `/`, `[[`, `#`, `:`, `> [!` and `due:`. They are all under the caret, or over it when there is no room. `↑` `↓` choose, `↩` or `⇥` takes one, a click does, and `esc` puts the list away and leaves what was typed. A list never takes the keyboard. **The grid for the size of a table** takes the place of the list after `/`, and is the same but for `←` and `→`, which it needs too: what is chosen from a list and needs one more answer is asked for there, and not in a sheet. What is new to put in a note goes in the list after `/` (`core::slash`) as well as in its menu, with the menu's name without "Insert".
 
 **`↩` goes on with what is being written.** In a list it starts the next item, and in an empty one it ends the list. In a table it starts the next row, and in an empty last one it leaves the table. `⇧↩` is always a plain new line. A new kind of block that repeats itself does the same.
+
+**Copying and pasting** (section 3.39 of the plan). What is copied where formatting is shown, in Inline, Read and a saved page, has its formatting for the apps that can take it. What is copied where markdown is shown is the markdown. Paste with Formatting is under Paste wherever Paste is, and does what Paste does where there is no formatting to be had or the text can only take words. A paste is one step for undo, and never waits for the web: what has to be fetched comes after the words.
 
 **A space is a space.** A letter or a space that is typed goes where the caret is, and the caret stays after it. Only `⇥`, `↩` and the arrows move it on.
 
@@ -384,6 +388,8 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Recording a shortcut by pressing it | A terminal passes on few keys with `⌃`, `⌥` or `⌘`, and not which they were. It is typed: ctrl+alt+space |
 | Printing, sharing and dragging | They belong to macOS. `o` opens the note in the app |
 | Opening a note in a window of its own | There is one page. The menu has Open in Russ.MD in its place |
+| Copying from a note with its formatting by selecting in it | The note that is read has no selection there, and a selection made by the terminal is only its words. Copy with Formatting, in the menu of a note and in that of the text, does it |
+| Pasting and copying with formatting over SSH | The clipboard is another computer's, so neither command can be used |
 | Opening again, at the next launch, the files from outside the notes that were open | A program in a terminal begins where it is told to. Open Recent lists them |
 | The icons of folders | A row has one cell for one. It has `■` in the folder's colour, and Customise Folder… has the icons by name, for the app to show |
 | Pictures and drawn diagrams, outside Ghostty and kitty | The terminal does not draw them. They are named |

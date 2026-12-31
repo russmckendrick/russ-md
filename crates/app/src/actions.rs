@@ -536,6 +536,8 @@ actions!(
         AddImageOrFile,
         /// Ask for the address of an image, to fetch it into `assets/` and link to it.
         AddImageFromUrl,
+        /// Paste what was copied as markdown, with its headings, lists, links and pictures.
+        PasteWithFormatting,
         /// Put away the bar that asks for an image's address.
         CloseImageBar,
         /// Make the change to an AI client that Settings is showing.
@@ -2422,6 +2424,8 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-b", ToggleBold, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-i", ToggleItalic, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-h", ToggleHighlight, Some(workspace::KEY_CONTEXT)),
+        // The main window, a note's own and the capture panel: whatever takes the text.
+        KeyBinding::new("cmd-alt-shift-v", PasteWithFormatting, None),
         KeyBinding::new("cmd-p", PrintNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-\\", ToggleSidebar, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new(
@@ -2942,6 +2946,10 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
             Box::new(AlignTableColumnRight),
         ),
         (lang::common::tidy_table(), Box::new(TidyTable)),
+        (
+            lang::common::paste_with_formatting(),
+            Box::new(PasteWithFormatting),
+        ),
         (lang::common::add_image_or_file(), Box::new(AddImageOrFile)),
         (
             lang::common::add_image_from_address(),

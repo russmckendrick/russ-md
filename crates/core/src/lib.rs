@@ -53,6 +53,8 @@ pub mod callout;
 mod carried;
 pub mod clients;
 pub mod clip;
+#[cfg(target_os = "macos")]
+pub mod clipboard;
 pub mod cloud;
 pub mod colour;
 #[cfg(unix)]
@@ -62,6 +64,7 @@ pub mod compared;
 pub mod complete;
 pub mod connecting;
 pub mod contours;
+pub mod copied;
 pub mod daily;
 pub mod dates;
 pub mod day;
@@ -110,6 +113,7 @@ pub mod page;
 pub mod paper;
 pub mod passage;
 pub mod past;
+pub mod pasted;
 #[cfg(target_os = "macos")]
 pub mod picture;
 pub mod pins;

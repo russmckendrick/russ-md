@@ -60,6 +60,10 @@ pub enum Wish {
     Close,
     /// Put this on the clipboard.
     Copy(String),
+    /// Put this there with its formatting, which is HTML.
+    CopyFormatted(String, String),
+    /// Paste what is there, with its formatting.
+    PasteFormatted,
     /// Ask what is at this address, which has just been pasted.
     Ask(Link),
     /// Choose the note that a link is to go to.

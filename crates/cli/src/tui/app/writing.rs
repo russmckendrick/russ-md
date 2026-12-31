@@ -11,6 +11,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Position, Rect};
 use russmd_core::clip::{Clip, Link};
+use russmd_core::pasted::{Pasted, Saved};
 use russmd_core::{fetch, note, template, vault};
 
 use super::filing::Wanted;
@@ -268,6 +269,62 @@ impl App {
         self.say(problem, true);
     }
 
+    // ----- With its formatting ---------------------------------------------------------------
+
+    pub(super) fn copy_formatted(&mut self, words: String, html: Option<String>) {
+        self.copied = Some(words);
+        self.copied_html = html;
+        self.say(lang::common::copied().to_owned(), false);
+    }
+
+    /// What was copied has been read. It goes in with its formatting, or as `⌘V` pastes it
+    /// where only words can go and when it had none.
+    pub(super) fn formatted(
+        &mut self,
+        rel: &Path,
+        pasted: Option<Box<Pasted>>,
+        words: Option<String>,
+    ) {
+        let Some(editor) = self.editor.as_mut().filter(|editor| editor.rel == rel) else {
+            return;
+        };
+        let near = editor.selection().start;
+        let pasted = pasted.filter(|pasted| editor.put_formatted(pasted, Instant::now()));
+        let Some(pasted) = pasted else {
+            return match words {
+                Some(words) => self.editor_paste(&words),
+                None => self.say(lang::terminal::nothing_has_been_copied().to_owned(), true),
+            };
+        };
+        // Beside a file that is not a note there is no place for them: they stay on the web.
+        if self.file.is_none() && !pasted.pictures.is_empty() {
+            self.asks.push_back(Ask::FetchPictures {
+                rel: rel.to_path_buf(),
+                near,
+                pictures: pasted.pictures,
+            });
+        }
+    }
+
+    /// The pictures of a paste have arrived: their addresses go in the text, so that it can be
+    /// undone, or straight into the file if it is not written in any more.
+    pub(super) fn pictures_saved(&mut self, rel: PathBuf, near: usize, saved: Saved, lost: usize) {
+        if lost > 0 {
+            let what = lang::editing::pictures_were_not_saved(lost);
+            let why = lang::editing::the_website_did_not_send_them(lost);
+            self.say(format!("{what}. {why}"), true);
+        }
+        if saved.is_empty() {
+            return;
+        }
+        match self.editor.as_mut().filter(|editor| editor.rel == rel) {
+            Some(editor) => {
+                editor.put_pictures(near, &saved, Instant::now());
+            }
+            None => self.asks.push_back(Ask::PutPictures { rel, near, saved }),
+        }
+    }
+
     /// Does a command in the text of the note that is written in.
     pub(super) fn make(&mut self, make: &Make) -> Option<Ask> {
         let wish = self.editor.as_mut()?.carry_out(make, Instant::now());
@@ -309,6 +366,13 @@ impl App {
                 }
             }
             Some(Wish::Copy(text)) => self.copied = Some(text),
+            Some(Wish::CopyFormatted(text, html)) => self.copy_formatted(text, Some(html)),
+            Some(Wish::PasteFormatted) => {
+                self.wished = Some(Ask::PasteFormatted {
+                    rel: editor.rel.clone(),
+                    is_note: self.file.is_none(),
+                });
+            }
             Some(Wish::Ask(link)) => {
                 let rel = editor.rel.clone();
                 self.preview(rel, vec![link]);

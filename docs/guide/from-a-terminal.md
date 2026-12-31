@@ -380,7 +380,7 @@ Cells copied from a spreadsheet are pasted as a table, or into the table you are
 
 #### The menu of the text
 
-Press `⌃O`, or right-click, while you write. On a misspelt word, which is underlined in red, it begins with what the word may have been meant to be, and with **Learn Spelling** and **Ignore Spelling**. In a table it has **Table**, to add, move, delete and align rows and columns. **Commands…**, or `:`, lists every command for the text by its name. Spelling is checked if it is in the app, in **Settings → Editor**.
+Press `⌃O`, or right-click, while you write. On a misspelt word, which is underlined in red, it begins with what the word may have been meant to be, and with **Learn Spelling** and **Ignore Spelling**. In a table it has **Table**, to add, move, delete and align rows and columns. **Copy with Formatting** copies what you selected so that it goes into Mail or Word formatted, and **Paste with Formatting** [turns what you copied from a web page or a document into markdown](writing-notes.md#copying-and-pasting-with-formatting), which `⌘V` in a terminal cannot do. Both need the clipboard of the Mac that `russmd` runs on, so they cannot be used over SSH. **Commands…**, or `:`, lists every command for the text by its name. Spelling is checked if it is in the app, in **Settings → Editor**.
 
 Paste the address of a web page or a video on a line of its own and it becomes a [card](writing-notes.md#links-as-cards) a moment later, as it does in the app. `⌃Z` brings the address back. Move onto a card to see and change its markdown. An address that is already in a note stays as it is: cut it and paste it again to make it a card.
 

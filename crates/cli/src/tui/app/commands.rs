@@ -14,7 +14,7 @@ use russmd_core::library::{self, INBOX_FOLDER, SortBy};
 use russmd_core::settings::SidebarRow;
 use russmd_core::sketch::Family;
 use russmd_core::table::{self, Align};
-use russmd_core::{address, article, lang, link, template, vault};
+use russmd_core::{address, article, copied, lang, link, template, vault};
 
 use super::diagrams::Drawing;
 use super::filing::Wanted;
@@ -96,6 +96,8 @@ pub enum Command {
     RemoveTag(String),
     CopyLink,
     CopyAddress,
+    /// Copy the whole of the note that is read, with its formatting.
+    CopyFormatted,
     /// The details of a saved link, the text of its page, and asking for either again.
     Details,
     Read,
@@ -203,6 +205,7 @@ impl Command {
                 | Do::Open
                 | Do::Rename
                 | Do::CopyLink
+                | Do::CopyFormatted
                 | Do::ShowInFinder
                 | Do::Export(_)
                 | Do::ExploreNote
@@ -531,6 +534,11 @@ impl App {
                 let note = self.a_note(on)?;
                 self.copied = Some(address::of_note(&note));
                 self.say(lang::common::copied().to_owned(), false);
+            }
+            Command::CopyFormatted => {
+                let text = self.text_of(&on?)?.to_owned();
+                let html = copied::html(&text, &(0..text.len()));
+                self.copy_formatted(text, html);
             }
             Command::CopyAddress => {
                 let address = self.saved(&on?)?.page.address.clone();
@@ -1008,6 +1016,12 @@ impl App {
                 "",
                 Do::FoldAll(false),
             ),
+            (
+                is_note && self.has_clipboard,
+                lang::common::copy_with_formatting(),
+                "",
+                Do::CopyFormatted,
+            ),
             (about, Kind::Html.label(), "", Do::Export(Kind::Html)),
             (about, Kind::Pdf.label(), "", Do::Export(Kind::Pdf)),
             (true, lang::common::quick_capture(), "a", Do::QuickCapture),
@@ -1393,6 +1407,14 @@ impl App {
         all.extend([
             named(info, Command::NoteInfo),
             named(versions, Command::ShowHistory),
+        ]);
+        if self.has_clipboard {
+            all.push(text(
+                lang::common::paste_with_formatting(),
+                Make::PasteFormatted,
+            ));
+        }
+        all.extend([
             text(lang::common::add_image_or_file(), Make::File),
             text(lang::common::add_image_from_address(), Make::Image),
         ]);
@@ -1451,7 +1473,19 @@ impl App {
         menu.extend([
             text(lang::common::cut(), "⌃X", Make::Cut).usable(selected),
             text(lang::common::copy(), "⌃C", Make::Copy).usable(selected),
+            text(
+                lang::common::copy_with_formatting(),
+                "",
+                Make::CopyFormatted,
+            )
+            .usable(selected && self.has_clipboard),
             text(lang::common::paste(), "⌃V", Make::Paste),
+            text(
+                lang::common::paste_with_formatting(),
+                "",
+                Make::PasteFormatted,
+            )
+            .usable(self.has_clipboard),
             Offer::rule(),
             text(lang::common::select_all(), "", Make::SelectAll),
             Offer::rule(),
@@ -1607,6 +1641,13 @@ impl App {
             item(lang::folders::explore_links(), "", Do::ExploreNote),
             item(lang::folders::copy_link(), "", Do::CopyLink),
         ];
+        if self.has_clipboard {
+            menu.push(item(
+                lang::common::copy_with_formatting(),
+                "",
+                Do::CopyFormatted,
+            ));
+        }
         let conflict = vault::conflict_original(rel).filter(|note| self.has(note));
         if conflict.is_some() {
             let compare = lang::folders::compare_with_original();

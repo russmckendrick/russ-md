@@ -301,26 +301,39 @@ impl Workspace {
         let Some((line, with)) = self.place_for_clip(note, link, near, card, cx) else {
             return;
         };
+        // The caret after the address is after the card.
+        let card_end = line.start + with.trim_end().len();
+        let moved = |offset: usize| {
+            if offset > line.end {
+                offset - line.end + line.start + with.len()
+            } else if offset > line.start {
+                card_end
+            } else {
+                offset
+            }
+        };
+        self.change_apart(line.clone(), &with, moved, window, cx);
+    }
+
+    /// Puts `with` in place of `range` of the note, as a step of its own for undo, while the
+    /// user may be writing somewhere else in it. Whatever is selected by now stays selected:
+    /// `moved` says where a place in the note is afterwards.
+    pub(super) fn change_apart(
+        &mut self,
+        range: std::ops::Range<usize>,
+        with: &str,
+        moved: impl Fn(usize) -> usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.inline.update(cx, |inline, _| inline.settle());
         self.editor.update(cx, |editor, cx| {
-            // Whatever is selected by now stays selected. The caret after the address is
-            // after the card.
             let (selection, reversed) = (editor.selected_range(), editor.is_selection_reversed());
-            let card_end = line.start + with.trim_end().len();
-            let moved = |offset: usize| {
-                if offset > line.end {
-                    offset - line.end + line.start + with.len()
-                } else if offset > line.start {
-                    card_end
-                } else {
-                    offset
-                }
-            };
-            // The line is not selected first, or undoing this would leave the address
-            // selected, for the next letter typed to take its place.
+            // The text is not selected first, or undoing this would leave it selected, for
+            // the next letter typed to take its place.
             let text = editor.value();
-            let units = inline::to_utf16(&text, line.start)..inline::to_utf16(&text, line.end);
-            editor.replace_text_in_range(Some(units), &with, window, cx);
+            let units = inline::to_utf16(&text, range.start)..inline::to_utf16(&text, range.end);
+            editor.replace_text_in_range(Some(units), with, window, cx);
             let selection = moved(selection.start)..moved(selection.end);
             editor.set_selected_range_with_direction(selection, reversed, cx);
         });
@@ -751,7 +764,7 @@ impl Workspace {
         };
         let text = PathBuf::from(&path)
             .extension()
-            .is_some_and(|extension| extension == "tsv" || extension == "txt");
+            .is_some_and(|extension| ["tsv", "txt", "html"].iter().any(|text| extension == *text));
         if text {
             match std::fs::read_to_string(&path) {
                 Ok(text) => {

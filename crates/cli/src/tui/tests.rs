@@ -20,6 +20,7 @@ mod organising;
 mod outside;
 mod over;
 mod past;
+mod pasting;
 mod preferences;
 mod reaching;
 mod saved;

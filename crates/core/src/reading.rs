@@ -69,7 +69,7 @@ fn options() -> ParseOptions {
 
 /// Parses `text`, or returns `None` where the parser cannot. `markdown` 1.0.0 panics on
 /// some inputs, and a note must never take the app down.
-fn parse(text: &str) -> Option<Node> {
+pub(crate) fn parse(text: &str) -> Option<Node> {
     std::panic::catch_unwind(|| markdown::to_mdast(text, &options()))
         .ok()
         .and_then(Result::ok)

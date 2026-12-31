@@ -30,8 +30,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Anchor as Corner, AnyElement, App, AppContext, AvailableSpace, Bounds, ClipboardItem, Context,
-    Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable,
+    Anchor as Corner, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, Element,
+    ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable,
     GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Style, Styled,
@@ -57,6 +57,7 @@ use gpui_kit::{
     px, relative, size,
 };
 use lsp_types::CompletionItem;
+use russmd_core::copied;
 use russmd_core::embed::{self, Embeds};
 use russmd_core::formatting;
 use russmd_core::inline::{self, Alignment};
@@ -70,12 +71,12 @@ use russmd_core::table;
 use super::folding::{self, Folding};
 use super::format_bar;
 use super::linking::Linked;
-use super::{Mode, Workspace};
+use super::{Mode, Workspace, rich};
 use crate::actions::{
     AddToDiagram, ChooseInDiagram, DescribeImage, EditCode, EditDiagramDetails, EditDiagramLabel,
     EditDiagramSource, EditImageMarkdown, MoveDiagramPartDown, MoveDiagramPartUp, NewTableRow,
-    NextListItem, NextTableCell, OpenClip, OpenFile, OpenLink, PreviousTableCell,
-    RemoveDiagramPart, ReverseDiagramLine,
+    NextListItem, NextTableCell, OpenClip, OpenFile, OpenLink, PasteWithFormatting,
+    PreviousTableCell, RemoveDiagramPart, ReverseDiagramLine,
 };
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SANS};
@@ -1384,6 +1385,32 @@ impl InlineEditor {
         (text.get(selection) != Some(&copied)).then_some(copied)
     }
 
+    /// The part of the note that is selected, as it is written.
+    fn selected(&self, cx: &App) -> String {
+        let editor = self.editor.read(cx);
+        let text = editor.value();
+        let selected = text.get(editor.selected_range());
+        selected.unwrap_or_default().to_owned()
+    }
+
+    /// Whether marks at the ends of what is selected are out of sight.
+    pub(super) fn hides_marks(&self, cx: &App) -> bool {
+        Session::global(cx).settings.editor_style() == russmd_core::settings::EditorStyle::Inline
+            && self.revealed.is_none()
+            && self.picture_selected(cx).is_none()
+    }
+
+    /// What is selected with its formatting, for another app. `None` for a picture, and
+    /// where the markdown itself is on show.
+    fn copied_as_html(&self, cx: &App) -> Option<String> {
+        let editor = self.editor.read(cx);
+        let selection = editor.selected_range();
+        let is_drawn = self.revealed.is_none() && self.picture_selected(cx).is_none();
+        (is_drawn && !selection.is_empty())
+            .then(|| copied::html(&editor.value(), &selection))
+            .flatten()
+    }
+
     /// Puts `with` in place of what is selected, or deletes it, when marks that are out of
     /// sight have to go or to stay with it. Says whether that was so. If not, it is the
     /// editor's to do.
@@ -2177,17 +2204,6 @@ fn rows(geometry: &LeafGeometry, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
         at = here;
     }
     rows
-}
-
-/// Puts what was cut on the clipboard. A driver run can ask for the user's to be left
-/// alone, and is told what it was.
-fn keep_copied(text: String, cx: &mut App) {
-    #[cfg(feature = "driver")]
-    if std::env::var_os("RUSSMD_DRIVER_KEEP_CLIPBOARD").is_some() {
-        eprintln!("russmd: copied: {}", text.replace('\n', "\\n"));
-        return;
-    }
-    cx.write_to_clipboard(ClipboardItem::new_string(text));
 }
 
 /// What a link's popover says of where the link goes.
@@ -3517,6 +3533,11 @@ impl Render for InlineEditor {
                 }
                 this.settle();
             }))
+            // The rest of it is the workspace's to do, with the marks in one step.
+            .capture_action(cx.listener(|this, _: &PasteWithFormatting, window, cx| {
+                this.line_beside(true, window, cx);
+                this.settle();
+            }))
             .capture_action(cx.listener(|this, _: &Undo, _, _| this.settle()))
             .capture_action(cx.listener(|this, _: &Redo, _, _| this.settle()))
             .size_full()
@@ -3601,8 +3622,11 @@ impl Render for InlineEditor {
             }))
             .capture_action(cx.listener(|this, _: &Copy, _, cx| {
                 this.tidy(cx);
-                if let Some(copied) = this.copied(cx) {
-                    keep_copied(copied, cx);
+                let html = this.copied_as_html(cx);
+                let words = this.copied(cx);
+                if html.is_some() || words.is_some() {
+                    let words = words.unwrap_or_else(|| this.selected(cx));
+                    rich::keep(words, html, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -3734,15 +3758,15 @@ impl Render for InlineEditor {
             }))
             .capture_action(cx.listener(|this, _: &Cut, window, cx| {
                 this.tidy(cx);
-                let selected = this.copied(cx).unwrap_or_else(|| {
-                    let editor = this.editor.read(cx);
-                    let text = editor.value();
-                    text.get(editor.selected_range())
-                        .unwrap_or_default()
-                        .to_owned()
-                });
+                let words = this.copied(cx).unwrap_or_else(|| this.selected(cx));
+                let html = this.copied_as_html(cx);
                 if this.replace_drawn("", window, cx) {
-                    keep_copied(selected, cx);
+                    rich::keep(words, html, cx);
+                    cx.stop_propagation();
+                } else if html.is_some() {
+                    rich::keep(words, html, cx);
+                    this.editor
+                        .update(cx, |editor, cx| editor.replace("", window, cx));
                     cx.stop_propagation();
                 }
             }))

@@ -235,27 +235,27 @@ fn folded(words: &str) -> String {
 
 // ----- The tags ----------------------------------------------------------------------------
 
-enum Kind {
+pub(crate) enum Kind {
     Text(String),
     Element(String),
 }
 
-struct Node {
-    kind: Kind,
-    attributes: Vec<(String, String)>,
-    parent: usize,
-    children: Vec<usize>,
+pub(crate) struct Node {
+    pub(crate) kind: Kind,
+    pub(crate) attributes: Vec<(String, String)>,
+    pub(crate) parent: usize,
+    pub(crate) children: Vec<usize>,
 }
 
 impl Node {
-    fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         match &self.kind {
             Kind::Element(name) => name,
             Kind::Text(_) => "",
         }
     }
 
-    fn attribute(&self, wanted: &str) -> &str {
+    pub(crate) fn attribute(&self, wanted: &str) -> &str {
         self.attributes
             .iter()
             .find(|(name, _)| name == wanted)
@@ -275,7 +275,7 @@ impl Node {
 
 /// The page's tags. A node comes after its parent, so going through them backwards meets
 /// every child before what it is in.
-struct Tree(Vec<Node>);
+pub(crate) struct Tree(pub(crate) Vec<Node>);
 
 const VOID: [&str; 14] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
@@ -323,12 +323,12 @@ const BLOCKS: [&str; 34] = [
 ];
 const TABLE_PARTS: [&str; 6] = ["thead", "tbody", "tfoot", "tr", "td", "th"];
 
-fn is_block(name: &str) -> bool {
+pub(crate) fn is_block(name: &str) -> bool {
     BLOCKS.contains(&name) || TABLE_PARTS.contains(&name)
 }
 
 impl Tree {
-    fn parse(text: &str) -> Tree {
+    pub(crate) fn parse(text: &str) -> Tree {
         let mut tree = Tree(vec![Node {
             kind: Kind::Element("html".to_owned()),
             attributes: Vec::new(),
@@ -1018,7 +1018,7 @@ impl Writer<'_> {
     }
 }
 
-fn indented(text: &str, by: usize) -> String {
+pub(crate) fn indented(text: &str, by: usize) -> String {
     let space = " ".repeat(by);
     let mut lines = text.split('\n');
     let mut out = lines.next().unwrap_or_default().to_owned();
@@ -1077,7 +1077,7 @@ fn strong(text: &str, mark: &str) -> String {
     )
 }
 
-fn code_words(text: &str) -> String {
+pub(crate) fn code_words(text: &str) -> String {
     let longest = text
         .split(|c| c != '`')
         .map(str::len)
@@ -1177,7 +1177,7 @@ impl Inline {
     }
 }
 
-fn escaped(word: &str) -> String {
+pub(crate) fn escaped(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
     for c in word.chars() {
         if matches!(
@@ -1192,7 +1192,7 @@ fn escaped(word: &str) -> String {
 }
 
 /// A line that begins as an item of a list does, or a rule, with its mark escaped.
-fn not_a_mark(line: &str) -> String {
+pub(crate) fn not_a_mark(line: &str) -> String {
     if line.starts_with(['-', '+']) {
         return format!("\\{line}");
     }

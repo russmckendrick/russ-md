@@ -7,11 +7,12 @@ use std::time::Instant;
 use russmd_core::callout::{self, Callout};
 use russmd_core::formatting::{self, Block, Change, Emphasis};
 use russmd_core::markdown::Scan;
+use russmd_core::pasted::{self, Pasted, Saved};
 use russmd_core::sketch::{self, Family};
-use russmd_core::{links, repeat, table};
+use russmd_core::{copied, links, repeat, table};
 
 use super::over::Asked;
-use super::{Editor, Wish};
+use super::{Editor, Wish, is_direction};
 
 /// Something that is done where the caret or the selection is.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,7 +33,9 @@ pub enum Make {
     Correct(Range<usize>, String),
     Cut,
     Copy,
+    CopyFormatted,
     Paste,
+    PasteFormatted,
     SelectAll,
 }
 
@@ -116,6 +119,12 @@ impl Editor {
             }
             Make::Cut => return self.cut(now),
             Make::Copy => return self.copy(),
+            Make::CopyFormatted => {
+                let words = text.get(at.clone())?.to_owned();
+                let html = copied::html(text, &at)?;
+                return Some(Wish::CopyFormatted(words, html));
+            }
+            Make::PasteFormatted => return Some(Wish::PasteFormatted),
             Make::Paste => {
                 let text = self.area.yank_text();
                 return self.paste(&text, now).map(Wish::Ask);
@@ -130,6 +139,42 @@ impl Editor {
             self.make(&change, now);
         }
         None
+    }
+
+    /// Puts in what was copied with its formatting. `false` where only words can go.
+    pub fn put_formatted(&mut self, pasted: &Pasted, now: Instant) -> bool {
+        let at = self.selection();
+        self.read_marks();
+        let literal = self.scan.literal_lines();
+        let Some(mut change) = pasted::change(&self.text, at, pasted, &literal) else {
+            return false;
+        };
+        // Nothing that a terminal would act on goes in, as with any other paste.
+        let kept = |c: &char| *c == '\n' || !(c.is_control() || is_direction(*c));
+        let with: String = change.with.replace('\t', "    ");
+        change.with = with.chars().filter(kept).collect();
+        let end = change.range.start + change.with.trim_end_matches('\n').len();
+        change.select = end..end;
+        self.make(&change, now);
+        true
+    }
+
+    /// Puts the addresses of pictures that are saved now in the text. The caret stays with the
+    /// words it is by. `false` if they are not there any more.
+    pub fn put_pictures(&mut self, near: usize, saved: &Saved, now: Instant) -> bool {
+        let at = self.selection();
+        self.read_marks();
+        let Some(swap) = pasted::swap(&self.text, &self.rel, near, saved) else {
+            return false;
+        };
+        let select = swap.moved(at.start)..swap.moved(at.end);
+        let change = Change {
+            range: swap.range,
+            with: swap.with,
+            select,
+        };
+        self.make(&change, now);
+        true
     }
 
     pub(super) fn copy(&mut self) -> Option<Wish> {

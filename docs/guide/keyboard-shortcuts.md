@@ -143,10 +143,13 @@ The editor takes the usual macOS keys for text.
 | `⌘Z` | Undo |
 | `⇧⌘Z` | Redo |
 | `⌘X`, `⌘C`, `⌘V` | Cut, copy and paste |
+| `⌥⇧⌘V` | Paste with formatting |
 | `⌘A` | Select all |
 | `⌥⌫` | Delete the word before the caret |
 
 `⌘V` also pastes an image from the clipboard, and cells copied from a spreadsheet as a table. See [Writing notes](writing-notes.md#images).
+
+In many Mac apps `⌥⇧⌘V` pastes text without its formatting. In Russ.MD it is the other way round: `⌘V` pastes the words, and `⌥⇧⌘V` keeps the headings, lists and links. See [Copying and pasting with formatting](writing-notes.md#copying-and-pasting-with-formatting).
 
 In a table these keys move through it instead. See [Writing notes](writing-notes.md#tables).
 

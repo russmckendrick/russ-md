@@ -99,6 +99,8 @@ ignore-spelling = "Ignore Spelling"
 cut = "Cut"
 copy = "Copy"
 paste = "Paste"
+copy-with-formatting = "Copy with Formatting"
+paste-with-formatting = "Paste with Formatting"
 select-all = "Select All"
 todo = "Todo"
 open-in-russ-md-after-saving = "Open in Russ.MD after saving"
@@ -816,6 +818,8 @@ images-and-files-are-added-in = "Images and files are added in the edit view"
 press-e-to-edit-the-note = "Press ⌘E to edit the note, then add it again."
 the-file-was-saved-but-not = "The file was saved, but not added to a note"
 the-note-it-was-for-is = "The note it was for is no longer open. It is in the notes folder at {places}."
+pictures-were-not-saved = { one = "A picture was not saved", other = "{count} pictures were not saved" }
+the-website-did-not-send-them = { one = "Its website did not send it, so the note has its web address instead.", other = "Their websites did not send them, so the note has their web addresses instead." }
 address-of-an-image = "Address of an image"
 fetching = "Fetching…"
 to-add = "↩ to add"
@@ -1588,6 +1592,7 @@ russ-md-wants-to = "Russ.MD wants to {why}."
 
 # The version of the app that runs in a terminal: its messages, the line of keys at the foot, and the list of keys behind ?.
 [terminal]
+nothing-has-been-copied = "Nothing has been copied"
 add-the-table = "add the table"
 columns = "columns"
 rows = "rows"

@@ -42,6 +42,7 @@ mod palette;
 mod picking;
 mod pinning;
 mod reading;
+pub(crate) mod rich;
 mod saved;
 mod search;
 mod slash;
@@ -3046,6 +3047,7 @@ impl Workspace {
             .on_action(cx.listener(Self::set_notes_pinned))
             .on_action(cx.listener(Self::add_image_or_file))
             .on_action(cx.listener(Self::add_image_from_url))
+            .on_action(cx.listener(Self::paste_with_formatting))
             .on_action(cx.listener(Self::close_image_bar))
             .on_action(cx.listener(Self::share_open_note))
             .on_action(cx.listener(Self::share_notes))

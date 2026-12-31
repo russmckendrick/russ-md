@@ -20,7 +20,9 @@ use gpui_kit::{
     base::text::{
         CaretAffinity, MarkdownExtensions, TextView, TextViewState, editor_host::parse_markdown,
     },
-    canvas, div, ease_out_quint, fill, img, point, px,
+    canvas,
+    component::input::Copy,
+    div, ease_out_quint, fill, img, point, px,
 };
 use russmd_core::reading::{self, LinkTarget, ReadSource};
 use russmd_core::repeat;
@@ -28,7 +30,7 @@ use russmd_core::theme::Status;
 
 use super::finding::Jump;
 use super::inline;
-use super::{Mode, Workspace};
+use super::{Mode, Workspace, rich};
 use crate::actions::{
     CloseDiagram, EditCode, EnlargeDiagram, OpenFile, OpenLink, OpenWikiLink, ShowTag, ToggleTask,
 };
@@ -800,6 +802,14 @@ impl Workspace {
             .external_scrollbar(true)
     }
 
+    /// The markdown that a reader is showing.
+    fn text_of(&self, view: &gpui_kit::Entity<TextViewState>) -> Option<String> {
+        if *view == self.reader {
+            return Some(self.read.as_ref()?.source.text().to_owned());
+        }
+        self.saved.text_in(view)
+    }
+
     pub(super) fn reader_page(
         id: &'static str,
         view: &gpui_kit::Entity<TextViewState>,
@@ -817,6 +827,15 @@ impl Workspace {
             .justify_center()
             .pt(px(reader::PAGE_TOP))
             .px(px(reader::PAGE_SIDE))
+            .capture_action(cx.listener({
+                let view = view.clone();
+                move |this, _: &Copy, window, cx| {
+                    let text = this.text_of(&view);
+                    if rich::copy_read(&view, text.as_deref(), window, cx) {
+                        cx.stop_propagation();
+                    }
+                }
+            }))
             // The view scrolls under the pointer; the margins beside it scroll it too.
             .on_scroll(cx.listener(move |_, event: &ScrollEvent, window, cx| {
                 if list.viewport_bounds().contains(&event.position) {

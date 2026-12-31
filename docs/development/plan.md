@@ -131,6 +131,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 94 | Templates are managed in Settings, and four come with the app | On 28 December 2026 the user wrote: "we show some example templates in the settings - can we have those as defaults - also make the templates folder hidden in the folder list please - they should be managed via the settings area only". Asked what a default is, they chose that the four stay in the app and not that they are written to the folder: listed with the user's own from the start, a file once changed, and gone once removed. So nothing is written to the notes folder until one of them is changed. The templates' folder is left out of Folders in the sidebar, and rename, duplicate, delete and what a template is used for are on its card in Settings → Templates. Decision 59 stands, for a template of the user's own is a note in a folder. In decision 85 Add to Your Templates goes, and so does what the panel's cards had for managing them. Told that the folder was still in Move To, and its notes in All notes, search and the palette, they chose: "All notes and Move To. Leave them out of both; search and ⌘K still find them". Section 3.32 |
 | 95 | What other notes apps have that this does not | On 31 December 2026 the user asked: "please do a quick review against other Markdown editors and notes apps - are we missing anything feature wise?" Of the ways on they chose "Plan them all", to have the gaps written into the plan as milestones for them to order, with nothing built, and then took one out: "Ignore 6. more importers". The rest were put in order the same day, "Quick wins first", and are milestones 26 to 33 (section 6.1). Only the order is agreed: each one's design is still to be. |
 | 96 | A board for todos and then for notes, with nothing in a database | On 31 December 2026 the user asked: "Think we can also add a Kanban board view to the todos / notes? think will need to to track them using an internal database - maybe SQLite?" Told that a card's column can be written in the todo's own line, as its due day is, and in a note's front matter, and that a database would lose a card whose line is changed in another app and would not go with the notes to another Mac, they chose "Plan the board": "Write it into the plan as milestone 34, todos then notes; build nothing yet". So the goal of plain files in section 1 stands: nothing is stored in a database. The design is still to be agreed ([section 6.2](#62-milestone-34-a-board)) |
+| 97 | `⌘V` pastes the words, and another key their formatting | On 31 December 2026, before milestone 28 was built, the user was asked which way round the two should be. They chose "Words alone, as now": `⌘V` stays as it is and `⌥⇧⌘V` pastes with formatting, which is the opposite of what the review suggested and of what that key does in Apple's own apps. For the pictures in a paste they chose "Save them to assets": each is fetched once from its website and saved in `assets/`, as an image added by its address is (section 3.39) |
 
 ## 3. How it behaves
 
@@ -1639,6 +1640,32 @@ Decision 92, built 27 December 2026. `core::formatting::next_item` works it out,
 - **What is left alone.** Code, front matter, and a line that is no item. In a table `↩` is for the table (section 3.16). While notes, tags or the list after a slash are offered `↩` takes what is offered. With words selected, and with `⇧`, it breaks the line as it always did.
 - One press is one step for undo.
 
+### 3.39 Text with its formatting
+
+Milestone 28 and decision 97, built 31 December 2026. `core::clipboard` asks macOS's pasteboard, `core::pasted` makes markdown of what it has, and `core::copied` makes HTML of a part of a note.
+
+**Pasting.** Paste with Formatting (`⌥⇧⌘V`) is in the Edit menu, the text's context menu, the palette and the capture panel. `⌘V` pastes the words, an image, a file, cells or an address as it did.
+
+- **What is read** is the HTML on the clipboard. An app that puts rich text there and no HTML, as TextEdit and Pages do, has it turned into HTML by macOS. With neither, it does what `⌘V` does. So it does in code, in front matter and in a table, where only words can go, and for a picture that was copied by itself.
+- **What is kept** is what markdown has marks for: headings at their own level, lists in lists, todos, tables, quotations, code with its language, links to the web and to mail, bold, italic, struck through and highlighted. A formula drawn by KaTeX or MathJax is the formula. Fonts and colours are left. `core::article` reads the tags. Unlike the reader for Links, a paste looks for no main part of the page and leaves nothing out for being short, because somebody selected it.
+- **How apps write it** differs, and each of these is read: a style in place of a tag, the `<b>` that is not bold round all of a Google document, Word's paragraphs that look like a list, macOS's style sheet, and lines of code from an editor, Xcode or Terminal, which become a block of code.
+- **Words stay words.** A mark in what was copied that markdown or the app would act on, such as `#tag` or `*`, has a backslash. One that would change nothing is not written, which is found by reading the block with and without it.
+- **One step for undo,** with the marks round a selection in Inline minded as they are for typing over it. A block has empty lines round it. In a list or a quotation each line is set in with the rest.
+- **Pictures** on the web are fetched after the text is in, four at a time and at most 100, each once, and saved in `assets/`. The address in the note is then changed, as a step of its own for undo. In a note that has been closed by then it is changed in the file. A picture that does not come keeps its web address, and a callout says so. One that came with the text is saved before the text goes in. Pictures of one dot, and those on this Mac or its network, are left out. In a file from outside the notes folder they stay on the web, since it has no `assets/`.
+- **More than 128 KB** is read off the main thread. Half a megabyte takes 0.2 seconds in an optimised build.
+
+**Copying.** What is copied or cut in Inline, and copied in Read and in a saved page, has HTML beside the text that was always copied. Mail, Word and Pages take the HTML, and whatever takes only text gets what it got before.
+
+- It has no fonts or colours but for a highlight's, so the words look like the document they go into. Words from the middle of a line have no paragraph round them and go on in the line they are pasted in.
+- A todo has ☐ or ☑ before it, which Paste with Formatting reads as a todo again. A link to another note is its words, and an image in the notes folder its description: neither can be reached from there.
+- **Source copies the markdown alone,** since that is what it shows. So does Inline where the markdown is on show.
+
+**In a terminal,** which passes on only the words of a paste, macOS is asked by a command of its own: Paste with Formatting is in the menu of the text (`⌃O`) and behind `:`. What is written there is shown as its source, so copying has a command as well: Copy with Formatting, for what is selected, and for a whole note that is read. Over SSH the clipboard is another Mac's, so neither can be used.
+
+**Not covered.** Footnotes, and cells that go across several rows, are only their words. Text that is only large is not taken for a heading, so what was one in Pages or TextEdit is bold.
+
+A debug build uses the pasteboard named in `RUSSMD_PASTEBOARD`, and a `driver` build reads the `.html` file named in `RUSSMD_DRIVER_PASTE`, so that both can be tried without the user's clipboard.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -2094,7 +2121,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 25 | **The terminal version, level with the app** (agreed with the user on 27 December 2026; decision 90) | L | In parts, each of which runs. Built: 25a, notes and the Trash, with the menu of a note and the list of commands; 25b, tags; 25c, folders and collections; 25d, the order of a list, several notes at once and kept searches; 25e, writing: what is offered while something is typed, finding and replacing, spelling, tables, images and files, and folding; 25f, note info, with earlier versions and the two sides of a conflict; 25g, saved links, with their details, dead link checks, reading and highlights; 25h, the calendars of the daily notes and of Todo; 25i, Settings; 25j, exporting a note as a web page or a PDF, with Copy on code and Save on diagrams and images; 25k, the Explore page; 25l, importing; 25m, files outside the notes folder; and 25n, the diagram editor. All of them were built on 27 December 2026. What is missing is listed in [the guide](ux.md#what-it-does-not-have-yet). |
 | 26 | **Search filters** (built 31 December 2026; decision 95; section 3.8) | S | `-word`, `-"some words"` and `-#tag` leave notes out. `in:Work` keeps to a folder and those inside it, and `todo:open` and `todo:done` to notes with such todos. They go together, and work in kept searches, `russmd search`, the terminal version and `search_notes`. |
 | 27 | **Front matter fields** (built 31 December 2026; decision 95; section 3.13) | S | Read and Inline show a note's other front matter fields with its tags. The file is not changed. |
-| 28 | **Copy and paste with formatting** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | M | Text copied from a web page or a word processor is pasted as markdown, with its headings, lists, links, tables and emphasis, and one undo takes it back. A command beside it pastes the words alone. Text copied from a note goes into Mail, Pages or Word formatted, and is what it is today wherever only text is taken. |
+| 28 | **Copy and paste with formatting** (built 31 December 2026; decisions 95 and 97; section 3.39) | M | Paste with Formatting puts in text copied from a web page or a word processor as markdown, with its headings, lists, links, tables and emphasis, and one undo takes it back. `⌘V` pastes the words alone, as before. Text copied from a note goes into Mail, Pages or Word formatted, and is what it is today wherever only text is taken. |
 | 29 | **Word export** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | M | A note is exported as a `.docx` that opens in Word and Pages with real headings, lists, tables, links and pictures, from the app and the terminal version. |
 | 30 | **Writing comforts** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 30a: the line being written stays at one height, and the other paragraphs can be dimmed. 30b: the text replacements set in macOS work in a note, and corrections if they are wanted. |
 | 31 | **Linking extras** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 31a: headings are offered after `[[Note#`. 31b: a note is found by the other names in its front matter. 31c: note info lists the notes that name this one without linking to it, and can make the link. 31d: a note is merged into another, and selected text is moved to a note of its own, with every link still working. |
@@ -2102,7 +2129,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 33 | **Shortcuts, Services and the Share menu** (planned 31 December 2026; decision 95; [section 6.1](#61-milestones-26-to-33)) | L | In parts. 33a: selected text in any app is added to today's note from the Services menu. 33b: a spike on what 33c and 33d need. 33c: Shortcuts has actions of the app's own. 33d: a page or some text is sent to the app from the Share menu of another. |
 | 34 | **A board** (planned 31 December 2026; decision 96; [section 6.2](#62-milestone-34-a-board)) | L | In parts. 34a: the Todo page is also a board, where dragging a todo to another column changes one mark in its line. 34b: a folder's or a tag's notes are shown on a board by the `status` in their front matter. Nothing is kept in a database. |
 
-What is known of milestones 26 to 33, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
+What is known of milestones 26 to 33, of which 26 to 28 are built, and what is still to be asked, is in [section 6.1](#61-milestones-26-to-33), and of 34 in [section 6.2](#62-milestone-34-a-board).
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -3415,7 +3442,7 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 
 On 31 December 2026 the user asked for a review of the app against other Markdown editors and notes apps, and then for the gaps it found to be written here for them to order, with nothing built. They took one out: "Ignore 6. more importers". So importing stays as it is, from Bear and from bookmarks. Then they put the rest in order: "Quick wins first" (decision 95). The table above has what each is and when it is done.
 
-- **The order is agreed, and nothing else.** None is designed or built. What is marked *for the user* below is asked, and the design agreed, before that milestone is started, and none is started without being asked for.
+- **The order is agreed, and nothing else.** 26 to 28 are built, and none of the others is designed. What is marked *for the user* below is asked, and the design agreed, before that milestone is started, and none is started without being asked for.
 - **27 comes before 31 for a reason besides its size.** The fields and the aliases both need front matter read for more than its tags. 27 makes that and 31b uses it. The others can be built without each other.
 - **Each is for the app and the terminal version,** as [the guide](ux.md#11-in-a-terminal) has it. What a terminal changes is said under each.
 - The other apps are Bear, Obsidian, NotePlan, iA Writer and Typora. What they do was taken from their own pages, from web searches and from general knowledge. None of them was run.
@@ -3424,12 +3451,7 @@ On 31 December 2026 the user asked for a review of the app against other Markdow
 
 **27. Front matter fields.** Built on 31 December 2026, with 26: "always open under the tags". Section 3.13 has what was built. The reader is `core::front_matter::fields`, which 31b can use for `aliases:`.
 
-**28. Copy and paste with formatting.** Today a paste is an image, files, cells from a spreadsheet, an address, or plain text, and everything copied is plain text.
-
-- *To build on:* `core::article` already turns a web page into markdown, with every mark in the page's words escaped so that a page cannot make a heading or a tag of the user's. `core::export` already makes HTML from a note.
-- *In the way:* GPUI's clipboard carries text, images and files, and not HTML, so the app has to ask macOS's own through `objc2-app-kit`, which it already uses. `core::article` looks for the main part of a page and drops its pictures. A paste is all wanted, so that step has to be left out for it.
-- *In a terminal:* a terminal passes on only the words of a paste. The terminal version could ask macOS itself, with a command of its own.
-- *For the user:* whether `⌘V` pastes with formatting and another key without, which is what the review suggests, or the other way round. Whether pictures in what is pasted are fetched into `assets/` or left out.
+**28. Copy and paste with formatting.** Built on 31 December 2026, asked for with "Commit - push and start the next task". The two things that were for the user are decision 97, and section 3.39 has what was built.
 
 **29. Word export.**
 

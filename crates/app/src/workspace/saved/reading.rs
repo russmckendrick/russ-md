@@ -63,6 +63,18 @@ pub(super) struct Reading {
     _drawn: Subscription,
 }
 
+impl super::Saved {
+    /// The markdown that `view` was given, if it is the page's.
+    pub(in crate::workspace) fn text_in(&self, view: &Entity<TextViewState>) -> Option<String> {
+        let reading = self
+            .reading
+            .as_ref()
+            .filter(|reading| reading.view == *view)?;
+        let (title, text) = reading.drawn.as_ref()?;
+        Some(article::shown(title, text))
+    }
+}
+
 struct PageFind {
     input: Entity<InputState>,
     /// Where the words are, as places in what the view shows.

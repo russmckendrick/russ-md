@@ -9,6 +9,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Find the notes with something left to do** with `todo:open`, or something done with `todo:done`. The todos are listed under each note.
 - These filters work in the app, in searches you keep, in `russmd search`, in the terminal version and for AI assistants.
 - **See a note's other front matter fields** under its tags, in Read, Inline and the terminal version. An author, a date or a list of people is shown as you wrote it. To change one, click it in Inline.
+- **Paste with formatting.** `⌥⇧⌘V`, or **Edit → Paste with Formatting**, turns what you copied from a web page, an email or a document into markdown, with its headings, lists, tables, links and code. Pictures from the web are saved with your notes. `⌘V` still pastes the words alone. In the terminal version it is in the menu of the text, `⌃O`.
+- **Copy with formatting.** Text you copy from Inline, Read or a saved page goes into Mail, Pages or Word with its formatting, and is plain text everywhere else. The terminal version has **Copy with Formatting** in the menu of a note and of the text.
 
 ## Changed
 
