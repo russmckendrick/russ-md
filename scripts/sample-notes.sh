@@ -356,6 +356,11 @@ EOF2
 note "Reading/Kitchen sink.md" 0 1505 <<'EOF2'
 ---
 tags: [sample, export]
+author: Sam Okafor
+checked: 2026-12-19
+views:
+  - Read
+  - Inline
 ---
 
 # Kitchen sink

@@ -75,7 +75,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - A search can be kept in the sidebar under a name of its own.
 - `![[A note]]` on a line of its own shows that note there.
 - `[[Wiki links]]` connect notes. Typing `[[` offers the notes there are, and renaming or moving a note updates every link that points to it.
-- Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
+- Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags with its other fields under them. `#tag` in the search finds the notes with that tag.
 - Links keeps web pages as cards with a picture and a description, in collections. Save one with `⌃⌥L` in any app, with a bookmark in your browser, or from a card in a note. Each is a markdown file, and links share tags with your notes.
 - Explore is a map of the notes and the links between them, with an area of its own colour for each folder. Click a note to bring it and the notes it is linked to closer, or double-click it to open it.
 - `⇧⌘I` shows a note's contents, figures, links and history.

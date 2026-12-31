@@ -279,7 +279,26 @@ A tag you add from a menu goes in the text of the note. Russ.MD changes front ma
 
 A tag in front matter is listed in the sidebar's **TAGS** section like any other, and is found by the palette and by search.
 
-In the read view and the inline style, a note's front matter is drawn as one row of its tags, as chips, above the title. Nothing else in the front matter is shown, and a note whose front matter has no tags shows nothing there. In the inline style the YAML appears for editing while the caret is in it, and `↑` from the first line of the note moves into it. The source style shows the front matter as it is written.
+In the read view and the inline style, a note's front matter is drawn as one row of its tags, as chips, above the title, with [its other fields](#other-fields-in-front-matter) under them. In the inline style the YAML appears for editing while the caret is in it, and `↑` from the first line of the note moves into it. The source style shows the front matter as it is written.
+
+### Other fields in front matter
+
+Whatever else is in a note's front matter is listed under its tags, a field to a line, in the read view, the inline style and the terminal version:
+
+```yaml
+---
+tags: [garden]
+author: Sam Okafor
+due: 2027-01-15
+people:
+  - Sam
+  - Priya
+---
+```
+
+This note shows `#garden` as a chip, and under it "author", "due" and "people" with what each one says. Names and values are shown as you wrote them, without quotes, and a list has commas between its items. Something more involved, such as a field with other fields inside it, is shown as it is written.
+
+The fields are there to read. To change one, click it in the inline style, which shows the front matter as text, or use the source style. Exports leave the front matter out.
 
 ### Where tags appear
 

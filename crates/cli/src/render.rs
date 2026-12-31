@@ -13,6 +13,7 @@ use ratatui::text::{Line, Span};
 use russmd_core::callout::Callout;
 use russmd_core::embed::{self, Embeds};
 use russmd_core::folds::{self, Folded, Section};
+use russmd_core::front_matter::{self, Value};
 use russmd_core::{clip, emoji, lang, marker, tags};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -1087,7 +1088,7 @@ impl Renderer<'_> {
         }
     }
 
-    /// The tags in the front matter, which is not itself drawn.
+    /// The tags in the front matter, and its other fields below them.
     fn front_matter(&mut self, note: &str) {
         let mut row = Vec::new();
         for name in tags::front_matter(note) {
@@ -1098,6 +1099,55 @@ impl Renderer<'_> {
         }
         if !row.is_empty() {
             self.draw(row, 0);
+            self.gap = true;
+        }
+        let fields = front_matter::fields(note);
+        // The names are as wide as the widest of them, so that the values line up, and
+        // never take more than a third of the page.
+        let names = fields
+            .iter()
+            .map(|field| visible(&field.name).width())
+            .max()
+            .unwrap_or(0)
+            .min(self.inner() / 3);
+        // None of it says where it is from: it is not where it is in the note.
+        let piece = |text: &str, style| Piece {
+            text: visible(text),
+            style,
+            at: 0,
+            link: None,
+        };
+        for field in &fields {
+            if !field.name.is_empty() {
+                let name = piece(&field.name, self.look.muted);
+                let mut name = shorten(&[name], names).spans;
+                name.push(Span::raw(
+                    " ".repeat((names + 2).saturating_sub(wide(&name))),
+                ));
+                self.insets.push(Inset {
+                    first: Some(name),
+                    rest: vec![Span::raw(" ".repeat(names + 2))],
+                    ticks: None,
+                });
+            }
+            let shown = field.value.shown();
+            let style = self.look.secondary;
+            if shown.trim().is_empty() {
+                // A field with nothing in it still has its line.
+                self.draw(Vec::new(), 0);
+            } else if matches!(field.value, Value::Source(_)) {
+                let width = self.inner();
+                for line in shown.lines().flat_map(|line| cut(line, width)) {
+                    self.draw(vec![Span::styled(line, style)], 0);
+                }
+            } else {
+                for laid in fold(&[piece(&shown, style)], self.inner()) {
+                    self.draw(laid.spans, 0);
+                }
+            }
+            if !field.name.is_empty() {
+                self.insets.pop();
+            }
             self.gap = true;
         }
     }
@@ -1799,6 +1849,31 @@ mod tests {
                 "Diagram",
                 " flowchart LR",
             ]
+        );
+    }
+
+    #[test]
+    fn the_fields_of_front_matter_are_under_its_tags() {
+        let note = "---\ntitle: A plan\ntags: [work]\npeople:\n  - Sam\n  - Priya\nmood:\n\
+                    summary: What we agreed, and what is still to do\nat:\n  town: York\n---\n# T\n";
+        assert_eq!(
+            drawn(note, 34),
+            [
+                "#work",
+                "title    A plan",
+                "people   Sam, Priya",
+                "mood",
+                "summary  What we agreed, and what",
+                "         is still to do",
+                "at       town: York",
+                "",
+                "T",
+            ]
+        );
+        // A long name leaves room for the value, and what a terminal would act on is taken out.
+        assert_eq!(
+            drawn("---\na rather long name: \u{1b}[31mred\n---\nText\n", 24),
+            ["a rathe…  [31mred", "", "Text"]
         );
     }
 

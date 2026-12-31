@@ -84,6 +84,7 @@ pub mod folder_icons;
 pub mod folders;
 pub mod folds;
 pub mod formatting;
+pub mod front_matter;
 pub mod fs;
 pub mod history;
 mod html;

@@ -138,6 +138,7 @@ Use the helper, which has the states of design [8](design.md#8-states), and do n
 
 - **Hover** is on everything that can be clicked, and on nothing that cannot. **Pressed** is on every button and segment, and is not the same tint as hover.
 - **Selected** is neutral in the sidebar and has the accent's tint for a note. **The ring** is only for the keyboard, once it is used. A click never draws one.
+- **What is only there to be read,** such as the fields of a note's front matter, has no hover, no hand and no control. In Inline a click on it shows the text it is made from, as a click on any block does.
 - **Unavailable** things stay where they were, so that nothing moves, and have no hover.
 - **What shows only under the pointer** keeps its room while it is hidden, and can be done some other way too.
 - **The pointer** is a hand over what goes somewhere: a link, a card, a day, a todo's words, a file. It is an arrow over buttons, switches, rows and pop-ups, as in macOS (proposed).

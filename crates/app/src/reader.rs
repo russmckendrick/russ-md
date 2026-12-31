@@ -49,9 +49,10 @@ use russmd_core::callout::Callout;
 use russmd_core::clip;
 use russmd_core::diagram::{Cache, DiagramTheme};
 use russmd_core::embed::EMBED;
+use russmd_core::front_matter::{self, Field, Value};
 use russmd_core::marker;
 use russmd_core::maths::{self, Formula, Ink, MATHS};
-use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
+use russmd_core::reading::{self, END_OF_NOTE, FIELDS, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
 use crate::actions::{
@@ -2172,6 +2173,106 @@ impl MarkdownPlugin for EndPlugin {
     }
 }
 
+// ----- The fields of the front matter -----------------------------------------------------
+
+/// The size of a field's text: that of a tag's, so that the two read as one block.
+const FIELD_TEXT: f32 = 14.;
+const FIELD_LEADING: f32 = 1.6;
+/// The room between the names and the values.
+const FIELD_GAP: f32 = 16.;
+/// The most room the names take. A longer one goes on to a line below.
+const FIELD_NAMES: f32 = 160.;
+
+/// A note's front matter but for its tags, each field a row with its name and its value
+/// (the design document, section 7.29).
+struct FieldsPlugin;
+
+impl MarkdownPlugin for FieldsPlugin {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &str {
+        "russmd-fields"
+    }
+
+    fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::Code(code) = node else {
+            return None;
+        };
+        if code.lang.as_deref() != Some(FIELDS) {
+            return None;
+        }
+        let fields = front_matter::fields(&code.value);
+        let copied: Vec<String> = fields
+            .iter()
+            .map(|field| match (field.name.as_str(), field.value.shown()) {
+                ("", value) => value.into_owned(),
+                (name, value) => format!("{name}: {value}").trim_end().to_owned(),
+            })
+            .collect();
+        (!fields.is_empty())
+            .then(|| MarkdownNode::new(self.name().to_owned(), fields).text(copied.join("\n")))
+    }
+
+    fn render(&self, node: &MarkdownNode, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::global(cx);
+        let note_type = NoteType::global(cx);
+        let size = note_type.scaled(FIELD_TEXT);
+        let fields = node.data::<Vec<Field>>().map_or(&[][..], Vec::as_slice);
+        // The names are as wide as the widest of them, so that the values line up.
+        let names = fields
+            .iter()
+            .map(|field| {
+                let name = SharedString::from(field.name.clone());
+                let run = window.text_style().to_run(name.len());
+                let line = window.text_system().shape_line(name, size, &[run], None);
+                line.width.ceil()
+            })
+            .fold(px(0.), Pixels::max)
+            .min(note_type.scaled(FIELD_NAMES));
+        div()
+            .id("front-matter")
+            .role(Role::Group)
+            .aria_label(node.as_text().to_owned())
+            .w_full()
+            .py(px(BLOCK_GAP))
+            .flex()
+            .flex_col()
+            .text_size(size)
+            .line_height(relative(FIELD_LEADING))
+            .children(fields.iter().map(|field| {
+                let value = div().flex_1().min_w_0().text_color(palette.secondary);
+                let value = match &field.value {
+                    // As it is written: a line for each, in the face of code.
+                    Value::Source(source) => value
+                        .font_family(MONO)
+                        .text_size(size * (13.5 / 14.))
+                        .children(source.lines().map(|line| {
+                            div()
+                                .min_h(size * FIELD_LEADING)
+                                .child(SharedString::from(line.to_owned()))
+                        })),
+                    value_shown => value.child(value_shown.shown().into_owned()),
+                };
+                div()
+                    .w_full()
+                    .flex()
+                    .gap(px(FIELD_GAP))
+                    .when(!field.name.is_empty(), |row| {
+                        row.child(
+                            div()
+                                .w(names)
+                                .flex_none()
+                                .text_color(palette.muted)
+                                .child(field.name.clone()),
+                        )
+                    })
+                    .child(value)
+            }))
+    }
+}
+
 // ----- Tags --------------------------------------------------------------------------------
 
 /// The size of a tag's text against the text around it: 14 in 16 (the mockup).
@@ -2349,6 +2450,7 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder, marker: Hsla) -> Markd
             cache: painter.maths.clone(),
         })
         .plugin(EndPlugin)
+        .plugin(FieldsPlugin)
         .plugin(TagPlugin)
         .plugin(ImagePlugin {
             folder: folder.clone(),
@@ -2357,6 +2459,16 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder, marker: Hsla) -> Markd
             folder: folder.clone(),
         })
         .parser_revision(painter.key())
+}
+
+/// The part of [`extensions`] that draws front matter, for tests with no window.
+#[cfg(test)]
+pub(super) fn field_extensions() -> MarkdownExtensions {
+    MarkdownExtensions::default()
+        .frontmatter()
+        .preserve_line_breaks()
+        .plugin(FieldsPlugin)
+        .plugin(TagPlugin)
 }
 
 /// The part of [`extensions`] that draws images and files, for tests with no window.

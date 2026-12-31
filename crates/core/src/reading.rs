@@ -11,8 +11,8 @@
 //!   link with an address of its own ([`WIKI_SCHEME`]) so that the view draws it as a
 //!   link and reports a click on it, each tag written as a link with an address of its
 //!   own ([`TAG_SCHEME`]) so that the view draws it as a chip, the front matter given
-//!   as a row of its tags in the same form, or as nothing when it has none, and a
-//!   marker after the last line that the view turns into the space below the note. The
+//!   as a row of its tags in the same form with its other fields below them ([`FIELDS`]),
+//!   or as nothing when it has neither, and a marker after the last line that the view turns into the space below the note. The
 //!   note itself is never changed by this.
 //! - [`ReadSource::to_note`] maps a place in that text back to the note, which is how a
 //!   click on a checkbox finds the character to change.
@@ -28,6 +28,7 @@ use markdown::ParseOptions;
 use markdown::mdast::Node;
 
 use crate::embed::{self, EMBED, Embeds};
+use crate::front_matter::fields;
 use crate::links::{self, Parts};
 use crate::{emoji, folds, passage, tags};
 
@@ -37,6 +38,11 @@ pub const END_OF_NOTE: &str = "russmd-end-of-note";
 
 /// The language that marks a fenced block as a Mermaid diagram.
 pub const MERMAID: &str = "mermaid";
+
+/// The language of the fenced block that stands for a note's front matter, with the front
+/// matter in it. The read view draws its fields ([`crate::front_matter::fields`]). It is
+/// never written to a file.
+pub const FIELDS: &str = "russmd-fields";
 
 const STRIKE: &str = "~~";
 
@@ -353,8 +359,9 @@ fn front_matter(note: &str) -> Option<Range<usize>> {
 }
 
 /// What the read view is given in place of a note's front matter: its tags, each once,
-/// as tags in the text are given. A non-rendering HTML comment ends the
-/// row without adding a blank line and stands alone when there are no tags:
+/// as tags in the text are given, and below them the front matter itself in a block of its
+/// own, when it has other fields. A non-rendering HTML comment ends them
+/// without adding a blank line and stands alone when there is neither:
 /// were it empty, the place where the text after it begins would also be where the
 /// front matter begins, and map back there.
 fn front_matter_row(note: &str) -> String {
@@ -367,11 +374,25 @@ fn front_matter_row(note: &str) -> String {
             row.push(tag_link(&name));
         }
     }
-    if row.is_empty() {
-        String::from("<!-- -->\n")
-    } else {
-        format!("{}\n<!-- -->\n", row.join(" "))
+    let mut shown = row.join(" ");
+    if !shown.is_empty() {
+        shown.push('\n');
     }
+    if let Some(front) = front_matter(note)
+        && !fields(note).is_empty()
+    {
+        let front = note[front].trim_end();
+        // Longer than any fence that is written in it.
+        let longest = front
+            .split(|letter| letter != '`')
+            .map(str::len)
+            .max()
+            .unwrap_or(0);
+        let fence = "`".repeat(longest.max(2) + 1);
+        shown.push_str(&format!("{fence}{FIELDS}\n{front}\n{fence}\n"));
+    }
+    shown.push_str("<!-- -->\n");
+    shown
 }
 
 /// A tag as the read view is given it: `[#name](russmd-tag:name)`, drawn as a chip. The
@@ -1095,7 +1116,8 @@ mod tests {
         let note = "---\ntitle: A note\ntags: [x, Work/Clients, X]\n---\n\n- [x] Done\n";
         let read = prepare(note);
         let row = format!(
-            "[#x]({TAG_SCHEME}:x) [#Work/Clients]({TAG_SCHEME}:Work%2FClients)\n<!-- -->\n"
+            "[#x]({TAG_SCHEME}:x) [#Work/Clients]({TAG_SCHEME}:Work%2FClients)\n\
+             ```{FIELDS}\n---\ntitle: A note\ntags: [x, Work/Clients, X]\n---\n```\n<!-- -->\n"
         );
         assert!(read.text().starts_with(&format!("{row}\n- [x] ~~Done~~\n")));
         // The row stands for the whole front matter, and the body after it maps back.
@@ -1111,16 +1133,21 @@ mod tests {
     }
 
     #[test]
-    fn front_matter_without_tags_is_given_as_nothing() {
-        let note = "---\ntitle: A note\nlink: [[Front]]\n---\n# A note\n\nText\n";
+    fn front_matter_with_nothing_in_it_is_given_as_nothing() {
+        let note = "---\ntags: []\n---\n# A note\n\nText\n";
         let read = prepare(note);
         assert_eq!(
             read.text(),
             format!("<!-- -->\n# A note\n\nText\n{}", end())
         );
+        let note = "---\ntitle: A `note`\nlink: [[Front]]\ncode: \"````\"\n---\n# A note\n\nText\n";
+        let read = prepare(note);
+        let front = "---\ntitle: A `note`\nlink: [[Front]]\ncode: \"````\"\n---";
+        let row = format!("`````{FIELDS}\n{front}\n`````\n<!-- -->\n");
+        assert_eq!(read.text(), format!("{row}# A note\n\nText\n{}", end()));
         // The heading begins where it begins in the note, not where the front matter does.
         let body = note.find("# A note").unwrap_or_default();
-        let after = "<!-- -->\n".len();
+        let after = row.len();
         assert_eq!(read.from_note(body), after);
         assert_eq!(read.to_note(after), body);
         assert_eq!(read.to_note(0), 0);
@@ -1332,7 +1359,8 @@ mod tests {
     fn a_wiki_link_in_code_or_front_matter_is_not_a_link() {
         let body = "\n`[[inline]]`\n\n```\n[[fenced]]\n```\n";
         let note = format!("---\nlink: [[Front]]\n---\n{body}");
-        assert_eq!(prepare(&note).text(), format!("<!-- -->\n{body}{}", end()));
+        let row = format!("```{FIELDS}\n---\nlink: [[Front]]\n---\n```\n<!-- -->\n");
+        assert_eq!(prepare(&note).text(), format!("{row}{body}{}", end()));
         assert!(links_in(prepare(&note).text()).is_empty());
     }
 

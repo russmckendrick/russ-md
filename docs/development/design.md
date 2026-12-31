@@ -310,7 +310,7 @@ As built in milestone 3, the read view is GPUI Kit's text view with these values
 - A link's underline is 40% of the accent and sits where GPUI puts an underline; the offset of 3 cannot be set.
 - Lists, block quotes, tables and rules are drawn as the Kit draws them, in the theme's colours: a quotation is in `muted` with a bar in the hairline colour at its left, and a table has hairline borders and a header row on a light tint.
 - A code block has a title bar: the name of its language, where its fence gives one, on the left, and Copy and Edit on the right (section 7.6).
-- Front matter is not shown. In its place, above the title, are the tags it gives, as one row of chips (section 7.13). A note whose front matter has no tags shows nothing there. Its other keys are left out, as an exported page leaves them out.
+- Front matter is not shown as it is written. In its place, above the title, are the tags it gives, as one row of chips (section 7.13), and its other fields under them (section 7.29). A note whose front matter has neither shows nothing there. An exported page leaves all of it out.
 - A footnote's text is gathered at the end of the note, after the space that ends it.
 - An image is shown at its own size and never wider than the column. One that cannot be shown (the file is missing, or the address is not a file in the notes folder) shows a broken-image mark and its alternative text.
 - The note ends with 54 of space, as the mockup's sheet does.
@@ -349,7 +349,7 @@ As built in milestone 3, the read view is GPUI Kit's text view with these values
 | The bar over a selected image or file | Made as the formatting bar is, 8 above it at its left edge, in the formatting bar's place: a field for the description, 190 wide, then **Show in Finder** for an image, **Markdown**, and a bin. It stays inside the view when the top of the image is out of sight. `esc` hides it and keeps the ring |
 | A heading being edited | Its markdown at the size, family and weight the read view gives that level, so the line does not change height when the caret enters it. A second-level heading loses its rule and its time badge while it is edited |
 | Fenced code being edited | Its markdown, fences included, in the monospace on the code background, as section 7.6 draws code. This is the monospaced code in the edit view that the table above could not have |
-| Front matter | As the read view draws it: the row of its tags as chips, or nothing when it has none. While the caret is in it, as written, fences included, in the monospace on the code background, in `secondary`. A note opens with the caret at the start of its body, below the front matter, and `↑` from the first line of the body goes into it |
+| Front matter | As the read view draws it: the row of its tags as chips and its other fields under them, or nothing when it has neither. A click on the fields puts the caret in it. While the caret is in it, as written, fences included, in the monospace on the code background, in `secondary`. A note opens with the caret at the start of its body, below the front matter, and `↑` from the first line of the body goes into it |
 | A footnote's definition | Where it is written, drawn as the read view draws the footnote at the end of the note: its number, its text and the `↩` back to where it is cited. While the caret is in it, as written |
 | Text no drawn block covers: a link reference definition, an HTML comment, a footnote that nothing cites | Always as written, as the block being edited is drawn, because the read view draws nothing for it and it could not otherwise be seen or reached |
 | The end of the note | The read view's space below the last block, 54 after the gap of 6 |
@@ -800,7 +800,7 @@ Added on 20 December 2026 (decision 31 of the plan, section 3.13). The mockup sh
 - **The sidebar** lists the tags under the folders (section 7.1). A click on a row selects it as a folder row is selected and lists the notes with the tag or one nested under it. A click on a chip selects the same row, opening the tags above it.
 - **The note list** for a tag is drawn as it is for a folder: the same rows, newest edit first, with the pinned notes first. With none, the sheet says "No notes have this tag".
 - **The palette** has a Tags group, each row the `#` icon, the tag and how many notes have it on the right in `muted`.
-- **Tags in front matter.** In the read view and the inline style a note's front matter is drawn as one row of its tags, above the title, in place of the front matter: the same chips, each tag once, in the order written, separated by a space as tags in a line of text are. The row is a paragraph, so the space below it is that of any block. A note whose front matter has no tags shows nothing there. In the inline style the front matter shows its markdown while the caret is in it (section 6.3). The source view shows it as written. Added on 20 December 2026, before the first release, at the user's asking: when tags were chosen, the option was "#tags and front matter tags drawn as chips".
+- **Tags in front matter.** In the read view and the inline style a note's front matter is drawn as one row of its tags, above the title, in place of the front matter: the same chips, each tag once, in the order written, separated by a space as tags in a line of text are. The row is a paragraph, so the space below it is that of any block. Its other fields are under the row (section 7.29). In the inline style the front matter shows its markdown while the caret is in it (section 6.3). The source view shows it as written. Added on 20 December 2026, before the first release, at the user's asking: when tags were chosen, the option was "#tags and front matter tags drawn as chips".
 
 ### 7.14 Todos
 
@@ -1068,6 +1068,15 @@ Decision 85, 27 December 2026. The small page is the one in the Settings pane (s
 - **On an empty note** three cards stand across the middle of the sheet, 64 above its foot, under "Or begin from a template" and over "All templates…", both 12.5-point `muted`. They cover nothing: a click between them is the editor's.
 - **The bar** is 42 high under the header, with a hairline below. The icon, "Template" in weight 600 and what it is used for are at the left, or "Ready-made. Your first change to it makes it yours"; Insert, Use For and New Note are neutral buttons at the right. Insert is not there in the read view.
 - None of it has the accent.
+
+### 7.29 The fields of front matter
+
+Added on 31 December 2026 (the plan, decision 95 and section 3.13). They are under the row of tags in the read view and the inline style, or in its place when there are no tags, and are always open.
+
+- **A field** is a row: its name in `muted` and its value in `secondary`, both at the size of a tag's text, 14, on lines of 1.6. The names take the width of the widest, up to 160, and the values begin 16 after them, so that they line up. A longer name or value goes on to the line below within its own column.
+- **What is shown** is what is written, without the quotes round it. A list has commas between its items, and a field with nothing in it shows its name alone.
+- **Anything more** than a word, a number, a date or a list is its source, in the monospace at 13.5, with its line breaks.
+- There is no box or rule around them, no control and no accent. An address there is text and not a link.
 
 ## 8. States
 

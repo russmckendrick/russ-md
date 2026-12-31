@@ -7,7 +7,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Leave notes out of a search** with a `-`: `budget -draft` finds the notes about the budget that do not mention a draft. It works before a phrase in quotes, a tag and everything below.
 - **Search in one folder** with `in:Work`, or `in:"Big Project"` for a name with a space in it.
 - **Find the notes with something left to do** with `todo:open`, or something done with `todo:done`. The todos are listed under each note.
-- All of these work in the app, in searches you keep, in `russmd search`, in the terminal version and for AI assistants.
+- These filters work in the app, in searches you keep, in `russmd search`, in the terminal version and for AI assistants.
+- **See a note's other front matter fields** under its tags, in Read, Inline and the terminal version. An author, a date or a list of people is shown as you wrote it. To change one, click it in Inline.
 
 ## Changed
 

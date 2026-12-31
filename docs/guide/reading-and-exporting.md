@@ -21,7 +21,7 @@ Choose **Source**, **Inline** or **Read** at the top of the note. Press `⌘E` o
 - Formulas between dollar signs. See [Maths](writing-notes.md#maths).
 - Diagrams, drawn from Mermaid code. See below.
 - Tags, each drawn as a small rounded label, a chip. A click on a chip lists the notes that have that tag.
-- Front matter, if the note has any, as one row of its tags as chips above the title. Nothing else in the front matter is shown.
+- Front matter, if the note has any, above the title: its tags as one row of chips, and [its other fields](finding-and-linking.md#other-fields-in-front-matter) under them.
 
 Links work as you would expect. A link to a web page opens it in your browser. A link to another note, including a wiki link, opens that note. A wiki link is drawn with its shown text, or its target, and with `›` before a heading.
 
@@ -77,7 +77,7 @@ Above the title is the day the note was last changed and, for a longer note, how
 
 Because the page stands alone:
 
-- Front matter is not shown.
+- Front matter is not shown, neither its tags nor its other fields.
 - A link to another note, and a wiki link, become plain text. The note they pointed at is not in the file.
 - Links to the web, and links to a heading of the same note, still work.
 - A PDF or another file in the note is a card, as in the read view. The file itself is not in the page.

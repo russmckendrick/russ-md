@@ -104,8 +104,8 @@ enum Kind {
     Heading(u8),
     /// Fenced or indented code.
     Code,
-    /// Drawn as the read view draws it, a row of its tags as chips, or nothing when it
-    /// has none, and shown as written while the caret is in it.
+    /// Drawn as the read view draws it, a row of its tags as chips with its other fields
+    /// below, or nothing when it has neither, and shown as written while the caret is in it.
     FrontMatter,
     /// Text that no drawn block covers: a link's definition, an HTML comment, or a
     /// footnote that nothing cites, none of which the read view draws. It always shows
@@ -1791,8 +1791,8 @@ fn parts(
     if body > 0 {
         let end = text[..body].trim_end().len();
         // Front matter is drawn as the read view draws it, from the same parse of the same
-        // text: a row of its tags as chips, or, with none, nothing, which the blocks below
-        // pass over as the read view does.
+        // text: a row of its tags as chips and its other fields, or, with neither, nothing,
+        // which the blocks below pass over as the read view does.
         let head = Place {
             tables,
             note: text,
@@ -1800,15 +1800,21 @@ fn parts(
             from: 0,
         };
         let mut leaves = Vec::new();
-        let node = parse_markdown(&read.text()[..from], extensions.clone())
-            .ok()
-            .and_then(|nodes| nodes.into_iter().next())
-            .filter(|node| matches!(node, BlockNode::Paragraph(_)))
-            .map(|mut node| {
-                key_leaves(&mut node, &head, None, &mut key, &mut leaves);
-                node
-            })
-            .unwrap_or(BlockNode::Unknown);
+        let mut drawn = parse_markdown(&read.text()[..from], extensions.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|node| matches!(node, BlockNode::Paragraph(_) | BlockNode::Custom { .. }));
+        let mut node = match (drawn.next(), drawn.next()) {
+            (Some(tags), Some(fields)) => BlockNode::Root {
+                children: vec![tags, fields],
+                align: None,
+                indent: false,
+                span: None,
+            },
+            (Some(only), None) => only,
+            (None, _) => BlockNode::Unknown,
+        };
+        key_leaves(&mut node, &head, None, &mut key, &mut leaves);
         blocks.push((0..end, Kind::FrontMatter, node, leaves));
     }
     let (mut nodes, footnotes) = parse_with_footnotes(&read.text()[from..], extensions.clone())
@@ -4611,6 +4617,38 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn front_matter_is_one_block_of_its_tags_and_its_other_fields() {
+        let ext = Arc::new(reader::field_extensions());
+        let body = "# Title\n\nText\n";
+        for (front, tags, fields) in [
+            ("tags: [a]\nby: Sam\n", true, true),
+            ("tags: [a]\n", true, false),
+            ("by: Sam\ncode: \"```\"\n", false, true),
+            ("tags: []\n", false, false),
+        ] {
+            let text = format!("---\n{front}---\n{body}");
+            let parsed = Parsed::new(text.clone().into(), &ext);
+            let part = &parsed.parts[0];
+            assert_eq!(part.kind, Kind::FrontMatter);
+            assert_eq!(&text[part.content.clone()], format!("---\n{front}---"));
+            let is_tags = |node: &BlockNode| matches!(node, BlockNode::Paragraph(_));
+            let is_fields = |node: &BlockNode| matches!(node, BlockNode::Custom { node, .. } if node.name() == "russmd-fields");
+            let drawn = match &part.node {
+                BlockNode::Root { children, .. } => &children[..],
+                BlockNode::Unknown => &[],
+                only => std::slice::from_ref(only),
+            };
+            assert_eq!(drawn.iter().any(is_tags), tags, "{front}");
+            assert_eq!(drawn.iter().any(is_fields), fields, "{front}");
+            assert_eq!(drawn.len(), usize::from(tags) + usize::from(fields));
+            // The title is the next block, where it is in the note.
+            let title = &parsed.parts[1];
+            assert_eq!(title.kind, Kind::Heading(1));
+            assert_eq!(&text[title.content.clone()], "# Title");
+        }
     }
 
     #[test]
